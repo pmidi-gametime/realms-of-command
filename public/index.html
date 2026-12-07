@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Realms of Command — Turn-Based Strategy Game</title>
+  <meta name="description" content="Turn-based strategy game blending Polytopia, Stratego, Chess, and expanding procedural frontier chunks. 1-6 players, 6 factions, 7 terrains, Officers, Generals, and Greek God powers." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP BAR -->
+    <header class="top-hud">
+      <div class="hud-group">
+        <span class="brand-title">⚔️ Realms of Command</span>
+        <span id="hud-turn" class="hud-pill">Turn 1</span>
+        <span id="hud-chunks" class="hud-pill">🗺️ Chunks</span>
+        <span id="hud-active-player" class="hud-pill">Ready</span>
+        <span id="hud-gold" class="hud-pill">💰 8g</span>
+        <button id="hud-room-pill" class="hud-pill clickable hidden" type="button"></button>
+      </div>
+      <div class="hud-group">
+        <button id="btn-enlist" class="btn btn-secondary btn-sm" type="button">🛡️ Enlist Platoon</button>
+        <button id="btn-general" class="btn btn-secondary btn-sm" type="button" disabled>👑 General (1/3)</button>
+        <button id="btn-rules" class="btn btn-secondary btn-sm" type="button">📖 Guide</button>
+        <button id="btn-audio-hud" class="btn btn-secondary btn-sm audio-speaker-btn" type="button" title="Audio Settings" aria-label="Audio Settings" aria-expanded="false">🔊</button>
+        <button id="btn-resign" class="btn btn-danger btn-sm" type="button" title="Resign from the current match">🏳️ Resign</button>
+        <button id="btn-end-spectator" class="btn btn-danger btn-sm hidden" type="button">⏹️ End Game</button>
+        <button id="btn-end-turn" class="btn btn-primary btn-sm" type="button">End Turn ▶</button>
+      </div>
+    </header>
+
+    <!-- MAIN BOARD + INSPECTOR -->
+    <main class="main-area">
+      <div class="board-wrap">
+        <canvas id="game-canvas"></canvas>
+        <div id="recap-banner" class="recap-banner hidden">
+          <span id="recap-step" class="recap-step">1 / 3</span>
+          <span id="recap-text" class="recap-text">Enemy movement recap...</span>
+          <button id="btn-skip-recap" class="btn btn-sm btn-secondary" type="button">Skip ⏭</button>
+        </div>
+        <div id="underworld-banner" class="underworld-banner hidden" role="region" aria-label="Underworld Cavern Navigation">
+          <span id="uw-badge" class="uw-badge">🕳️ UNDERWORLD</span>
+          <span id="uw-title" class="uw-title">Mountain Tunnel Cavern</span>
+          <span id="uw-hint" class="uw-hint">Move onto an Exit Portal to emerge on the other side!</span>
+          <button id="btn-world-toggle" class="btn btn-sm btn-gold" type="button">🌍 Return to Overworld</button>
+        </div>
+        <div id="battle-setup-bar" class="battle-setup-bar hidden" role="region" aria-label="Battle Setup Capital Placement">
+          <div class="bs-top-row">
+            <div class="bs-title-wrap">
+              <span class="bs-badge">🎯 BATTLE SETUP</span>
+              <span id="bs-instruction" class="bs-instruction">Click any tile to place starting Capital</span>
+              <span id="bs-progress" class="bs-progress">0 / 2 Placed</span>
+            </div>
+            <div class="bs-actions">
+              <select id="bs-terrain-select" class="bs-terrain-select" aria-label="Terrain Realm" title="Choose Terrain Realm &amp; regenerate map">
+                <option value="balanced">⚖️ Balanced</option>
+                <option value="plains">🌾 Great Plains</option>
+                <option value="wilds">🌲 Deep Wilds</option>
+                <option value="peaks">🏔️ High Peaks</option>
+                <option value="archipelago">🌊 Archipelago</option>
+                <option value="darklands">🌑 Shadow Realm</option>
+              </select>
+              <button id="btn-bs-regen" class="btn btn-sm btn-secondary" type="button" title="Generate a fresh random map">🎲 New Map</button>
+              <button id="btn-bs-fog" class="btn btn-sm btn-secondary" type="button" title="Toggle Fog of War for this battle">🌫️ Fog: ON</button>
+              <button id="btn-bs-undo" class="btn btn-sm btn-secondary" type="button" title="Undo last Capital placement" disabled>↩️ Undo</button>
+              <button id="btn-bs-start" class="btn btn-sm btn-gold" type="button" disabled>⚔️ Start Battle</button>
+            </div>
+          </div>
+          <div id="bs-faction-pills" class="bs-pills"></div>
+        </div>
+        <div id="combat-preview-bar" class="combat-preview-bar hidden"></div>
+        <div id="battle-banner" class="battle-banner hidden" aria-live="polite">
+          <div id="battle-banner-word" class="battle-banner-word">Victory!</div>
+          <div id="battle-banner-sub" class="battle-banner-sub"></div>
+        </div>
+        <div class="map-controls">
+          <button id="btn-next-unit" class="map-ctrl-btn" title="Next Ready Platoon" type="button">⏭️</button>
+          <button id="btn-center-cap" class="map-ctrl-btn" title="Center on Capital" type="button">🏰</button>
+          <button id="btn-zoom-in" class="map-ctrl-btn" title="Zoom In" type="button">+</button>
+          <button id="btn-zoom-out" class="map-ctrl-btn" title="Zoom Out" type="button">−</button>
+        </div>
+        <button id="btn-toggle-sidebar" class="sidebar-toggle-tab" type="button" title="Collapse Panel" aria-expanded="true">
+          <span class="stt-arrow">▶</span>
+          <span class="stt-label">Panel</span>
+        </button>
+      </div>
+
+      <aside id="sidebar-panel" class="sidebar">
+        <div class="side-tabs">
+          <button class="side-tab active" data-tab="inspector" type="button">Inspector</button>
+          <button class="side-tab" data-tab="log" type="button">Battle Log</button>
+          <button class="side-tab" data-tab="scores" type="button">Empires</button>
+        </div>
+        <div id="pane-inspector" class="side-pane">
+          <div id="inspector-content"></div>
+        </div>
+        <div id="pane-log" class="side-pane hidden">
+          <div id="log-content"></div>
+        </div>
+        <div id="pane-scores" class="side-pane hidden">
+          <div id="scores-content"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- CINEMATIC SPLASH PAGE & 4.2s AI VIDEO INTRO -->
+  <div id="splash-screen" class="splash-screen" role="dialog" aria-label="Realms of Command Intro">
+    <div class="splash-video-stage">
+      <div class="splash-video-bg" style="background-image: url('assets/splash-bg.jpg');"></div>
+      <canvas id="splash-fx-canvas" class="splash-fx-canvas"></canvas>
+      <div class="splash-vignette"></div>
+      <div class="splash-letterbox splash-letterbox-top"></div>
+      <div class="splash-letterbox splash-letterbox-bottom"></div>
+    </div>
+
+    <div class="splash-center">
+      <div class="splash-crest-wrap" aria-hidden="true">
+        <svg viewBox="0 0 120 120" width="96" height="96" class="splash-crest-svg">
+          <defs>
+            <linearGradient id="spGold" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#fef08a"/>
+              <stop offset="48%" stop-color="#d4a238"/>
+              <stop offset="100%" stop-color="#8a5a14"/>
+            </linearGradient>
+            <linearGradient id="spBlade" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#f8fafc"/>
+              <stop offset="100%" stop-color="#94a3b8"/>
+            </linearGradient>
+          </defs>
+          <!-- Crossed broadswords behind shield -->
+          <path d="M20 96 L94 22 L100 28 L26 102 Z" fill="url(#spBlade)" opacity="0.92"/>
+          <path d="M100 96 L26 22 L20 28 L94 102 Z" fill="url(#spBlade)" opacity="0.92"/>
+          <rect x="20" y="84" width="16" height="5" rx="2" transform="rotate(45 28 86)" fill="url(#spGold)"/>
+          <rect x="84" y="84" width="16" height="5" rx="2" transform="rotate(-45 92 86)" fill="url(#spGold)"/>
+          <!-- Heraldic shield -->
+          <path d="M60 16 L92 28 V58 C92 80 78 96 60 105 C42 96 28 80 28 58 V28 Z" fill="#181310" stroke="url(#spGold)" stroke-width="3.6"/>
+          <path d="M60 23 L85 33 V57 C85 75 74 88 60 96 C46 88 35 75 35 57 V33 Z" fill="none" stroke="rgba(250, 204, 21, 0.35)" stroke-width="1.2"/>
+          <!-- Sovereign crown inside shield -->
+          <path d="M42 68 L46 47 L54 57 L60 42 L66 57 L74 47 L78 68 Z" fill="url(#spGold)" stroke="#451a03" stroke-width="1.5"/>
+          <rect x="42" y="68" width="36" height="6" rx="2" fill="url(#spGold)"/>
+          <circle cx="60" cy="40" r="3" fill="#fef08a"/>
+        </svg>
+      </div>
+
+      <div class="splash-eyebrow">A CHRONICLE OF CONQUEST &amp; HIDDEN BANNERS</div>
+      <h1 class="splash-title">REALMS OF COMMAND</h1>
+
+      <div class="splash-filigree" aria-hidden="true">
+        <span class="sf-line"></span>
+        <span class="sf-diamond"></span>
+        <span class="sf-line"></span>
+      </div>
+
+      <p class="splash-tagline">Expand the Frontier · Command Your Legions · Protect the Crown</p>
+
+      <div class="splash-cta-wrap">
+        <button id="btn-splash-enter" class="btn-royal-cta" type="button">
+          <span class="cta-emblem">⚔️</span>
+          <span>Enter War Council</span>
+        </button>
+        <div class="splash-hint">Press Enter or Click to Begin</div>
+      </div>
+    </div>
+
+    <!-- COMMANDER NAME POPUP OVER THE TITLE SCREEN -->
+    <div id="splash-name-overlay" class="splash-name-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="splash-name-title">
+      <form id="splash-name-form" class="splash-name-card" autocomplete="off">
+        <div class="splash-name-emblem" aria-hidden="true">👑</div>
+        <div class="splash-name-eyebrow">BEFORE THE WAR COUNCIL CONVENES</div>
+        <h2 id="splash-name-title" class="splash-name-title">Name Your Commander</h2>
+        <p class="splash-name-sub">Enter the name you'll rally under as Player 1.</p>
+        <input id="splash-name-input" class="splash-name-input" type="text" maxlength="24" placeholder="Enter your name..." aria-label="Commander name" />
+        <div class="splash-name-actions">
+          <button id="btn-splash-name-back" class="splash-name-back" type="button">← Back</button>
+          <button id="btn-splash-name-go" class="btn-royal-cta splash-name-submit" type="submit">
+            <span class="cta-emblem">⚔️</span>
+            <span>Enter War Council</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MATCH SETUP SCREEN (FULL-PAGE HYPER-REALISTIC WAR COUNCIL) -->
+  <div id="setup-modal" class="modal-backdrop setup-backdrop hr-setup-screen hidden">
+    <div class="setup-ambient-bg" style="background-image: url('assets/splash-bg.jpg');" aria-hidden="true"></div>
+    <div class="hr-shell">
+
+      <!-- 1. TOP HEADER BAR -->
+      <header class="hr-header hr-card">
+        <div class="hr-brand">
+          <div class="hr-brand-emblem" aria-hidden="true">⚔️</div>
+          <div>
+            <h2 class="hr-brand-title">REALMS OF COMMAND <span class="hr-brand-badge">War Council</span></h2>
+            <p class="hr-brand-sub">Choose your realm, inspect its live battlefield army, and forge your campaign</p>
+          </div>
+        </div>
+
+        <div class="hr-header-controls">
+          <button id="btn-hero-pure-art" class="hr-pill-btn" type="button" title="Hide overlays to admire the full faction painting">🖼️ Pure Art View</button>
+          <button id="btn-back-splash" class="hr-pill-btn" type="button" title="Return to Title Screen">✦ Title</button>
+        </div>
+      </header>
+
+      <!-- 2. PROMINENT MATCH MODE SELECTOR BAR -->
+      <nav id="setup-gamemode-cards" class="hr-mode-bar" role="group" aria-label="Game Mode">
+        <button type="button" class="wr-plaque hr-mode-tab active" data-gamemode="standard">
+          <span class="hr-mode-tab-left">
+            <span class="hr-mode-tab-icon">⚔️</span>
+            <span>
+              <span class="hr-mode-tab-title">
+                Standard Match
+                <span class="hr-mode-tab-pill">Quick Start</span>
+              </span>
+              <span class="hr-mode-tab-desc">Procedural frontier or fixed realm · Pick terrain below &amp; launch straight into battle</span>
+            </span>
+          </span>
+          <span class="hr-mode-tab-check" aria-hidden="true">✓</span>
+        </button>
+
+        <button type="button" class="wr-plaque hr-mode-tab" data-gamemode="battle_setup">
+          <span class="hr-mode-tab-left">
+            <span class="hr-mode-tab-icon">🗺️</span>
+            <span>
+              <span class="hr-mode-tab-title">
+                Battle Setup
+                <span class="hr-mode-tab-pill">Custom Battle</span>
+              </span>
+              <span class="hr-mode-tab-desc">Preview the full map · Re-roll terrain live, toggle Fog of War &amp; hand-place every Capital</span>
+            </span>
+          </span>
+          <span class="hr-mode-tab-check" aria-hidden="true">✓</span>
+        </button>
+      </nav>
+      <input type="hidden" id="setup-game-mode" value="standard" />
+
+      <!-- 3. FULL-BLEED 16:9 HYPER-REALISTIC HERO ART STAGE -->
+      <section id="wr-hero-stage" class="wr-hero-stage hr-hero-stage" aria-label="Selected Faction Key Art">
+        <div id="wr-hero-images" class="wr-hero-images"></div>
+        <div class="wr-hero-scrim"></div>
+
+        <div class="wr-hero-top">
+          <div class="hr-hero-top-left">
+            <span id="wr-hero-realm-tag" class="wr-hero-pill"></span>
+            <span id="wr-hero-myth-tag" class="wr-hero-pill wr-hero-pill-muted"></span>
+          </div>
+          <span id="wr-hero-editing-tag" class="wr-hero-pill wr-hero-pill-muted"></span>
+        </div>
+
+        <div class="wr-hero-bottom">
+          <div class="wr-hero-copy">
+            <div class="wr-hero-title-row">
+              <span id="wr-hero-emblem" class="wr-hero-emblem"></span>
+              <div>
+                <h3 id="wr-hero-name" class="wr-hero-name"></h3>
+                <div id="wr-hero-tagline" class="wr-hero-tagline"></div>
+              </div>
+            </div>
+            <p id="wr-hero-lore" class="hr-hero-lore"></p>
+            <div id="wr-hero-kit" class="wr-hero-kit"></div>
+          </div>
+
+          <div class="wr-hero-dossier">
+            <div class="hr-dossier-head">
+              <span>⚔️ Supreme Doctrine</span>
+              <span id="wr-hero-giant" class="hr-dossier-giant"></span>
+            </div>
+            <div id="wr-hero-supreme" class="hr-dossier-supreme"></div>
+            <div id="wr-hero-strength" class="wr-hero-trait good"></div>
+            <div id="wr-hero-weakness" class="wr-hero-trait weak"></div>
+          </div>
+        </div>
+
+        <button id="btn-exit-hero-pure" class="wr-exit-pure hidden" type="button">✕ Exit Pure Art View</button>
+      </section>
+
+      <!-- 4. 6-FACTION HYPER-REALISTIC PORTRAIT FILMSTRIP -->
+      <section class="hr-strip-section">
+        <div class="hr-section-bar">
+          <span class="hr-section-kicker">Choose Your Realm — Click a Faction to Assign to the Highlighted Commander Below</span>
+          <span class="hr-section-meta">6 Playable Factions</span>
+        </div>
+        <div id="wr-faction-filmstrip" class="wr-faction-filmstrip" role="listbox" aria-label="Select Faction"></div>
+      </section>
+
+      <!-- 5. LIVE IN-GAME FACTION VISUAL KIT STRIP -->
+      <section class="hr-card hr-army-card">
+        <div class="hr-army-head">
+          <div>
+            <h3 class="hr-army-title">
+              <span>🛡️ Live In-Game Faction Visual Kit</span>
+              <span id="wr-army-faction-pill" class="hr-army-pill"></span>
+            </h3>
+            <p class="hr-army-sub">Live animated preview of your faction's custom Grand Capital, Warship, shields, weapons, armor, siege engine, and Guardian Giant.</p>
+          </div>
+          <button id="btn-toggle-army-strip" class="hr-pill-btn" type="button">Hide Unit Strip</button>
+        </div>
+        <div id="wr-army-strip-wrap" class="hr-army-canvas-wrap">
+          <canvas id="wr-army-preview-canvas" width="1120" height="196"></canvas>
+        </div>
+      </section>
+
+      <!-- 6. COMMANDERS / PLAYERS BAND (DIRECTLY BELOW FACTION SELECT & VISUAL KIT) -->
+      <section class="hr-card hr-roster-band">
+        <div class="hr-section-bar">
+          <span class="hr-section-kicker hr-roster-kicker">
+            <span>👥 Commanders</span>
+            <span id="hr-roster-count-badge" class="hr-rule-badge">2 / 6</span>
+            <span class="hr-roster-hint">· Click a commander card, then pick their faction above</span>
+          </span>
+        </div>
+        <div id="setup-players-list" class="wr-commander-list hr-roster-grid"></div>
+      </section>
+
+      <!-- 7. CLEAN 3-COLUMN BOTTOM RULES BREAKOUT: VICTORY DECREE | MAP SCALE | TERRAIN -->
+      <section class="hr-rules-trio" aria-label="Campaign Rules">
+
+        <!-- COLUMN 1: VICTORY DECREE -->
+        <div class="hr-card hr-rule-panel">
+          <div class="hr-rule-head">
+            <span class="hr-rule-title">👑 Victory Decree</span>
+            <span id="hr-win-active-label" class="hr-rule-badge">Conquest</span>
+          </div>
+          <div id="setup-win-cards" class="hr-opt-stack">
+            <button type="button" class="wr-plaque hr-opt-card active" data-win="conquest" data-label="Conquest">
+              <span class="wr-plaque-icon hr-opt-icon">👑</span>
+              <span class="wr-plaque-copy hr-opt-copy">
+                <strong>Conquest</strong>
+                <small>Kill every rival unit on the board</small>
+              </span>
+            </button>
+            <button type="button" class="wr-plaque hr-opt-card" data-win="capital" data-label="Capture the Flag">
+              <span class="wr-plaque-icon hr-opt-icon">🚩</span>
+              <span class="wr-plaque-copy hr-opt-copy">
+                <strong>Capture the Flag</strong>
+                <small>Hold every enemy Capital</small>
+              </span>
+            </button>
+            <button type="button" class="wr-plaque hr-opt-card" data-win="regicide" data-label="Regicide">
+              <span class="wr-plaque-icon hr-opt-icon">🗡️</span>
+              <span class="wr-plaque-copy hr-opt-copy">
+                <strong>Regicide</strong>
+                <small>Capture every rival Royal King</small>
+              </span>
+            </button>
+            <button type="button" class="wr-plaque hr-opt-card" data-win="score" data-label="Score (25t)">
+              <span class="wr-plaque-icon hr-opt-icon">⭐</span>
+              <span class="wr-plaque-copy hr-opt-copy">
+                <strong>Score (25 Turns)</strong>
+                <small>Highest empire glory at turn 25 wins</small>
+              </span>
+            </button>
+          </div>
+          <input type="hidden" id="setup-win-cond" value="conquest" />
+        </div>
+
+        <!-- COLUMN 2: MAP SCALE (+ BATTLEFIELD VISIBILITY IN BATTLE SETUP) -->
+        <div class="hr-card hr-rule-panel">
+          <div class="hr-rule-head">
+            <span class="hr-rule-title">📐 Map Scale</span>
+            <span id="hr-map-active-label" class="hr-rule-badge">Expanding</span>
+          </div>
+          <div id="setup-map-cards" class="hr-opt-stack">
+            <button type="button" class="wr-plaque hr-opt-card active" data-map="expanding" data-label="Expanding">
+              <span class="wr-plaque-icon hr-opt-icon">🧭</span>
+              <span class="wr-plaque-copy hr-opt-copy">
+                <strong>Expanding Frontier</strong>
+                <small>Map grows chunk-by-chunk as you explore</small>
+              </span>
+            </button>
+            <button type="button" class="wr-plaque hr-opt-card" data-map="small" data-label="Skirmish 16×16">
+              <span class="wr-plaque-icon hr-opt-icon">⚔️</span>
+              <span class="wr-plaque-copy hr-opt-copy">
+                <strong>Skirmish (16×16)</strong>
+                <small>Fast tactical clashes · Tight borders</small>
+              </span>
+            </button>
+            <button type="button" class="wr-plaque hr-opt-card" data-map="medium" data-label="Kingdom 24×24">
+              <span class="wr-plaque-icon hr-opt-icon">🏰</span>
+              <span class="wr-plaque-copy hr-opt-copy">
+                <strong>Kingdom (24×24)</strong>
+                <small>Balanced campaign · Multi-front warfare</small>
+              </span>
+            </button>
+            <button type="button" class="wr-plaque hr-opt-card" data-map="large" data-label="Empire 32×32">
+              <span class="wr-plaque-icon hr-opt-icon">🌍</span>
+              <span class="wr-plaque-copy hr-opt-copy">
+                <strong>Empire (32×32)</strong>
+                <small>Massive continent · Grand expeditions</small>
+              </span>
+            </button>
+          </div>
+          <input type="hidden" id="setup-map-mode" value="expanding" />
+
+          <div id="setup-fog-block" class="hr-fog-sub hidden">
+            <div class="hr-fog-sub-label">Battlefield Visibility (Battle Setup)</div>
+            <div id="setup-fog-cards" class="hr-fog-toggle-row">
+              <button type="button" class="wr-plaque hr-fog-pill active" data-fog="fog">🌫️ Fog of War</button>
+              <button type="button" class="wr-plaque hr-fog-pill" data-fog="nofog">👁️ No Fog (Revealed)</button>
+            </div>
+            <input type="hidden" id="setup-no-fog" value="false" />
+          </div>
+        </div>
+
+        <!-- COLUMN 3: WORLD TERRAIN REALM (STAYS IN PLACE, INACTIVE WITH NOTE IN BATTLE SETUP) -->
+        <div id="setup-terrain-block" class="hr-card hr-rule-panel">
+          <div class="hr-rule-head">
+            <span class="hr-rule-title">🌍 Terrain Realm</span>
+            <span id="hr-terrain-active-label" class="hr-rule-badge">Balanced</span>
+          </div>
+
+          <div class="hr-terrain-panel-body">
+            <div id="setup-terrain-cards" class="hr-terrain-grid-2x3">
+              <button type="button" class="wr-plaque hr-terrain-mini-card active" data-terrain="balanced" data-label="Balanced">
+                <span class="hr-terrain-mini-top">
+                  <span class="wr-plaque-icon">⚖️</span>
+                  <strong>Balanced</strong>
+                </span>
+                <small>Plains, forests, rivers &amp; hills</small>
+              </button>
+              <button type="button" class="wr-plaque hr-terrain-mini-card" data-terrain="plains" data-label="Great Plains">
+                <span class="hr-terrain-mini-top">
+                  <span class="wr-plaque-icon">🌾</span>
+                  <strong>Great Plains</strong>
+                </span>
+                <small>Open fields &amp; light woods</small>
+              </button>
+              <button type="button" class="wr-plaque hr-terrain-mini-card" data-terrain="peaks" data-label="High Peaks">
+                <span class="hr-terrain-mini-top">
+                  <span class="wr-plaque-icon">🏔️</span>
+                  <strong>High Peaks</strong>
+                </span>
+                <small>Colossal ranges &amp; tunnels</small>
+              </button>
+              <button type="button" class="wr-plaque hr-terrain-mini-card" data-terrain="wilds" data-label="Deep Wilds">
+                <span class="hr-terrain-mini-top">
+                  <span class="wr-plaque-icon">🌲</span>
+                  <strong>Deep Wilds</strong>
+                </span>
+                <small>Dense timber · 0 volcanoes</small>
+              </button>
+              <button type="button" class="wr-plaque hr-terrain-mini-card" data-terrain="archipelago" data-label="Archipelago">
+                <span class="hr-terrain-mini-top">
+                  <span class="wr-plaque-icon">🌊</span>
+                  <strong>Archipelago</strong>
+                </span>
+                <small>Ocean chains &amp; naval wars</small>
+              </button>
+              <button type="button" class="wr-plaque hr-terrain-mini-card" data-terrain="darklands" data-label="Shadow Realm">
+                <span class="hr-terrain-mini-top">
+                  <span class="wr-plaque-icon">🌑</span>
+                  <strong>Shadow Realm</strong>
+                </span>
+                <small>Cursed wastes &amp; ruins</small>
+              </button>
+            </div>
+            <input type="hidden" id="setup-terrain-pref" value="balanced" />
+
+            <!-- INACTIVE OVERLAY SHOWN IN BATTLE SETUP SO LAYOUT NEVER SHIFTS -->
+            <div id="setup-terrain-bs-note" class="hr-terrain-lock-overlay" aria-live="polite">
+              <div class="hr-terrain-lock-card">
+                <div class="hr-terrain-lock-icon">🗺️</div>
+                <span class="hr-terrain-lock-pill">Set in Battle Setup</span>
+                <strong>Terrain Chosen on the Live Map</strong>
+                <p>In <strong>Battle Setup</strong>, pick and re-roll Terrain Realms directly while viewing the full map and placing each faction's Capital.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- 8. CLEAN BOTTOM LAUNCH BAR -->
+      <footer class="hr-card hr-launch-bar">
+        <div class="hr-launch-left">
+          <div id="hr-launch-summary" class="hr-launch-summary"></div>
+          <div id="online-join-box" class="wr-online-join hr-online-join hidden">
+            <input id="join-room-input" type="text" placeholder="Enter Online Room Code (e.g. WOLF42)" />
+            <button id="btn-join-online" class="hr-pill-btn" type="button">Join Room</button>
+          </div>
+          <div id="online-mode-note" class="wr-online-note"></div>
+        </div>
+        <div class="hr-launch-actions">
+          <button id="btn-host-online" class="hr-pill-btn" type="button" disabled>🌐 Host Online Room</button>
+          <button id="btn-start-local" class="hr-launch-cta" type="button">
+            <span>⚔️</span>
+            <span>Launch Campaign</span>
+          </button>
+        </div>
+      </footer>
+
+    </div>
+  </div>
+
+  <!-- ENLIST PLATOON MODAL (WAR COUNCIL 2-STEP BLUEPRINT) -->
+  <div id="enlist-modal" class="modal-backdrop hidden">
+    <div class="modal-card enlist-modal-card">
+      <div class="enlist-head">
+        <div class="enlist-head-left">
+          <div class="enlist-emblem" aria-hidden="true">🛡️</div>
+          <div>
+            <h2 class="enlist-title">
+              Enlist New Platoon
+              <span id="enlist-fac-badge" class="enlist-fac-badge"></span>
+            </h2>
+            <p class="enlist-sub">Combine a Soldier Class with a free Special Officer bonus before deploying</p>
+          </div>
+        </div>
+        <div class="enlist-head-right">
+          <span id="enlist-gold-pill" class="enlist-treasury-pill">💰 8g</span>
+          <button class="enlist-close-btn modal-close" type="button" aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <div class="modal-body enlist-body">
+        <div id="enlist-status-note" class="enlist-status-note hidden"></div>
+
+        <!-- LIVE 2-PART COMBINED PLATOON BLUEPRINT BAR -->
+        <section class="enlist-blueprint" aria-label="Platoon Blueprint Preview">
+          <div class="enlist-bp-portrait">
+            <canvas id="enlist-bp-canvas" width="82" height="84"></canvas>
+          </div>
+          <div class="enlist-bp-center">
+            <div class="enlist-bp-recipe">
+              <span id="enlist-bp-class-chip" class="enlist-bp-chip"></span>
+              <span class="enlist-bp-plus">+</span>
+              <span id="enlist-bp-officer-chip" class="enlist-bp-chip is-officer"></span>
+            </div>
+            <div id="enlist-bp-stats" class="enlist-bp-stats"></div>
+          </div>
+          <div class="enlist-bp-meta">
+            <div>
+              <label class="enlist-bp-label" for="enlist-name-input">Platoon Name</label>
+              <div class="enlist-bp-input-row">
+                <input id="enlist-name-input" class="enlist-bp-input" type="text" placeholder="Name your platoon..." />
+                <button id="btn-random-platoon-name" class="enlist-bp-dice" type="button" title="Randomize platoon name">🎲</button>
+              </div>
+            </div>
+            <div>
+              <label class="enlist-bp-label" for="enlist-spawn-select">Deploy Location</label>
+              <select id="enlist-spawn-select" class="enlist-bp-select"></select>
+            </div>
+          </div>
+        </section>
+
+        <!-- STEP 1 OF 2: SOLDIER CLASS (4x2 WITH LIVE FACTION UNIT ART) -->
+        <section class="enlist-step-panel">
+          <div class="enlist-step-head">
+            <div class="enlist-step-head-left">
+              <span class="enlist-step-pill">Step 1 of 2</span>
+              <span class="enlist-step-title">Choose Soldier Class</span>
+            </div>
+            <span id="enlist-step1-readout" class="enlist-step-readout"></span>
+          </div>
+          <div id="enlist-class-grid" class="enlist-class-grid"></div>
+        </section>
+
+        <!-- STEP 2 OF 2: FREE SPECIAL OFFICER SPECIALIZATION (3x2) -->
+        <section class="enlist-step-panel is-step2">
+          <div class="enlist-step-head">
+            <div class="enlist-step-head-left">
+              <span class="enlist-step-pill is-step2">Step 2 of 2</span>
+              <span id="enlist-officer-title" class="enlist-step-title">Attach Special Officer Specialization</span>
+              <span class="enlist-free-tag">Free Bonus</span>
+            </div>
+            <span id="enlist-step2-readout" class="enlist-step-readout"></span>
+          </div>
+          <div id="enlist-officer-grid" class="enlist-officer-grid"></div>
+        </section>
+      </div>
+
+      <div class="enlist-foot">
+        <span id="enlist-foot-hint" class="enlist-foot-hint"></span>
+        <div class="enlist-foot-actions">
+          <button id="btn-close-enlist" class="enlist-btn-done modal-close" type="button">Done</button>
+          <button id="btn-enlist-craft-general" class="btn btn-gold hidden" type="button">👑 Craft General (10g)</button>
+          <button id="btn-confirm-enlist" class="enlist-cta-btn" type="button">⚔️ Enlist Platoon</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CRAFT GENERAL MODAL -->
+  <div id="general-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>👑 Craft Supreme General (10 Gold)</h2>
+        <button class="btn-icon modal-close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="insp-note">Your Supreme General commands your entire army from the battlefield, granting an empire-wide buff to <strong>every friendly platoon</strong> while alive!</p>
+        <div class="setup-grid">
+          <div>
+            <label class="field-label" for="general-name-input">General's Name</label>
+            <input id="general-name-input" type="text" placeholder="Name your Supreme General..." />
+          </div>
+          <div>
+            <label class="field-label" for="general-spawn-select">Deploy Location</label>
+            <select id="general-spawn-select"></select>
+          </div>
+        </div>
+        <span class="field-label">Choose Army-Wide Command Power</span>
+        <div id="general-buff-grid" class="pick-grid"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-secondary modal-close" type="button">Cancel</button>
+        <button id="btn-confirm-general" class="btn btn-gold" type="button">👑 Forge Supreme General</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NAME CAPTURED VILLAGE / CAPITAL MODAL -->
+  <div id="village-name-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <h2 id="village-modal-title">🏘️ Village Captured!</h2>
+      </div>
+      <div class="modal-body">
+        <p id="village-capture-sub" class="insp-note" style="margin-bottom:12px;">Name your new frontier village! You can enlist and deploy new platoons here (+3 Gold/turn).</p>
+        <label id="village-name-label" class="field-label" for="village-name-input">Village Name</label>
+        <div style="display:flex; gap:6px;">
+          <input id="village-name-input" type="text" maxlength="28" placeholder="Name this stronghold..." />
+          <button id="btn-random-village-name" class="btn btn-secondary btn-sm" type="button" title="Random Name">🎲</button>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btn-confirm-village-name" class="btn btn-primary" type="button">🚩 Claim &amp; Name</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SPECIAL D20 NEUTRAL MINI-BATTLE ENCOUNTER MODAL -->
+  <div id="encounter-modal" class="modal-backdrop hidden">
+    <div id="encounter-card" class="modal-card encounter-card">
+      <div id="encounter-stage" class="encounter-stage">
+        <div id="encounter-badge" class="encounter-badge">WILD ENCOUNTER</div>
+        <div id="encounter-art" class="encounter-art"></div>
+        <h2 id="encounter-title">Shadow Cloak Ambush!</h2>
+        <p id="encounter-flavor" class="encounter-flavor"></p>
+      </div>
+      <div class="encounter-body">
+        <div id="encounter-matchup" class="encounter-matchup"></div>
+        <div class="d20-zone">
+          <button id="btn-roll-d20" class="d20-button" type="button">
+            <svg viewBox="0 0 100 100" class="d20-svg" id="d20-svg">
+              <polygon points="50,4 94,28 94,72 50,96 6,72 6,28" fill="#1e293b" stroke="#facc15" stroke-width="4"/>
+              <polygon points="50,4 94,28 50,46 6,28" fill="rgba(250,204,21,0.18)" stroke="#eab308" stroke-width="1.5"/>
+              <polygon points="50,96 94,72 50,46 6,72" fill="rgba(15,23,42,0.5)" stroke="#eab308" stroke-width="1.5"/>
+              <line x1="50" y1="4" x2="50" y2="46" stroke="#eab308" stroke-width="1.2"/>
+              <line x1="6" y1="28" x2="94" y2="28" stroke="#eab308" stroke-width="1.2"/>
+            </svg>
+            <span id="d20-number" class="d20-number">D20</span>
+          </button>
+          <div id="encounter-prompt" class="encounter-prompt">Click the D20! Roll <strong>3 or higher</strong> to defeat the creature!</div>
+        </div>
+        <div id="encounter-result" class="encounter-result hidden"></div>
+      </div>
+      <div class="modal-foot" style="justify-content:center;">
+        <button id="btn-encounter-continue" class="btn btn-launch hidden" type="button">Continue Battle ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MOUNTAIN GOLD CAVE OVERVIEW & D6 MINING MODAL -->
+  <div id="cave-modal" class="modal-backdrop hidden">
+    <div id="cave-card" class="modal-card encounter-card cave-card">
+      <div class="cave-stage">
+        <div id="cave-badge" class="encounter-badge">⛏️ MOUNTAIN GOLD CAVE</div>
+        <div class="cave-art popup-art-frame" aria-hidden="true">
+          <img class="popup-hero-img" src="assets/encounters/gold_cave.jpg" alt="Mountain Gold Cave" />
+          <div class="popup-art-vignette"></div>
+        </div>
+        <h2 id="cave-title">Gold Cave</h2>
+        <p id="cave-sub" class="encounter-flavor">Rich mountain gold veins gleam inside the cavern!</p>
+      </div>
+
+      <div class="encounter-body cave-body">
+        <!-- Overview box (always shown when inspecting or entering) -->
+        <div id="cave-overview-box" class="cave-overview-box">
+          <strong>How Gold Caves Work:</strong>
+          <ul>
+            <li>Choose how many turns (<strong>1–6</strong>) to mine inside.</li>
+            <li>Roll a <strong>D6 (1–6 Gold)</strong> on every turn you spend inside.</li>
+            <li><strong>Locked In:</strong> You cannot leave the mine early until all chosen turns finish.</li>
+            <li><strong>2+ Turns Bonus:</strong> <strong>15% chance</strong> upon leaving for <strong>+5 Bonus Gold ("Gold prices are up!")</strong>.</li>
+            <li><strong>Open Access:</strong> Any faction's standard platoons can enter even if others are already mining inside <em>(Kings &amp; Supreme Generals cannot work in the mines)</em>.</li>
+          </ul>
+        </div>
+
+        <div id="cave-miners-box" class="cave-miners-box hidden"></div>
+
+        <!-- Entry Mode: Turn Picker -->
+        <div id="cave-entry-zone" class="hidden">
+          <div id="cave-unit-banner" class="encounter-matchup"></div>
+          <div class="cave-turns-label">Choose Mining Duration (Locked In)</div>
+          <div id="cave-turns-grid" class="cave-turns-grid"></div>
+        </div>
+
+        <!-- Roll Mode: Interactive D6 Die -->
+        <div id="cave-roll-zone" class="d20-zone hidden">
+          <div id="cave-roll-unit" class="encounter-matchup" style="width:100%; margin-bottom:6px;"></div>
+          <button id="btn-roll-d6" class="d6-button" type="button" title="Roll D6 for Gold!">
+            <span id="d6-number" class="d6-number">D6</span>
+            <span class="d6-sub">ROLL GOLD</span>
+          </button>
+          <div id="cave-roll-prompt" class="encounter-prompt">Click the D6 die to mine Gold this turn!</div>
+        </div>
+
+        <div id="cave-result" class="encounter-result hidden"></div>
+      </div>
+
+      <div class="modal-foot" style="justify-content:center; gap:10px;">
+        <button id="btn-cave-cancel" class="btn btn-secondary hidden" type="button">Stay Outside</button>
+        <button id="btn-cave-start" class="btn btn-gold hidden" type="button">⛏️ Enter &amp; Mine</button>
+        <button id="btn-cave-continue" class="btn btn-primary hidden" type="button">Continue ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CAPITAL CAPTURE CUTSCENE MODAL -->
+  <div id="capital-cutscene-modal" class="modal-backdrop battle-cutscene-backdrop hidden">
+    <div id="capital-cutscene-card" class="modal-card capital-cutscene-card">
+      <div id="cc-stage" class="cc-stage">
+        <div id="cc-badge" class="encounter-badge">🏰 CITADEL CONQUERED</div>
+        <div id="cc-scene" class="cc-scene"></div>
+        <h2 id="cc-title" class="cc-title">CAPITAL CAPTURED!</h2>
+        <p id="cc-sub" class="cc-sub"></p>
+      </div>
+      <div class="bc-foot">
+        <div class="bc-timer-track"><div id="cc-timer-fill" class="bc-timer-fill"></div></div>
+        <button id="btn-cc-continue" class="btn btn-gold btn-sm" type="button">Continue ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROYAL KING JAIL / RESCUE / TRANSFER CUTSCENE MODAL -->
+  <div id="king-cutscene-modal" class="modal-backdrop battle-cutscene-backdrop hidden">
+    <div id="king-cutscene-card" class="modal-card king-cutscene-card">
+      <div id="kc-stage" class="kc-stage kc-jailed">
+        <div id="kc-badge" class="encounter-badge">⛓️ ROYAL KING CAPTURED</div>
+        <div id="kc-scene" class="kc-scene"></div>
+        <h2 id="kc-title" class="cc-title">KING IMPRISONED!</h2>
+        <p id="kc-sub" class="cc-sub"></p>
+        <div id="kc-rule-box" class="kc-rule-box"></div>
+      </div>
+      <div class="bc-foot">
+        <div class="bc-timer-track"><div id="kc-timer-fill" class="bc-timer-fill"></div></div>
+        <button id="btn-kc-continue" class="btn btn-gold btn-sm" type="button">Understood ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUPREME GENERAL FALLEN CUTSCENE MODAL -->
+  <div id="general-death-modal" class="modal-backdrop battle-cutscene-backdrop hidden">
+    <div id="general-death-card" class="modal-card king-cutscene-card">
+      <div id="gd-stage" class="gd-stage">
+        <div id="gd-badge" class="encounter-badge">💀👑 SUPREME GENERAL FALLEN</div>
+        <div id="gd-scene" class="gd-scene"></div>
+        <h2 id="gd-title" class="cc-title gd-title">The General is Dead!</h2>
+        <p id="gd-sub" class="cc-sub"></p>
+        <div id="gd-rule-box" class="gd-rule-box"></div>
+      </div>
+      <div class="bc-foot">
+        <div class="bc-timer-track"><div id="gd-timer-fill" class="bc-timer-fill"></div></div>
+        <button id="btn-gd-continue" class="btn btn-danger btn-sm" type="button">Continue ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUPERNATURAL EVENT CUTSCENE MODAL (EXCALIBUR, ALIEN TECH, PHOENIX, METEOR, RIFT, FAE) -->
+  <div id="supernatural-modal" class="modal-backdrop battle-cutscene-backdrop hidden">
+    <div id="supernatural-card" class="modal-card supernatural-card">
+      <div id="sup-stage" class="sup-stage theme-excalibur">
+        <div id="sup-badge" class="encounter-badge">✨ MYTHIC RELIC DISCOVERED</div>
+        <div id="sup-scene" class="sup-scene"></div>
+        <h2 id="sup-title" class="cc-title">Excalibur Uncovered!</h2>
+        <p id="sup-flavor" class="cc-sub"></p>
+        <div id="sup-recipient" class="sup-recipient"></div>
+        <div id="sup-buff-pill" class="sup-buff-pill">✨ +2 Attack permanently</div>
+      </div>
+      <div class="bc-foot" style="justify-content:center;">
+        <button id="btn-sup-continue" class="btn btn-launch" type="button">✨ Claim Blessing &amp; Continue ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NOMAD HORDE BLITZ RAID POPUP MODAL (MONGOLS / HUNS / BARBARIANS) -->
+  <div id="horde-raid-modal" class="modal-backdrop battle-cutscene-backdrop hidden">
+    <div id="horde-raid-card" class="modal-card supernatural-card horde-raid-card">
+      <div id="horde-stage" class="sup-stage horde-stage">
+        <div id="horde-badge" class="encounter-badge horde-badge">🐎 NOMAD BLITZ RAID</div>
+        <div id="horde-scene" class="sup-scene"></div>
+        <h2 id="horde-title" class="cc-title">Mongol Golden Horde!</h2>
+        <p id="horde-flavor" class="cc-sub"></p>
+        <div id="horde-rule-box" class="horde-rule-box">
+          ⚡ <strong>1-Turn Steppe Blitz:</strong> Every 4–7 turns, fast mounted raiders charge straight across the realm, striking every land platoon in their path before vanishing off the map.
+        </div>
+
+        <!-- SPACEBAR-MASH SHIELD-WALL DEFENSE MINIGAME (shown whenever your units are in the horde's path!) -->
+        <div id="horde-defense-panel" class="horde-defense-panel hidden">
+          <div class="hd-top-row">
+            <span id="horde-rank-label" class="hd-rank-label">🛡️ PRESS SPACE TO RAISE SHIELDS!</span>
+            <span id="horde-timer-label" class="hd-timer-label">5.0s</span>
+          </div>
+          <div class="hd-timer-track"><div id="horde-timer-fill" class="hd-timer-fill"></div></div>
+          <div class="hd-shield-row">
+            <span class="hd-shield-title">🛡️ Shield-Wall Mitigation</span>
+            <span id="horde-shield-pct" class="hd-shield-pct">0% BLOCKED</span>
+          </div>
+          <div class="hd-shield-track"><div id="horde-shield-fill" class="hd-shield-fill"></div></div>
+          <div class="hd-controls">
+            <button id="btn-horde-mash" class="btn btn-gold hd-mash-btn" type="button">🛡️ MASH SPACEBAR TO DEFEND!</button>
+            <span id="horde-mash-count" class="hd-mash-count">0 taps</span>
+          </div>
+        </div>
+
+        <div id="horde-defense-result" class="horde-defense-result hidden"></div>
+        <div id="horde-casualties" class="horde-casualty-list"></div>
+      </div>
+      <div class="bc-foot" style="justify-content:center;">
+        <button id="btn-horde-continue" class="btn btn-danger" type="button">⚔️ Survey the Aftermath ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MOUNT OLYMPUS (TITAN) & ABYSSAL WHIRLPOOL (KRAKEN) BOSS TRIAL MODAL -->
+  <div id="boss-trial-modal" class="modal-backdrop battle-cutscene-backdrop hidden">
+    <div id="boss-trial-card" class="modal-card boss-trial-card theme-titan">
+      <div class="bt-head">
+        <div class="bt-head-left">
+          <span id="bt-badge" class="encounter-badge">⚡ MOUNT OLYMPUS TRIAL</span>
+          <h2 id="bt-title" class="bt-title">Battle the Titan!</h2>
+          <p id="bt-sub" class="bt-sub">Press SPACE when the needle hits the golden zone to stagger the Titan, then MASH SPACE during Fury Window!</p>
+        </div>
+        <div id="bt-timer" class="bt-timer">18.0s</div>
+      </div>
+
+      <div class="bt-bars">
+        <div class="bt-bar-block">
+          <div class="bt-bar-label"><span id="bt-boss-name">🔥 TITAN</span><span id="bt-boss-hp-text">100 / 100</span></div>
+          <div class="bt-bar-track"><div id="bt-boss-hp-fill" class="bt-bar-fill boss" style="width:100%;"></div></div>
+        </div>
+        <div class="bt-bar-block">
+          <div class="bt-bar-label"><span id="bt-hero-name">🛡️ YOUR PLATOON</span><span id="bt-hero-hp-text">100 / 100</span></div>
+          <div class="bt-bar-track"><div id="bt-hero-hp-fill" class="bt-bar-fill hero" style="width:100%;"></div></div>
+        </div>
+      </div>
+
+      <div class="bt-arena-wrap">
+        <canvas id="boss-arena-canvas" width="600" height="215"></canvas>
+        <div id="bt-callout" class="bt-callout">PRESS SPACE TO STRIKE!</div>
+        <div id="bt-phase-pill" class="bt-phase-pill">🎯 TIMING STRIKE</div>
+      </div>
+
+      <div id="bt-meter-wrap" class="bt-meter-wrap">
+        <div class="bt-meter-track">
+          <div id="bt-sweet-zone" class="bt-sweet-zone"></div>
+          <div id="bt-needle" class="bt-needle"></div>
+        </div>
+        <div class="bt-controls-row">
+          <button id="btn-bt-strike" class="btn btn-launch bt-strike-btn" type="button">⚡ STRIKE! [SPACE]</button>
+          <div id="bt-combo" class="bt-combo">Combo ×0</div>
+        </div>
+      </div>
+
+      <div id="bt-result-panel" class="bt-result-panel hidden">
+        <div id="bt-result-title" class="bt-result-title">⚡ VICTORY ATOP MOUNT OLYMPUS!</div>
+        <div id="bt-result-desc" class="bt-result-desc"></div>
+        <button id="btn-bt-continue" class="btn btn-gold" type="button">Claim Reward &amp; Return ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ONLINE SEAT PICKER MODAL -->
+  <div id="seat-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <h2>🌐 Choose Your Commander Seat</h2>
+      </div>
+      <div class="modal-body">
+        <p class="insp-note">Select which human commander you are playing in this online room:</p>
+        <div id="seat-options" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RULES QUICK GUIDE MODAL -->
+  <div id="rules-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>📖 Field Commander's Guide</h2>
+        <button class="btn-icon modal-close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="rules-grid">
+          <div class="rules-box">
+            <h4>🤴 Royal King &amp; Capital Jail</h4>
+            Each empire begins with a <strong>Royal King</strong> (your Chess King; the General is your Queen). Capturing an enemy King awards <strong>+20 Gold</strong> and locks him in your <strong>Capital Jail</strong>! Capture that Capital to rescue him—if a third empire captures that Capital first, he is transferred to <em>their</em> Capital Jail!
+          </div>
+          <div class="rules-box">
+            <h4>✨ Supernatural Relics &amp; Wild Mishaps</h4>
+            Every <strong>2–3 turns</strong>, fate strikes a platoon—either with a mythic/sci-fi boon (<strong>Excalibur</strong>, <strong>Alien Tech</strong>, <strong>Phoenix</strong>) or a wild mishap (<strong>Pooped Pants</strong>, <strong>Famine</strong>, <strong>Hawaii Rebellion</strong>, <strong>Plague</strong>, or <strong>Getting Drunk</strong>)!
+          </div>
+          <div class="rules-box">
+            <h4>🕳️ Mountain Caves, Mount Olympus &amp; Whirlpools</h4>
+            Every mountain range has <strong>2 opposing Mountain Cave Entrances</strong> leading into a real-time <strong>puzzle cavern</strong> (boulders, crumbling floors, magma vents, bats &amp; a hidden path to battle <strong>Hades</strong>; permadeath if slain, Kings cannot enter; exiting ends your turn and emerges next turn), plus a central <strong>⚡ Mount Olympus Spire</strong> to fight a <strong>Titan</strong>! Sail a ship into an ocean <strong>🌀 Whirlpool</strong> to battle the <strong>Kraken</strong>!
+          </div>
+          <div class="rules-box">
+            <h4>⛺ Recover Health (Rest Full Turn)</h4>
+            Any wounded platoon that hasn't moved or attacked yet can spend its entire turn to <strong>Recover Health</strong>, restoring it to <strong>full HP</strong> and clearing Sabotage.
+          </div>
+          <div class="rules-box">
+            <h4>🎲 Wild D20 Mini-Battles</h4>
+            Between turns, units in <strong>Darklands</strong> (25% Shadow Cloak), <strong>Forests</strong> (10% Evil Sprite), or <strong>Mountains</strong> (10% Demon Eagle) may face a wild battle! Roll a <strong>D20</strong> and get <strong>3+</strong> to win Gold (Nat 20 heals + bonus Gold!).
+          </div>
+          <div class="rules-box">
+            <h4>🗺️ 7 Terrains &amp; Expanding World</h4>
+            <strong>Forests</strong> cost 1.5 move (+2 Def). <strong>Mountains</strong> slow all except Puebloans. <strong>Swamps</strong> slow all except Denmark &amp; Druids. <strong>Darklands</strong> cap sight to 1 tile. <strong>Ocean</strong>: move directly from a shoreline onto highlighted water to embark a Ship (4g, ends turn; no water combat). <strong>Volcanoes</strong> have a 1/30 eruption chance each round, blasting nearby armies for 18 dmg (1 tile) or 11 dmg (2 tiles)!
+          </div>
+          <div class="rules-box">
+            <h4>⛏️ Mountain Gold Caves (D6 Mining)</h4>
+            Rare caves appear near mountains (<strong>1 per set-size map</strong>, or <strong>at least 40 tiles apart</strong> in Expanding Frontier). Any standard platoon from any faction can enter—even if others are inside—choose <strong>1–6 turns</strong> (locked in), and roll a <strong>D6</strong> each turn for Gold. Mining <strong>2+ turns</strong> gives a <strong>15% chance</strong> upon exit for <strong>+5 Bonus Gold ("Gold prices are up!")</strong>! <em>(Kings &amp; Supreme Generals cannot work in the mines.)</em>
+          </div>
+          <div class="rules-box">
+            <h4>🗿 Guardian Giants (Super Units)</h4>
+            Every <strong>10 total victories</strong> across your empire automatically summons a towering <strong>Guardian Giant</strong> (48 HP, 13 ATK, 7 DEF) near your Capital! You don't manually move Giants—like iron golems, they autonomously patrol their assigned Capital or Village and crush enemies who come close. Select your Giant anytime to <strong>reassign it to another Capital or Village</strong> (marches <strong>3 tiles/turn</strong>).
+          </div>
+          <div class="rules-box">
+            <h4>🎯 Battle Setup Mode (Custom Capitals)</h4>
+            Choose <strong>Battle Setup</strong> on any fixed-size map (Skirmish, Kingdom, or Empire) to generate a random map and place every faction's starting Capital wherever you like—overwriting terrain or features like caves—then play with either <strong>Fog of War</strong> or <strong>No Fog</strong>!
+          </div>
+          <div class="rules-box">
+            <h4>👑 Officers, Supreme Generals &amp; Hidden Banners</h4>
+            Enemy units appear as shrouded <strong>?</strong> war banners until scouted. Every faction enlists troops with balanced standard Officers; once you enlist <strong>3 platoons</strong>, craft your <strong>Supreme General</strong> with unique faction-specific powers (Olympian Gods, Norse Runes, Roman Legate Tactics, Saxon Shadow Lore, Druid Circle Magic, or Puebloan Sun Powers)!
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-primary modal-close" type="button">Back to Battle</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MOUNTAIN CAVE DUNGEON CRAWLER (FULL SCREEN) -->
+  <div id="cave-dungeon-modal" class="modal-backdrop cave-dungeon-backdrop hidden" role="dialog" aria-modal="true" aria-label="Mountain Cave Dungeon">
+    <div class="modal-card cave-dungeon-card">
+      <div class="cd-head">
+        <div class="cd-head-left">
+          <div class="cd-emblem" aria-hidden="true">🕳️</div>
+          <div>
+            <h2 id="cd-title" class="cd-title">Mountain Cavern</h2>
+            <p id="cd-sub" class="cd-sub">Unlock the cyan Stone Gate to cross — watch for jumping magma blobs, crumbling floors &amp; bats</p>
+          </div>
+        </div>
+        <div class="cd-head-right">
+          <div class="cd-status-pills">
+            <span id="cd-pill-main-gate" class="cd-pill is-locked">⛓️ Main Gate: Locked</span>
+            <span id="cd-pill-vault" class="cd-pill is-vault">💰 Gold Vault: Sealed</span>
+          </div>
+          <div class="cd-hp-box" title="Permadeath: if HP hits 0 inside the cave, this unit is lost forever!">
+            <div class="cd-hp-top">
+              <span id="cd-unit-name" class="cd-unit-name">Unit</span>
+              <span id="cd-hp-text" class="cd-hp-text">15 / 15 HP</span>
+            </div>
+            <div class="cd-hp-track"><div id="cd-hp-fill" class="cd-hp-fill" style="width:100%;"></div></div>
+            <div class="cd-perma-warn">☠️ Permadeath inside cave</div>
+          </div>
+          <button id="btn-cd-reset" class="cd-reset-btn" type="button" title="Reset boulders &amp; collapsed floors (does not restore HP)">🔄 Reset Puzzle</button>
+        </div>
+      </div>
+
+      <div class="cd-stage-wrap" id="cd-stage-wrap">
+        <canvas id="cd-canvas"></canvas>
+
+        <!-- Contextual Interact / Exit Prompt -->
+        <div id="cd-prompt-bar" class="cd-prompt-bar hidden">
+          <span id="cd-prompt-text" class="cd-prompt-text"></span>
+          <button id="btn-cd-interact" class="cd-interact-btn" type="button">✨ Interact [E]</button>
+        </div>
+
+        <!-- Subtle Shrine Confirmation Drawer -->
+        <div id="cd-shrine-modal" class="cd-overlay-card hidden">
+          <div class="cd-overlay-inner is-stygian">
+            <div class="cd-overlay-icon">👁️</div>
+            <div class="cd-overlay-eyebrow">STYGIAN FISSURE DETECTED</div>
+            <h3 id="cd-shrine-title">Whispering Obsidian Stele</h3>
+            <p id="cd-shrine-desc">Freezing amethyst mist curls from ancient Greek runes carved deep in the basalt. Touching the stele will pull your platoon into the <strong>Underworld to battle Hades</strong> for a devastating single-use <strong>4×4 Stygian HP Drain</strong> power — at mortal peril.</p>
+            <div class="cd-overlay-actions">
+              <button id="btn-cd-shrine-cancel" class="btn btn-secondary btn-sm" type="button">Step Back</button>
+              <button id="btn-cd-shrine-enter" class="cd-hades-btn" type="button">💀 Enter Underworld &amp; Face Hades</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Permadeath Overlay (No Reset!) -->
+        <div id="cd-death-overlay" class="cd-overlay-card hidden">
+          <div class="cd-overlay-inner is-death">
+            <div class="cd-overlay-icon">💀</div>
+            <div class="cd-overlay-eyebrow">LOST TO THE ABYSS</div>
+            <h3 id="cd-death-title">Platoon Perished</h3>
+            <p id="cd-death-desc">Your unit fell inside the Mountain Cave and is gone forever.</p>
+            <div class="cd-overlay-actions">
+              <button id="btn-cd-death-return" class="btn btn-danger" type="button">Return to Overworld ▶</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cd-foot">
+        <div class="cd-legend">
+          <span><strong>WASD / Arrows / Click</strong> Move</span>
+          <span>🪨→<strong style="color:#22d3ee;">Cyan Plate</strong> Main Gate</span>
+          <span>🪨→<strong style="color:#facc15;">Gold Plate</strong> +6g Vault</span>
+          <span>🔥 Dodge Leaping Blobs &amp; 🦇 Bats</span>
+          <span>🚪 Exit ends turn (emerges next turn)</span>
+        </div>
+        <div class="cd-dpad-wrap">
+          <div class="cd-dpad" aria-label="Movement controls">
+            <button type="button" class="cd-dir-btn" data-dir="up" aria-label="Up-Right (W)" title="W / ↑">↗</button>
+            <div class="cd-dpad-mid">
+              <button type="button" class="cd-dir-btn" data-dir="left" aria-label="Up-Left (A)" title="A / ←">↖</button>
+              <button type="button" class="cd-dir-btn" data-dir="down" aria-label="Down-Left (S)" title="S / ↓">↙</button>
+              <button type="button" class="cd-dir-btn" data-dir="right" aria-label="Down-Right (D)" title="D / →">↘</button>
+            </div>
+          </div>
+          <button id="btn-cd-action" class="cd-action-btn" type="button" disabled>Interact [E]</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PASS AND PLAY PRIVACY CURTAIN -->
+  <div id="pass-curtain" class="pass-curtain hidden">
+    <div class="modal-card modal-sm" style="padding:26px;">
+      <h2 id="pass-player-title" style="margin:0 0 8px;">Next Commander</h2>
+      <p id="pass-player-sub" class="insp-note" style="margin-bottom:18px;"></p>
+      <button id="btn-pass-ready" class="btn btn-primary" type="button">Reveal My Fog &amp; Take Turn</button>
+    </div>
+  </div>
+
+  <!-- RESIGN CONFIRMATION MODAL -->
+  <div id="resign-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <h2>🏳️ Resign From Match?</h2>
+        <button class="btn-icon modal-close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="resign-modal-msg" class="insp-note" style="margin:0; font-size:15px; line-height:1.5;">
+          Are you sure you want to surrender your empire? Your armies will stand down and final rankings will be declared.
+        </p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-secondary modal-close" type="button">Keep Fighting</button>
+        <button id="btn-confirm-resign" class="btn btn-danger" type="button">🏳️ Confirm Resign</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VICTORY & FINAL RANKINGS MODAL -->
+  <div id="victory-modal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:520px; padding:26px; text-align:center;">
+      <h2 id="victory-title" style="margin:0 0 8px;">🏆 Victory!</h2>
+      <p id="victory-reason" class="insp-note" style="margin-bottom:10px;"></p>
+      <div id="victory-rankings" class="victory-rankings"></div>
+      <div class="victory-actions">
+        <button id="btn-watch-bots" class="btn btn-accent hidden" type="button">👁️ Watch Bots Battle (No Fog)</button>
+        <button id="btn-victory-new" class="btn btn-gold" type="button">⚔️ Play Another Match</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-banner" class="toast-banner"></div>
+
+  <!-- FLOATING SPEAKER BUTTON (VISIBLE ON TITLE & MENUS) + SHARED COMPACT AUDIO POPOVER -->
+  <button id="btn-audio-float" class="audio-float-btn audio-speaker-btn" type="button" title="Audio Settings" aria-label="Audio Settings" aria-expanded="false">🔊</button>
+  <div id="audio-popover" class="audio-popover hidden" role="dialog" aria-label="Audio Settings">
+    <div class="audio-pop-row">
+      <span class="audio-pop-label">🎵 Music</span>
+      <button id="btn-audio-music-toggle" class="audio-toggle-pill is-on" type="button">ON</button>
+    </div>
+    <div class="audio-vol-block">
+      <div class="audio-vol-head">
+        <span>Volume</span>
+        <span id="audio-vol-val" class="audio-vol-val">18%</span>
+      </div>
+      <input id="audio-vol-slider" class="audio-vol-slider" type="range" min="0" max="100" step="1" value="18" aria-label="Music Volume" />
+    </div>
+    <div class="audio-pop-row">
+      <span class="audio-pop-label">⚔️ SFX</span>
+      <button id="btn-audio-sfx-toggle" class="audio-toggle-pill is-on" type="button">ON</button>
+    </div>
+  </div>
+
+  <script src="engine/data.js"></script>
+  <script src="engine/mapGen.js"></script>
+  <script src="engine/gameEngine.js"></script>
+  <script src="engine/ai.js"></script>
+  <script src="ui/audio.js"></script>
+  <script src="ui/renderer.js"></script>
+  <script src="ui/network.js"></script>
+  <script src="ui/app.js"></script>
+</body>
+</html>

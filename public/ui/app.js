@@ -1,0 +1,8149 @@
+(function (root) {
+  const { DATA, MAP, ENGINE, AI, AUDIO, RENDERER, NETWORK } = root.RoC;
+  const { tileKey } = MAP;
+
+  const App = {
+    state: null,
+    renderer: null,
+    audio: AUDIO ? AUDIO.instance : null,
+    network: new NETWORK.OnlineClient(),
+    serverOnline: false,
+    onlineMyPlayerId: null,
+    isOnlineMatch: false,
+    skirmish: null,
+    generalDeathActive: false,
+    seenGeneralDeathIds: new Set(),
+    playerName: '',
+    setupPlayers: [
+      { name: 'Commander', factionId: 'denmark', isBot: false, botDifficulty: 'medium' },
+      { name: 'Bot Aurelius', factionId: 'romans', isBot: true, botDifficulty: 'medium' },
+      { name: 'Bot Athena', factionId: 'greeks', isBot: true, botDifficulty: 'medium' },
+    ],
+    splashState: {
+      active: false,
+      introDone: false,
+      namePromptOpen: false,
+      rafId: null,
+      timerId: null,
+      progressId: null,
+      particles: [],
+    },
+    sidebarCollapsed: false,
+    ui: {
+      viewerPlayerId: 'p1',
+      selectedUnitId: null,
+      selectedTile: null,
+      hoverTile: null,
+      reachableTiles: null,
+      attackableUnitIds: [],
+      actionMode: null, // null | 'embark' | 'sabotage' | 'heal' | 'god_power' | 'trial_power'
+      embarkTiles: [],
+      specialTargets: [],
+      activeWorldId: 'overworld',
+      sidebarTab: 'inspector', // 'inspector' | 'log' | 'scores'
+      passCurtainFor: null,
+      visualOverrides: {},
+      activeTrail: null,
+      isRecapPlaying: false,
+      spectatorMode: false,
+      setupActivePlayerId: null,
+      setupNoFog: false,
+    },
+    bossTrialState: null,
+    caveDungeonState: null,
+    setupPlacementHistory: [],
+    lastBattleSetupConfig: null,
+    recap: {
+      active: false,
+      events: [],
+      idx: 0,
+      elapsed: 0,
+      duration: 0.75,
+      vfxFired: false,
+      onDone: null,
+    },
+    lastRecapSeqByPlayer: {},
+    lastReplayEventsByPlayer: {},
+    ownAnims: [],
+    drag: { active: false, moved: false, startX: 0, startY: 0, camStartX: 0, camStartY: 0 },
+    botTimer: null,
+    lastFrame: performance.now(),
+
+    async init() {
+      this.canvas = document.getElementById('game-canvas');
+      this.renderer = new RENDERER.BoardRenderer(this.canvas);
+      this.bindCanvasEvents();
+      this.bindUIEvents();
+      this.bindAudioUI();
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const boardWrap = document.querySelector('.board-wrap');
+        if (boardWrap) {
+          this._boardResizeObserver = new ResizeObserver(() => {
+            if (this.renderer) {
+              this.renderer.resize();
+              if (this.state) this.renderer.render(this.state, this.ui, 0);
+            }
+          });
+          this._boardResizeObserver.observe(boardWrap);
+        }
+      }
+
+      this.serverOnline = await this.network.checkServer();
+      this.updateOnlineAvailabilityUI();
+
+      // Check if opened via shareable online Room URL (?room=XXXXXX)
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get('room');
+      if (roomParam && this.serverOnline) {
+        this.hideSplashImmediate();
+        try {
+          await this.joinOnlineRoom(roomParam);
+        } catch (err) {
+          this.showToast(`Could not join room ${roomParam}: ${err.message}`, 'error');
+          this.openSetupModal();
+        }
+      } else {
+        this.playSplashIntro(false);
+      }
+
+      // Listen for live theme changes in embedded/artifact views
+      window.addEventListener('themechange', () => {
+        if (this.state) this.renderer.render(this.state, this.ui, 0);
+      });
+
+      this.loop(performance.now());
+    },
+
+    // ======================== CINEMATIC AUDIO & COMPACT SPEAKER POPOVER ========================
+    playSfx(kind) {
+      if (this.audio) this.audio.playSfx(kind);
+    },
+
+    syncAudioContext(mode) {
+      const floatBtn = document.getElementById('btn-audio-float');
+      const splashEl = document.getElementById('splash-screen');
+      const setupEl = document.getElementById('setup-modal');
+      const onOverlayMenu = Boolean(
+        (splashEl && !splashEl.classList.contains('hidden')) ||
+        (setupEl && !setupEl.classList.contains('hidden'))
+      );
+      if (floatBtn) {
+        floatBtn.classList.toggle('hidden', !onOverlayMenu);
+      }
+      if (this.audio) {
+        this.audio.setMode(mode);
+      }
+      this.updateAudioUI();
+    },
+
+    updateAudioUI() {
+      if (!this.audio) return;
+      const st = this.audio.getState();
+      const pct = Math.round(st.volume * 100);
+      const icon = !st.musicEnabled || pct === 0 ? '🔇' : pct <= 35 ? '🔉' : '🔊';
+
+      for (const id of ['btn-audio-hud', 'btn-audio-float']) {
+        const btn = document.getElementById(id);
+        if (btn) btn.textContent = icon;
+      }
+
+      const musicBtn = document.getElementById('btn-audio-music-toggle');
+      if (musicBtn) {
+        musicBtn.textContent = st.musicEnabled ? 'ON' : 'OFF';
+        musicBtn.classList.toggle('is-on', st.musicEnabled);
+      }
+
+      const sfxBtn = document.getElementById('btn-audio-sfx-toggle');
+      if (sfxBtn) {
+        sfxBtn.textContent = st.sfxEnabled ? 'ON' : 'OFF';
+        sfxBtn.classList.toggle('is-on', st.sfxEnabled);
+      }
+
+      const slider = document.getElementById('audio-vol-slider');
+      if (slider && Number(slider.value) !== pct) slider.value = String(pct);
+      const valEl = document.getElementById('audio-vol-val');
+      if (valEl) valEl.textContent = `${pct}%`;
+    },
+
+    closeAudioPopover() {
+      const pop = document.getElementById('audio-popover');
+      if (pop) pop.classList.add('hidden');
+      for (const id of ['btn-audio-hud', 'btn-audio-float']) {
+        const b = document.getElementById(id);
+        if (b) b.setAttribute('aria-expanded', 'false');
+      }
+    },
+
+    toggleAudioPopover(anchorBtn) {
+      const pop = document.getElementById('audio-popover');
+      if (!pop) return;
+      const isHidden = pop.classList.contains('hidden');
+      if (!isHidden) {
+        this.closeAudioPopover();
+        return;
+      }
+      this.updateAudioUI();
+      if (anchorBtn) {
+        const rect = anchorBtn.getBoundingClientRect();
+        pop.style.top = `${Math.round(rect.bottom + 8)}px`;
+        pop.style.right = `${Math.max(12, Math.round(window.innerWidth - rect.right))}px`;
+        anchorBtn.setAttribute('aria-expanded', 'true');
+      }
+      pop.classList.remove('hidden');
+    },
+
+    bindAudioUI() {
+      if (!this.audio) return;
+      this.audio.onChange(() => this.updateAudioUI());
+
+      for (const id of ['btn-audio-hud', 'btn-audio-float']) {
+        const btn = document.getElementById(id);
+        if (btn) {
+          btn.onclick = (e) => {
+            e.stopPropagation();
+            this.toggleAudioPopover(btn);
+          };
+        }
+      }
+
+      const pop = document.getElementById('audio-popover');
+      if (pop) {
+        pop.onclick = (e) => e.stopPropagation();
+      }
+
+      const musicBtn = document.getElementById('btn-audio-music-toggle');
+      if (musicBtn) {
+        musicBtn.onclick = () => {
+          this.audio.toggleMusic();
+          this.playSfx('select');
+        };
+      }
+
+      const sfxBtn = document.getElementById('btn-audio-sfx-toggle');
+      if (sfxBtn) {
+        sfxBtn.onclick = () => {
+          this.audio.toggleSfx();
+        };
+      }
+
+      const slider = document.getElementById('audio-vol-slider');
+      if (slider) {
+        slider.oninput = (e) => {
+          const v = Number(e.target.value) / 100;
+          if (!this.audio.musicEnabled && v > 0) {
+            this.audio.setMusicEnabled(true);
+          }
+          this.audio.setVolume(v);
+        };
+      }
+
+      document.addEventListener('pointerdown', (e) => {
+        if (!pop || pop.classList.contains('hidden')) return;
+        if (pop.contains(e.target)) return;
+        const hudBtn = document.getElementById('btn-audio-hud');
+        const fltBtn = document.getElementById('btn-audio-float');
+        if ((hudBtn && hudBtn.contains(e.target)) || (fltBtn && fltBtn.contains(e.target))) return;
+        this.closeAudioPopover();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') this.closeAudioPopover();
+      });
+
+      this.updateAudioUI();
+    },
+
+    loop(now) {
+      const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+      this.lastFrame = now;
+      if (this.state && !this.ui.passCurtainFor) {
+        this.tickSkirmish(dt);
+        this.tickRecap(dt);
+        this.tickOwnAnims(dt);
+        this.renderer.render(this.state, this.ui, dt);
+      }
+      requestAnimationFrame((t) => this.loop(t));
+    },
+
+    // ======================== SPLASH PAGE & 4.2s AI ANIMATED INTRO ========================
+    hideSplashImmediate() {
+      this.stopSplashFx();
+      const splash = document.getElementById('splash-screen');
+      if (splash) splash.classList.add('hidden');
+      this.splashState.active = false;
+    },
+
+    stopSplashFx() {
+      if (this.splashState.rafId) cancelAnimationFrame(this.splashState.rafId);
+      clearTimeout(this.splashState.timerId);
+      clearInterval(this.splashState.progressId);
+      this.splashState.rafId = null;
+      this.splashState.timerId = null;
+      this.splashState.progressId = null;
+    },
+
+    startSplashCanvasFx() {
+      const canvas = document.getElementById('splash-fx-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const resize = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = canvas.clientWidth || window.innerWidth || 1280;
+        const h = canvas.clientHeight || window.innerHeight || 720;
+        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { w, h };
+      };
+
+      const { w: initW, h: initH } = resize();
+      const embers = [];
+      for (let i = 0; i < 48; i++) {
+        embers.push({
+          x: Math.random() * initW,
+          y: Math.random() * initH,
+          r: 1.1 + Math.random() * 2.4,
+          vy: 14 + Math.random() * 28,
+          vx: (Math.random() - 0.35) * 16,
+          phase: Math.random() * Math.PI * 2,
+          warm: Math.random() > 0.3,
+        });
+      }
+      this.splashState.particles = embers;
+
+      let prev = performance.now();
+      const startTime = prev;
+      const tick = (now) => {
+        if (!this.splashState.active) return;
+        const dt = Math.min(0.05, (now - prev) / 1000);
+        prev = now;
+        const elapsed = (now - startTime) / 1000;
+        const { w, h } = resize();
+
+        ctx.clearRect(0, 0, w, h);
+
+        // Sweeping volumetric golden sunbeams from the upper-right sky
+        ctx.save();
+        const beamOriginX = w * 0.66;
+        const beamOriginY = h * 0.24;
+        for (let i = 0; i < 4; i++) {
+          const sway = Math.sin(elapsed * 0.45 + i * 1.4) * 0.05;
+          const angle = 2.05 + i * 0.16 + sway;
+          const len = Math.max(w, h) * 1.1;
+          const spread = 0.055 + (i % 2) * 0.025;
+          const grad = ctx.createRadialGradient(beamOriginX, beamOriginY, 10, beamOriginX, beamOriginY, len * 0.78);
+          const alpha = 0.065 + Math.sin(elapsed * 0.7 + i) * 0.02;
+          grad.addColorStop(0, `rgba(254, 226, 138, ${alpha * 1.7})`);
+          grad.addColorStop(0.5, `rgba(234, 179, 8, ${alpha * 0.6})`);
+          grad.addColorStop(1, 'rgba(234, 179, 8, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(beamOriginX, beamOriginY);
+          ctx.lineTo(beamOriginX + Math.cos(angle - spread) * len, beamOriginY + Math.sin(angle - spread) * len);
+          ctx.lineTo(beamOriginX + Math.cos(angle + spread) * len, beamOriginY + Math.sin(angle + spread) * len);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Drifting golden torch embers rising over the citadel
+        for (const p of embers) {
+          p.y -= p.vy * dt;
+          p.x += (p.vx + Math.sin(elapsed * 1.7 + p.phase) * 10) * dt;
+          if (p.y < -12) {
+            p.y = h + 10;
+            p.x = Math.random() * w;
+          }
+          if (p.x < -12) p.x = w + 10;
+          if (p.x > w + 12) p.x = -10;
+
+          const flicker = 0.45 + 0.55 * Math.sin(elapsed * 5.2 + p.phase);
+          ctx.fillStyle = p.warm
+            ? `rgba(253, 210, 92, ${0.72 * flicker})`
+            : `rgba(249, 132, 62, ${0.62 * flicker})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        this.splashState.rafId = requestAnimationFrame(tick);
+      };
+      this.splashState.rafId = requestAnimationFrame(tick);
+    },
+
+    playSplashIntro(skipToTitle) {
+      this.stopSplashFx();
+      const splash = document.getElementById('splash-screen');
+      if (!splash) {
+        this.openSetupModal();
+        return;
+      }
+
+      this.closeSetupModal();
+      this.closeSplashNamePrompt();
+      splash.classList.remove('hidden', 'fading-out', 'intro-done');
+      this.splashState.active = true;
+      this.splashState.introDone = false;
+      this.syncAudioContext('menu');
+
+      // Restart CSS keyframe animations cleanly
+      const animNodes = splash.querySelectorAll('.splash-video-bg, .splash-crest-wrap, .splash-eyebrow, .splash-title, .splash-filigree, .splash-tagline');
+      animNodes.forEach((el) => {
+        el.style.animation = 'none';
+        void el.offsetWidth;
+        el.style.animation = '';
+      });
+
+      this.startSplashCanvasFx();
+
+      if (skipToTitle) {
+        this.finishSplashIntro();
+        return;
+      }
+
+      const introMs = 4200;
+      this.splashState.timerId = setTimeout(() => this.finishSplashIntro(), introMs);
+    },
+
+    finishSplashIntro() {
+      if (!this.splashState.active || this.splashState.introDone) return;
+      clearTimeout(this.splashState.timerId);
+      clearInterval(this.splashState.progressId);
+      this.splashState.introDone = true;
+      const splash = document.getElementById('splash-screen');
+      if (splash) splash.classList.add('intro-done');
+    },
+
+    openSplashNamePrompt() {
+      if (!this.splashState.active) return;
+      if (!this.splashState.introDone) this.finishSplashIntro();
+      const overlay = document.getElementById('splash-name-overlay');
+      const input = document.getElementById('splash-name-input');
+      if (!overlay || !input) {
+        this.enterWarCouncilFromSplash();
+        return;
+      }
+      if (!this.playerName) {
+        try {
+          const saved = localStorage.getItem('roc_player_name');
+          if (saved && saved.trim()) this.playerName = saved.trim();
+        } catch (e) {}
+      }
+      input.value = this.playerName || '';
+      overlay.classList.remove('hidden');
+      this.splashState.namePromptOpen = true;
+      setTimeout(() => {
+        input.focus();
+        input.select();
+      }, 40);
+    },
+
+    closeSplashNamePrompt() {
+      const overlay = document.getElementById('splash-name-overlay');
+      if (overlay) overlay.classList.add('hidden');
+      this.splashState.namePromptOpen = false;
+    },
+
+    submitSplashName() {
+      const input = document.getElementById('splash-name-input');
+      const typed = input ? input.value.trim() : '';
+      this.playerName = typed || 'Commander';
+      try {
+        if (typed) localStorage.setItem('roc_player_name', typed);
+      } catch (e) {}
+      this.playSfx('select');
+      this.closeSplashNamePrompt();
+      this.enterWarCouncilFromSplash();
+    },
+
+    enterWarCouncilFromSplash() {
+      if (!this.splashState.active) return;
+      this.splashState.active = false;
+      this.splashState.namePromptOpen = false;
+      this.closeSplashNamePrompt();
+      this.stopSplashFx();
+      const splash = document.getElementById('splash-screen');
+      if (splash) {
+        splash.classList.add('fading-out');
+        setTimeout(() => {
+          splash.classList.add('hidden');
+          splash.classList.remove('fading-out');
+        }, 420);
+      }
+      this.openSetupModal();
+    },
+
+    // ======================== COLLAPSIBLE RIGHT SIDEBAR ========================
+    toggleSidebar(forceCollapsed) {
+      const next = typeof forceCollapsed === 'boolean' ? forceCollapsed : !this.sidebarCollapsed;
+      this.sidebarCollapsed = next;
+      const aside = document.getElementById('sidebar-panel');
+      const btn = document.getElementById('btn-toggle-sidebar');
+      if (aside) aside.classList.toggle('collapsed', next);
+      if (btn) {
+        btn.classList.toggle('is-collapsed', next);
+        btn.setAttribute('aria-expanded', String(!next));
+        btn.title = next ? 'Expand Inspector & Log' : 'Collapse Panel';
+        const arrow = btn.querySelector('.stt-arrow');
+        if (arrow) arrow.textContent = next ? '◀' : '▶';
+      }
+      if (this.renderer) {
+        this.renderer.resize();
+        if (this.state) this.renderer.render(this.state, this.ui, 0);
+        setTimeout(() => {
+          if (this.renderer) {
+            this.renderer.resize();
+            if (this.state) this.renderer.render(this.state, this.ui, 0);
+          }
+        }, 260);
+      }
+    },
+
+    updateOnlineAvailabilityUI() {
+      const hostBtn = document.getElementById('btn-host-online');
+      const joinBox = document.getElementById('online-join-box');
+      const note = document.getElementById('online-mode-note');
+      if (this.serverOnline) {
+        if (hostBtn) hostBtn.disabled = false;
+        if (joinBox) joinBox.classList.remove('hidden');
+        if (note) note.textContent = 'Online Live & Async Room Server Connected!';
+      } else {
+        if (hostBtn) hostBtn.disabled = true;
+        if (joinBox) joinBox.classList.add('hidden');
+        if (note) note.textContent = 'Local Play Mode active (Solo vs Bots & Pass-and-Play).';
+      }
+    },
+
+    showToast(msg, kind) {
+      const el = document.getElementById('toast-banner');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = `toast-banner show ${kind || 'info'}`;
+      clearTimeout(this._toastTimer);
+      this._toastTimer = setTimeout(() => {
+        el.classList.remove('show');
+      }, 3600);
+    },
+
+    // ======================== SETUP WIZARD (HYPER-REALISTIC WAR COUNCIL) ========================
+    getFactionArtPath(factionId) {
+      const map = {
+        denmark: 'assets/factions/denmark.jpg',
+        romans: 'assets/factions/romans.jpg',
+        greeks: 'assets/factions/greeks.jpg',
+        saxons: 'assets/factions/saxons.jpg',
+        druids: 'assets/factions/druids.jpg',
+        puebloans: 'assets/factions/puebloans.jpg',
+      };
+      return map[factionId] || map.denmark;
+    },
+
+    getFactionHeroMeta(factionId) {
+      const META = {
+        denmark: {
+          realmTag: 'Norse Maritime Kingdom · Fjord & Frost',
+          mythTag: 'Guardian Giant: Frost Jotunn',
+          tagline: 'Dragon-Prow Raiders of the Frozen Seas',
+          lore: 'Forged along glacial fjords, Danish warbands strike from dragon-prow longships with bearded battleaxes, painted round shields, and wolf-fur cloaks—backed by colossal Frost Jotunns awakened from the northern ice.',
+          giant: '❄️ Frost Jotunn',
+          supreme: 'Ragnarok Horn — Rally Viking raiders with ferocious offensive momentum.',
+          kit: ['🪓 Bearded Battleaxe', '🛡️ Round Viking Shield', '⛵ Dragon Longship', '🏰 Timber Mead-Hall'],
+        },
+        romans: {
+          realmTag: 'Imperial Legion · Marble & Iron',
+          mythTag: 'Guardian Giant: Arena Behemoth',
+          tagline: 'Unbreakable Disciplined Legions of the Eagle',
+          lore: 'Beneath the golden Aquila standard, Roman centurions lock rectangular scutum shields into an iron wall, advancing with gladius, torsion ballistae, and towering marble-pillar Arena Behemoths.',
+          giant: '🏛️ Arena Behemoth',
+          supreme: 'Imperial Aquila — Discipline the legion with fortified armor and relentless march.',
+          kit: ['🗡️ Gladius & Pilum', '🛡️ Rectangular Scutum', '🏹 Torsion Ballista', '🏛️ Marble Colonnade'],
+        },
+        greeks: {
+          realmTag: 'Aegean City-States · Bronze & Thunder',
+          mythTag: 'Guardian Giant: Olympus Cyclops',
+          tagline: 'Phalanx Champions Blessed by Olympus',
+          lore: 'Crowned in gilded Corinthian helms and cobalt plumes, Greek hoplites hold the pass with bronze lightning-emblazoned hoplon shields, towering sarissa pikes, Greek-fire engines, and one-eyed Cyclops titans.',
+          giant: '👁️ Olympus Cyclops',
+          supreme: 'Wrath of Olympus — Call down supreme divine thunder upon the battlefield.',
+          kit: ['🔱 Hoplite Dory & Sarissa', '⚡ Bronze Hoplon', '🔥 Greek-Fire Engine', '🏛️ Parthenon Acropolis'],
+        },
+        saxons: {
+          realmTag: 'Highland & Forest Keep · Steel & Yew',
+          mythTag: 'Guardian Giant: Mossy Hill Giant',
+          tagline: 'Masters of the Tall Yew Longbow & Stone Keep',
+          lore: 'From brooding charcoal-stone fortresses and mist-veiled woodlands, Saxon rangers loose volleys from towering yew longbows behind teardrop kite shields—guarded by ancient mossy Hill Giants.',
+          giant: '🪨 Hill Giant',
+          supreme: 'Arrowstorm Volley — Rain devastating longbow barrages over entrenched foes.',
+          kit: ['🏹 Tall Yew Longbow', '🛡️ Teardrop Kite Shield', '⚔️ Iron Broadsword', '🏰 Dark-Stone Keep'],
+        },
+        druids: {
+          realmTag: 'Ancient Emerald Sanctum · Oak & Rune',
+          mythTag: 'Guardian Giant: Ancient Treant',
+          tagline: 'Mystic Wardens of the Living Great Tree',
+          lore: 'Clad in antlered emerald hoods and living leaf-cloaks, Celtic Druids channel forest runes through oak staves and spirit bows—defending Great Tree sanctuaries alongside towering Ancient Treants.',
+          giant: '🌳 Ancient Treant',
+          supreme: 'Overgrowth Surge — Awaken the living wilds to mend allies and ensnare rivals.',
+          kit: ['🌿 Runic Oak Glaive', '🛡️ Living-Oak Shield', '✨ Emerald Spirit Bow', '🌳 Great Tree Citadel'],
+        },
+        puebloans: {
+          realmTag: 'Sun-Baked Mesa & Canyon · Adobe & Turquoise',
+          mythTag: 'Guardian Giant: Redrock Canyon Giant',
+          tagline: 'Sky-Watchers of the Terracotta Cliff Palaces',
+          lore: 'Guarding stepped terracotta adobe palaces carved above redrock canyons, Puebloan warriors wield obsidian-edged macuahuitl and sunburst-feathered shields beneath turquoise war banners and colossal Redrock Giants.',
+          giant: '⛰️ Redrock Giant',
+          supreme: 'Sun-Mesa Ascendancy — Dominate high ground with swift obsidian strikes.',
+          kit: ['🗡️ Obsidian Macuahuitl', '☀️ Sunburst Shield', '🦅 Canyon Mustang', '🏜️ Stepped Adobe Palace'],
+        },
+      };
+      return META[factionId] || META.denmark;
+    },
+
+    initSetupVisualShowcase() {
+      if (this._setupVisualInit) return;
+      this._setupVisualInit = true;
+      this.setupFocusIdx = 0;
+      this.heroPureArt = false;
+      this.showArmyStrip = true;
+
+      // 1. Mount all 6 full-bleed paintings for smooth crossfade
+      const heroWrap = document.getElementById('wr-hero-images');
+      if (heroWrap) {
+        heroWrap.innerHTML = '';
+        DATA.FACTION_LIST.forEach((f) => {
+          const img = document.createElement('img');
+          img.src = this.getFactionArtPath(f.id);
+          img.alt = f.name;
+          img.className = 'wr-hero-img';
+          img.dataset.fid = f.id;
+          heroWrap.appendChild(img);
+        });
+      }
+
+      // 2. Build 6-Faction Portrait Filmstrip (with Guardian Giant subtitle!)
+      const strip = document.getElementById('wr-faction-filmstrip');
+      if (strip) {
+        strip.innerHTML = '';
+        DATA.FACTION_LIST.forEach((f) => {
+          const meta = this.getFactionHeroMeta(f.id);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'wr-film-card';
+          btn.dataset.fid = f.id;
+          btn.style.setProperty('--fac-col', f.colorLight || f.color);
+          btn.innerHTML = `
+            <img src="${this.getFactionArtPath(f.id)}" alt="${this.escapeHtml(f.name)}" />
+            <div class="wr-film-meta">
+              <div class="wr-film-label">
+                <span>${f.emblem} ${this.escapeHtml(f.name)}</span>
+                <span class="wr-film-dot" style="background:${f.color};"></span>
+              </div>
+              <div class="wr-film-giant">${meta.giant}</div>
+            </div>
+          `;
+          btn.onclick = () => {
+            if (!this.setupPlayers.length) return;
+            const idx = Math.max(0, Math.min(this.setupFocusIdx || 0, this.setupPlayers.length - 1));
+            this.setupPlayers[idx].factionId = f.id;
+            this.playSfx('tile');
+            this.renderSetupPlayers();
+          };
+          strip.appendChild(btn);
+        });
+      }
+
+      // 3. Wire Pure Art View Toggle
+      const togglePure = (val) => {
+        this.heroPureArt = Boolean(val);
+        const stage = document.getElementById('wr-hero-stage');
+        const exitBtn = document.getElementById('btn-exit-hero-pure');
+        const headerBtn = document.getElementById('btn-hero-pure-art');
+        if (stage) stage.classList.toggle('is-pure-art', this.heroPureArt);
+        if (exitBtn) exitBtn.classList.toggle('hidden', !this.heroPureArt);
+        if (headerBtn) {
+          headerBtn.classList.toggle('active', this.heroPureArt);
+          headerBtn.textContent = this.heroPureArt ? '✕ Exit Art' : '🖼️ Pure Art View';
+        }
+      };
+      const pureBtn = document.getElementById('btn-hero-pure-art');
+      const exitPure = document.getElementById('btn-exit-hero-pure');
+      if (pureBtn) pureBtn.onclick = () => togglePure(!this.heroPureArt);
+      if (exitPure) exitPure.onclick = () => togglePure(false);
+
+      // 4. Wire Live In-Game Faction Visual Kit Toggle & Dedicated Preview Renderer
+      const toggleArmyBtn = document.getElementById('btn-toggle-army-strip');
+      if (toggleArmyBtn) {
+        toggleArmyBtn.onclick = () => {
+          this.showArmyStrip = !this.showArmyStrip;
+          const wrap = document.getElementById('wr-army-strip-wrap');
+          if (wrap) wrap.classList.toggle('hidden', !this.showArmyStrip);
+          toggleArmyBtn.textContent = this.showArmyStrip ? 'Hide Unit Strip' : 'Show Unit Strip';
+        };
+      }
+      const armyCanvas = document.getElementById('wr-army-preview-canvas');
+      if (armyCanvas && !this._armyPreviewRenderer && RENDERER && RENDERER.BoardRenderer) {
+        this._armyPreviewCanvas = armyCanvas;
+        this._armyPreviewCtx = armyCanvas.getContext('2d');
+        this._armyPreviewRenderer = new RENDERER.BoardRenderer(armyCanvas);
+      }
+
+      // 5. Upgrade Terrain Realm Cards with 68x46 isometric miniature biome canvases
+      const palettes = {
+        balanced: ['#5ea84f', '#3b82f6', '#2d6a3e', '#94a3b8'],
+        plains: ['#74b856', '#85c762', '#3f7d44', '#5c7c54'],
+        wilds: ['#1f5c34', '#2e7d47', '#3b82f6', '#4d8f4a'],
+        peaks: ['#94a3b8', '#64748b', '#6cb252', '#ea580c'],
+        archipelago: ['#1d4ed8', '#38bdf8', '#6cb252', '#eab308'],
+        darklands: ['#3b2749', '#58376b', '#475569', '#dc2626'],
+      };
+      document.querySelectorAll('#setup-terrain-cards .wr-plaque').forEach((btn) => {
+        const tid = btn.dataset.terrain;
+        const iconSpan = btn.querySelector('.wr-plaque-icon');
+        if (!iconSpan || !palettes[tid]) return;
+        const c = document.createElement('canvas');
+        c.width = 48;
+        c.height = 32;
+        c.className = 'wr-terrain-mini';
+        const ctx = c.getContext('2d');
+        const cols = palettes[tid];
+        const tiles = [
+          [0, 0, cols[0]], [1, 0, cols[1]], [0, 1, cols[2]], [1, 1, cols[3]],
+          [2, 0, cols[0]], [0, 2, cols[1]], [2, 1, cols[2]], [1, 2, cols[0]], [2, 2, cols[3]],
+        ];
+        const tw = 16, th = 8, ox = 24, oy = 10;
+        for (const [gx, gy, col] of tiles) {
+          const sx = ox + (gx - gy) * (tw / 2);
+          const sy = oy + (gx + gy) * (th / 2);
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - th / 2);
+          ctx.lineTo(sx + tw / 2, sy);
+          ctx.lineTo(sx, sy + th / 2);
+          ctx.lineTo(sx - tw / 2, sy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(0,0,0,0.30)';
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+          if (tid === 'peaks' && col === '#94a3b8') {
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath(); ctx.moveTo(sx, sy - 6.5); ctx.lineTo(sx + 4.5, sy + 1); ctx.lineTo(sx - 4.5, sy + 1); ctx.closePath(); ctx.fill();
+          } else if (tid === 'peaks' && col === '#ea580c') {
+            ctx.fillStyle = '#475569';
+            ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx + 4.5, sy + 1); ctx.lineTo(sx - 4.5, sy + 1); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#fb923c';
+            ctx.beginPath(); ctx.arc(sx, sy - 5, 1.8, 0, Math.PI * 2); ctx.fill();
+          } else if ((tid === 'wilds' || tid === 'balanced') && (col === '#1f5c34' || col === '#2d6a3e')) {
+            ctx.fillStyle = '#14532d';
+            ctx.beginPath(); ctx.arc(sx, sy - 3, 3.0, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        iconSpan.replaceWith(c);
+      });
+    },
+
+    startArmyPreviewLoop() {
+      if (this._armyPreviewRaf) return;
+      const SLOTS = [
+        { kind: 'capital', label: 'Capital' },
+        { kind: 'ship', label: 'Warship' },
+        { kind: 'unit', cid: 'vanguard', label: 'Vanguard' },
+        { kind: 'unit', cid: 'elite_vanguard', label: 'Elite' },
+        { kind: 'unit', cid: 'shieldwall', label: 'Shieldwall' },
+        { kind: 'unit', cid: 'marksmen', label: 'Marksmen' },
+        { kind: 'unit', cid: 'outriders', label: 'Outriders' },
+        { kind: 'unit', cid: 'shadow_corps', label: 'Shadow' },
+        { kind: 'unit', cid: 'siege', label: 'Siege' },
+        { kind: 'unit', cid: 'general', label: 'General' },
+        { kind: 'unit', cid: 'king', label: 'King' },
+        { kind: 'unit', cid: 'giant', label: 'Giant' },
+      ];
+
+      const frame = (ts) => {
+        const modal = document.getElementById('setup-modal');
+        if (!modal || modal.classList.contains('hidden')) {
+          this._armyPreviewRaf = null;
+          return;
+        }
+        if (this.showArmyStrip && this._armyPreviewRenderer && this._armyPreviewCtx && this.setupPlayers.length) {
+          const idx = Math.max(0, Math.min(this.setupFocusIdx || 0, this.setupPlayers.length - 1));
+          const fid = this.setupPlayers[idx].factionId || 'denmark';
+          const faction = DATA.FACTIONS[fid] || DATA.FACTIONS.denmark;
+          const ctx = this._armyPreviewCtx;
+          const r = this._armyPreviewRenderer;
+          const w = this._armyPreviewCanvas.width;
+          const h = this._armyPreviewCanvas.height;
+          const t = ts * 0.001;
+          r.time = t;
+          ctx.clearRect(0, 0, w, h);
+
+          const fakeState = { players: [{ id: 'p1', factionId: fid }], units: [], map: { width: 20, height: 20, tiles: [] } };
+          // Option A: True 1:1 in-game scale (1.32) for the Giant with weighted slot width so clubs & mauls never clip
+          const weights = SLOTS.map((s) => (s.cid === 'giant' ? 1.32 : 1));
+          const totalWeight = weights.reduce((a, b) => a + b, 0);
+
+          let xCursor = 0;
+          for (let i = 0; i < SLOTS.length; i++) {
+            const slot = SLOTS[i];
+            const slotW = (weights[i] / totalWeight) * w;
+            const cx = xCursor + slotW * 0.5;
+            xCursor += slotW;
+
+            const isGiant = slot.cid === 'giant';
+            const cy = slot.kind === 'capital' ? 142 : (isGiant ? 152 : 138);
+            const rx = isGiant ? 39 : 34;
+            const ry = isGiant ? 19 : 16;
+
+            ctx.fillStyle = slot.kind === 'ship'
+              ? 'rgba(56, 189, 248, 0.22)'
+              : (isGiant ? 'rgba(234, 179, 8, 0.16)' : 'rgba(148, 163, 184, 0.14)');
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - ry + 4);
+            ctx.lineTo(cx + rx, cy + 4);
+            ctx.lineTo(cx, cy + ry + 4);
+            ctx.lineTo(cx - rx, cy + 4);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = isGiant ? 'rgba(250, 204, 21, 0.28)' : 'rgba(255,255,255,0.12)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            if (slot.kind === 'capital') {
+              r.zoom = 0.92;
+              r.drawObjective3D(ctx, fakeState, { x: 4, y: 4, objective: 'capital', ownerId: 'p1' }, cx, cy - 2, 42, 21, false);
+            } else if (slot.kind === 'ship') {
+              r.zoom = 1.15;
+              r.drawShip3D(ctx, cx, cy - 4, 1.15, faction);
+            } else {
+              const s = 1.32;
+              r.zoom = s;
+              const bob = isGiant ? Math.sin(t * 1.9 + i) * 1.1 : Math.sin(t * 3.0 + i) * 1.4;
+              const py = cy + 2 + bob;
+              if (slot.cid === 'vanguard') r.drawVanguard3D(ctx, cx, py, s, faction);
+              else if (slot.cid === 'elite_vanguard') r.drawEliteVanguard3D(ctx, cx, py, s, faction);
+              else if (slot.cid === 'shieldwall') r.drawShieldwall3D(ctx, cx, py, s, faction);
+              else if (slot.cid === 'marksmen') r.drawMarksmen3D(ctx, cx, py, s, faction);
+              else if (slot.cid === 'outriders') r.drawOutrider3D(ctx, cx, py, s, faction);
+              else if (slot.cid === 'shadow_corps') r.drawShadowCorps3D(ctx, cx, py, s, faction);
+              else if (slot.cid === 'siege') r.drawSiege3D(ctx, cx, py, s, faction);
+              else if (slot.cid === 'general') r.drawGeneral3D(ctx, cx, py, s, faction);
+              else if (slot.cid === 'king') r.drawKing3D(ctx, cx, py, s, faction);
+              else if (slot.cid === 'giant') r.drawGiant3D(ctx, cx, py, s, faction);
+            }
+
+            ctx.font = '700 12px Inter, -apple-system, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = isGiant ? '#fde68a' : '#e2e8f0';
+            ctx.fillText(slot.label, cx, h - 12);
+          }
+        }
+        this._armyPreviewRaf = requestAnimationFrame(frame);
+      };
+      this._armyPreviewRaf = requestAnimationFrame(frame);
+    },
+
+    stopArmyPreviewLoop() {
+      if (this._armyPreviewRaf) {
+        cancelAnimationFrame(this._armyPreviewRaf);
+        this._armyPreviewRaf = null;
+      }
+    },
+
+    updateSetupHero() {
+      if (!this.setupPlayers.length) return;
+      const idx = Math.max(0, Math.min(this.setupFocusIdx || 0, this.setupPlayers.length - 1));
+      this.setupFocusIdx = idx;
+      const focused = this.setupPlayers[idx];
+      const f = DATA.FACTIONS[focused.factionId] || DATA.FACTIONS.denmark;
+      const meta = this.getFactionHeroMeta(f.id);
+
+      document.querySelectorAll('#wr-hero-images .wr-hero-img').forEach((img) => {
+        img.classList.toggle('active', img.dataset.fid === f.id);
+      });
+      document.querySelectorAll('#wr-faction-filmstrip .wr-film-card').forEach((card) => {
+        card.classList.toggle('active', card.dataset.fid === f.id);
+      });
+
+      const setTxt = (id, txt) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = txt;
+      };
+      setTxt('wr-hero-realm-tag', meta.realmTag);
+      setTxt('wr-hero-myth-tag', meta.mythTag);
+      setTxt('wr-hero-editing-tag', `Selecting for: ${focused.name || `Commander ${idx + 1}`}`);
+      setTxt('wr-hero-emblem', f.emblem);
+      setTxt('wr-hero-name', f.name);
+      setTxt('wr-hero-tagline', `${meta.tagline} · ${f.subtitle}`);
+      setTxt('wr-hero-lore', meta.lore);
+      setTxt('wr-hero-giant', meta.giant);
+      setTxt('wr-hero-supreme', meta.supreme);
+      setTxt('wr-hero-strength', `▲ ${f.strengths.join(' · ')}`);
+      setTxt('wr-hero-weakness', `▼ ${f.weaknesses.join(' · ')}`);
+
+      const kitEl = document.getElementById('wr-hero-kit');
+      if (kitEl) {
+        kitEl.innerHTML = meta.kit.map((k) => `<span class="wr-hero-kit-chip">${k}</span>`).join('');
+      }
+
+      const armyPill = document.getElementById('wr-army-faction-pill');
+      if (armyPill) {
+        armyPill.textContent = `${f.emblem} ${f.name}`;
+        armyPill.style.background = f.color;
+      }
+    },
+
+    randomizeDefaultSetupRoster() {
+      const ids = DATA.FACTION_LIST.map((f) => f.id);
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+      }
+      const BOT_NAMES = {
+        denmark: 'Bot Ragnar',
+        romans: 'Bot Aurelius',
+        greeks: 'Bot Athena',
+        saxons: 'Bot Aelfred',
+        druids: 'Bot Morrigan',
+        puebloans: 'Bot Tawa',
+      };
+      let resolvedName = (this.playerName || '').trim();
+      if (!resolvedName) {
+        try {
+          const saved = localStorage.getItem('roc_player_name');
+          if (saved && saved.trim()) resolvedName = saved.trim();
+        } catch (e) {}
+      }
+      resolvedName = resolvedName || 'Commander';
+      this.setupPlayers = [
+        { name: resolvedName, factionId: ids[0], isBot: false, botDifficulty: 'medium' },
+        { name: BOT_NAMES[ids[1]] || `Bot ${DATA.FACTIONS[ids[1]].name}`, factionId: ids[1], isBot: true, botDifficulty: 'medium' },
+        { name: BOT_NAMES[ids[2]] || `Bot ${DATA.FACTIONS[ids[2]].name}`, factionId: ids[2], isBot: true, botDifficulty: 'medium' },
+      ];
+      this.setupFocusIdx = 0;
+    },
+
+    openSetupModal() {
+      document.getElementById('setup-modal').classList.remove('hidden');
+      this.randomizeDefaultSetupRoster();
+      this.initSetupVisualShowcase();
+      this.renderSetupPlayers();
+      this.startArmyPreviewLoop();
+      this.syncAudioContext('menu');
+    },
+
+    closeSetupModal() {
+      this.stopArmyPreviewLoop();
+      document.getElementById('setup-modal').classList.add('hidden');
+      if (!this.splashState.active && this.state) {
+        this.syncAudioContext('gameplay');
+      }
+    },
+
+    updateSetupSummary() {
+      const modeVal = (document.getElementById('setup-game-mode') || {}).value || 'standard';
+      const isBS = modeVal === 'battle_setup';
+      const activeWin = document.querySelector('#setup-win-cards .wr-plaque.active');
+      const activeMap = document.querySelector('#setup-map-cards .wr-plaque.active');
+      const activeTerrain = document.querySelector('#setup-terrain-cards .wr-plaque.active');
+
+      const winLabel = activeWin ? (activeWin.dataset.label || activeWin.querySelector('strong')?.textContent || 'Conquest') : 'Conquest';
+      const mapLabel = activeMap ? (activeMap.dataset.label || activeMap.querySelector('strong')?.textContent || 'Expanding') : 'Expanding';
+      const terrainLabel = activeTerrain ? (activeTerrain.dataset.label || activeTerrain.querySelector('strong')?.textContent || 'Balanced') : 'Balanced';
+
+      const winBadge = document.getElementById('hr-win-active-label');
+      if (winBadge) winBadge.textContent = winLabel;
+      const mapBadge = document.getElementById('hr-map-active-label');
+      if (mapBadge) mapBadge.textContent = mapLabel;
+      const terrainBadge = document.getElementById('hr-terrain-active-label');
+      if (terrainBadge) {
+        terrainBadge.textContent = isBS ? 'In Battle Setup' : terrainLabel;
+        terrainBadge.classList.toggle('is-muted', isBS);
+      }
+
+      const summary = document.getElementById('hr-launch-summary');
+      if (summary) {
+        const count = this.setupPlayers ? this.setupPlayers.length : 0;
+        summary.innerHTML = `
+          <span class="hr-summary-chip">${isBS ? '🗺️ Battle Setup' : '⚔️ Standard Match'}</span>
+          <span class="hr-summary-chip">👥 ${count} Commander${count === 1 ? '' : 's'}</span>
+          <span class="hr-summary-chip">👑 ${this.escapeHtml(winLabel)}</span>
+          <span class="hr-summary-chip">📐 ${this.escapeHtml(mapLabel)}</span>
+          <span class="hr-summary-chip">🌍 ${isBS ? 'Set on Live Map' : this.escapeHtml(terrainLabel)}</span>
+        `;
+      }
+    },
+
+    renderSetupPlayers() {
+      const list = document.getElementById('setup-players-list');
+      list.innerHTML = '';
+      if (this.setupFocusIdx >= this.setupPlayers.length) {
+        this.setupFocusIdx = Math.max(0, this.setupPlayers.length - 1);
+      }
+
+      const countBadge = document.getElementById('hr-roster-count-badge');
+      if (countBadge) countBadge.textContent = `${this.setupPlayers.length} / 6`;
+
+      this.setupPlayers.forEach((p, idx) => {
+        const faction = DATA.FACTIONS[p.factionId];
+        const card = document.createElement('div');
+        card.className = `wr-commander-card hr-cmd-tile${idx === this.setupFocusIdx ? ' is-editing' : ''}`;
+        card.style.setProperty('--faction-color', faction.color);
+
+        const roleVal = !p.isBot
+          ? 'human'
+          : p.botDifficulty === 'easy'
+          ? 'bot_easy'
+          : p.botDifficulty === 'hard'
+          ? 'bot_hard'
+          : 'bot_medium';
+
+        card.innerHTML = `
+          <div class="hr-cmd-art">
+            <img src="${this.getFactionArtPath(p.factionId)}" alt="${this.escapeHtml(faction.name)}" />
+            <div class="hr-cmd-art-scrim"></div>
+            <span class="hr-cmd-editing-badge">Editing</span>
+            <span class="hr-cmd-fac-pill">${faction.emblem} ${this.escapeHtml(faction.name)}</span>
+            ${this.setupPlayers.length > 1 ? `<button class="hr-cmd-remove sp-remove" data-idx="${idx}" title="Remove commander" type="button">✕</button>` : ''}
+          </div>
+          <div class="hr-cmd-fields">
+            <input type="text" class="sp-name" value="${this.escapeHtml(p.name)}" placeholder="Name" data-idx="${idx}" />
+            <select class="sp-type" data-idx="${idx}">
+              <option value="human" ${roleVal === 'human' ? 'selected' : ''}>👤 Human</option>
+              <option value="bot_easy" ${roleVal === 'bot_easy' ? 'selected' : ''}>🤖 Bot Easy</option>
+              <option value="bot_medium" ${roleVal === 'bot_medium' ? 'selected' : ''}>⚔️ Bot Med</option>
+              <option value="bot_hard" ${roleVal === 'bot_hard' ? 'selected' : ''}>🧠 Bot Hard</option>
+            </select>
+          </div>
+        `;
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('.sp-remove')) return;
+          if (this.setupFocusIdx !== idx) {
+            this.setupFocusIdx = idx;
+            this.renderSetupPlayers();
+          }
+        });
+        list.appendChild(card);
+      });
+
+      // Inline "+ Add Player" slot directly alongside the commanders
+      if (this.setupPlayers.length < 6) {
+        const rem = 6 - this.setupPlayers.length;
+        const addSlot = document.createElement('button');
+        addSlot.id = 'btn-add-player';
+        addSlot.type = 'button';
+        addSlot.className = 'hr-add-player-slot';
+        addSlot.innerHTML = `
+          <span class="hr-add-player-plus">+</span>
+          <strong>Add Player</strong>
+          <small>${rem} slot${rem === 1 ? '' : 's'} remaining</small>
+        `;
+        addSlot.onclick = () => {
+          this.playSfx('tile');
+          this.addSetupPlayer();
+        };
+        list.appendChild(addSlot);
+      }
+
+      list.querySelectorAll('.sp-name').forEach((el) => {
+        el.oninput = (e) => {
+          const i = +e.target.dataset.idx;
+          this.setupPlayers[i].name = e.target.value;
+          if (i === 0 && !this.setupPlayers[i].isBot) {
+            this.playerName = e.target.value.trim();
+            try {
+              if (this.playerName) localStorage.setItem('roc_player_name', this.playerName);
+            } catch (err) {}
+          }
+          if (i === this.setupFocusIdx) this.updateSetupHero();
+        };
+      });
+      list.querySelectorAll('.sp-type').forEach((el) => {
+        el.onchange = (e) => {
+          const i = +e.target.dataset.idx;
+          const v = e.target.value;
+          this.setupPlayers[i].isBot = v !== 'human';
+          this.setupPlayers[i].botDifficulty = v === 'bot_easy' ? 'easy' : v === 'bot_hard' ? 'hard' : 'medium';
+        };
+      });
+      list.querySelectorAll('.sp-remove').forEach((el) => {
+        el.onclick = (e) => {
+          e.stopPropagation();
+          this.setupPlayers.splice(+e.target.dataset.idx, 1);
+          this.renderSetupPlayers();
+        };
+      });
+
+      this.updateSetupHero();
+      this.updateSetupSummary();
+    },
+
+    addSetupPlayer() {
+      if (this.setupPlayers.length >= 6) return;
+      const used = new Set(this.setupPlayers.map((p) => p.factionId));
+      const nextFac = DATA.FACTION_LIST.find((f) => !used.has(f.id)) || DATA.FACTION_LIST[this.setupPlayers.length % 6];
+      this.setupPlayers.push({
+        name: `Bot ${nextFac.name}`,
+        factionId: nextFac.id,
+        isBot: true,
+        botDifficulty: 'medium',
+      });
+      this.setupFocusIdx = this.setupPlayers.length - 1;
+      this.renderSetupPlayers();
+    },
+
+    async startMatch(hostOnline) {
+      const gameModeEl = document.getElementById('setup-game-mode');
+      const noFogEl = document.getElementById('setup-no-fog');
+      const isBattleSetup = gameModeEl && gameModeEl.value === 'battle_setup';
+      const noFog = isBattleSetup && noFogEl && noFogEl.value === 'true';
+      let mapMode = document.getElementById('setup-map-mode').value;
+      if (isBattleSetup && mapMode === 'expanding') mapMode = 'medium';
+      const terrainPref = isBattleSetup ? 'balanced' : document.getElementById('setup-terrain-pref').value;
+      const winCondition = document.getElementById('setup-win-cond').value;
+
+      const config = {
+        mapMode,
+        terrainPref,
+        winCondition,
+        customBattleSetup: isBattleSetup,
+        noFog,
+        players: this.setupPlayers.map((p) => ({ ...p })),
+      };
+      this.lastBattleSetupConfig = isBattleSetup ? config : null;
+
+      const gameState = ENGINE.createGame(config);
+
+      this.isOnlineMatch = false;
+      this.onlineMyPlayerId = null;
+      this.network.disconnect();
+
+      if (hostOnline && this.serverOnline) {
+        try {
+          const room = await this.network.createRoom(gameState);
+          this.isOnlineMatch = true;
+          const firstHuman = gameState.players.find((p) => !p.isBot) || gameState.players[0];
+          this.onlineMyPlayerId = firstHuman.id;
+          this.attachNetworkHandlers();
+          this.showToast(`Online Room ${room.code} created! Share the link with friends.`, 'success');
+        } catch (err) {
+          this.showToast(`Online host failed: ${err.message}. Playing locally.`, 'error');
+        }
+      }
+
+      this.loadState(gameState, true);
+      this.closeSetupModal();
+    },
+
+    async joinOnlineRoom(code) {
+      const data = await this.network.fetchRoom(code.trim().toUpperCase());
+      this.isOnlineMatch = true;
+      this.attachNetworkHandlers();
+      this.loadState(data.state, true);
+      this.closeSetupModal();
+      this.openOnlineSeatPicker();
+    },
+
+    attachNetworkHandlers() {
+      this.network.onStateUpdate = (newState) => {
+        if (!newState) return;
+        this.state = newState;
+        this.clearSelection();
+        this.syncViewerPlayer();
+        this.updateAllHUD();
+        const played = this.startTurnRecap(this.ui.viewerPlayerId);
+        if (!played) {
+          this.focusOnFactionStart(this.ui.viewerPlayerId, true);
+          this.showToast(`Synced Turn ${newState.turn} (${ENGINE.getCurrentPlayer(newState).name}'s turn)`, 'info');
+        }
+      };
+    },
+
+    openOnlineSeatPicker() {
+      const humans = this.state.players.filter((p) => !p.isBot);
+      if (humans.length <= 1) {
+        this.onlineMyPlayerId = humans[0] ? humans[0].id : 'p1';
+        this.syncViewerPlayer();
+        this.updateAllHUD();
+        return;
+      }
+      const modal = document.getElementById('seat-modal');
+      const box = document.getElementById('seat-options');
+      box.innerHTML = '';
+      humans.forEach((p) => {
+        const fac = DATA.FACTIONS[p.factionId];
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-secondary seat-btn';
+        btn.innerHTML = `<span class="sp-swatch" style="background:${fac.color}"></span> ${fac.emblem} ${this.escapeHtml(p.name)} (${fac.name})`;
+        btn.onclick = () => {
+          this.onlineMyPlayerId = p.id;
+          modal.classList.add('hidden');
+          this.syncViewerPlayer();
+          this.centerOnPlayerCapital(p.id);
+          this.updateAllHUD();
+          this.showToast(`Playing online as ${p.name}!`, 'success');
+          this.startTurnRecap(p.id);
+        };
+        box.appendChild(btn);
+      });
+      modal.classList.remove('hidden');
+    },
+
+    loadState(state, centerCamera) {
+      clearTimeout(this.botTimer);
+      this.stopRecap(true);
+      this.closeBattleCutscene();
+      this.closeCapitalCutscene();
+      this.closeKingCutscene();
+      this.closeSupernaturalModal();
+      if (this.bossTrialState && this.bossTrialState.rafId) cancelAnimationFrame(this.bossTrialState.rafId);
+      this.bossTrialState = null;
+      if (this.caveDungeonState && this.caveDungeonState.rafId) cancelAnimationFrame(this.caveDungeonState.rafId);
+      this.caveDungeonState = null;
+      document.getElementById('cave-dungeon-modal')?.classList.add('hidden');
+      const btModal = document.getElementById('boss-trial-modal');
+      if (btModal) btModal.classList.add('hidden');
+      this.ui.activeWorldId = 'overworld';
+      if (this.generalDeathActive) {
+        this.generalDeathActive = false;
+        this.cutsceneActive = false;
+        this._gdOnDone = null;
+        this._gdEvent = null;
+        clearInterval(this._gdInterval);
+        document.getElementById('general-death-modal').classList.add('hidden');
+      }
+      this.seenGeneralDeathIds = new Set();
+      this.ownAnims = [];
+      this.ui.spectatorMode = Boolean(state && state.spectatorMode);
+      this.state = state;
+      this.lastRecapSeqByPlayer = {};
+      this.lastReplayEventsByPlayer = {};
+      for (const p of state.players) {
+        this.lastRecapSeqByPlayer[p.id] = state.historySeq || 0;
+      }
+      this.clearSelection();
+      this.syncViewerPlayer();
+
+      if (state.setupPhase === 'placing_capitals') {
+        const firstUnplaced = state.players.find((p) => !p.capitalPos) || state.players[0];
+        this.ui.setupActivePlayerId = firstUnplaced ? firstUnplaced.id : null;
+        this.ui.setupNoFog = Boolean(state.noFog);
+        this.setupPlacementHistory = [];
+        if (centerCamera) {
+          this.renderer.zoom = state.mapMode === 'small' ? 0.82 : state.mapMode === 'medium' ? 0.66 : 0.54;
+          this.renderer.centerOnTile(0, 0, false);
+        }
+        this.syncAudioContext('menu');
+      } else {
+        this.ui.setupActivePlayerId = null;
+        if (centerCamera) {
+          this.centerOnPlayerCapital(this.ui.viewerPlayerId);
+        }
+        this.syncAudioContext('gameplay');
+      }
+
+      this.updateAllHUD();
+      this.maybeRunBotTurn();
+    },
+
+    // ======================== TURN RECAP & LIVE MOTION DIRECTOR ========================
+    animateOwnMove(unitId, fromX, fromY, toX, toY) {
+      this.ownAnims = this.ownAnims.filter((a) => a.unitId !== unitId);
+      this.ownAnims.push({ unitId, fromX, fromY, toX, toY, elapsed: 0, duration: 0.28 });
+    },
+
+    tickOwnAnims(dt) {
+      if (this.recap.active || this.ownAnims.length === 0) return;
+      const remaining = [];
+      const nextOv = {};
+      for (const a of this.ownAnims) {
+        a.elapsed += dt;
+        const t = Math.min(1, a.elapsed / a.duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        if (t < 1) {
+          nextOv[a.unitId] = {
+            x: a.fromX + (a.toX - a.fromX) * ease,
+            y: a.fromY + (a.toY - a.fromY) * ease,
+            hop: Math.sin(t * Math.PI) * 0.65,
+          };
+          remaining.push(a);
+        }
+      }
+      this.ownAnims = remaining;
+      this.ui.visualOverrides = nextOv;
+    },
+
+    formatRecapCaption(ev) {
+      if (ev.type === 'volcano') {
+        const hits = ev.victims ? ev.victims.length : 0;
+        const kills = ev.victims ? ev.victims.filter((v) => v.killed).length : 0;
+        return `🌋 Volcano ERUPTED violently! ${hits > 0 ? `${hits} platoon${hits > 1 ? 's' : ''} scorched${kills > 0 ? ` (${kills} incinerated!)` : '!'}` : 'Molten lava rained down!'}`;
+      }
+      if (ev.type === 'horde_raid') {
+        const hits = ev.victims ? ev.victims.length : 0;
+        const kills = ev.victims ? ev.victims.filter((v) => v.killed).length : 0;
+        return `${ev.icon || '🐎'} ${ev.tribeName || 'Nomad Horde'} RAID! ${ev.riderCount || 6} swift warbands thundered across the realm — ${hits > 0 ? `${hits} platoon${hits > 1 ? 's' : ''} struck${kills > 0 ? ` (${kills} wiped out!)` : '!'}` : 'they vanished across the horizon!'}`;
+      }
+      if (ev.type === 'king_jailed') {
+        return `⛓️ ${ev.jailerName} captured ${ev.kingOwnerName}'s King (${ev.kingName}) and locked him in ${ev.jailCapitalName} Jail!`;
+      }
+      if (ev.type === 'king_transferred') {
+        return `⛓️ ${ev.kingOwnerName}'s King (${ev.kingName}) was transferred to ${ev.jailerName}'s ${ev.jailCapitalName} Jail!`;
+      }
+      if (ev.type === 'king_rescued') {
+        return `👑 ${ev.kingOwnerName} rescued ${ev.kingName} from ${ev.jailCapitalName} Jail!`;
+      }
+      const fac = DATA.FACTIONS[ev.factionId];
+      const prefix = `${fac ? fac.emblem : '⚔️'} ${ev.actorName}: ${ev.displayUnitName || ev.unitName}`;
+      if (ev.type === 'move') return `${prefix} ${ev.disembarked ? 'landed ashore' : ev.inShip ? 'sailed' : 'marched'}`;
+      if (ev.type === 'embark') return `${prefix} embarked on a transport Ship`;
+      if (ev.type === 'attack') {
+        const tag = ev.ambush ? ' [AMBUSH!]' : ev.siegeBonus ? ' [SIEGE!]' : '';
+        return `${prefix} attacked ${ev.defenderName} (-${ev.damage} dmg${ev.killsDefender ? ', DESTROYED!' : ''})${tag}`;
+      }
+      if (ev.type === 'god_power') {
+        return ev.power === 'thunderbolt'
+          ? `⚡ ${ev.actorName} cast Zeus's Thunderbolt on ${ev.defenderName} (-${ev.damage} dmg!)`
+          : `☀️ ${ev.actorName} cast Apollo's Solar Flare!`;
+      }
+      if (ev.type === 'sabotage') return `💣 ${prefix} sabotaged ${ev.targetName}!`;
+      if (ev.type === 'heal') return `➕ ${prefix} healed ${ev.targetName} (+${ev.healed} HP)`;
+      if (ev.type === 'capture') return `🚩 ${ev.actorName} captured a ${DATA.OBJECTIVES[ev.objective] ? DATA.OBJECTIVES[ev.objective].name : 'site'}!`;
+      if (ev.type === 'general') return `👑 ${ev.actorName} deployed Supreme General ${ev.displayUnitName}!`;
+      if (ev.type === 'enlist') return `🛡️ ${ev.actorName} enlisted a new platoon`;
+      return `${prefix} acted`;
+    },
+
+    startTurnRecap(viewerId, onDone) {
+      if (!this.state) return false;
+      const lastSeq = this.lastRecapSeqByPlayer[viewerId] || 0;
+      const events = ENGINE.getVisibleRecapEvents(this.state, viewerId, lastSeq);
+      this.lastRecapSeqByPlayer[viewerId] = this.state.historySeq || 0;
+      if (events.length === 0) {
+        if (onDone) onDone();
+        return false;
+      }
+      this.lastReplayEventsByPlayer[viewerId] = events;
+      this.playRecapEvents(events, onDone);
+      return true;
+    },
+
+    replayLastRecap() {
+      const events = this.lastReplayEventsByPlayer[this.ui.viewerPlayerId] || [];
+      if (events.length === 0) {
+        this.showToast('No visible enemy actions from last turn to replay.', 'info');
+        return;
+      }
+      this.playRecapEvents(events);
+    },
+
+    playRecapEvents(events, onDone) {
+      this.stopRecap(true);
+      this.ownAnims = [];
+
+      // Rewind visual positions & HP by walking the replay events backwards!
+      const ov = {};
+      const ensureOv = (uid) => {
+        if (!ov[uid]) {
+          const u = this.state.units.find((x) => x.id === uid);
+          if (u) ov[uid] = { x: u.x, y: u.y, hp: u.hp, hidden: false, forceVisible: false };
+        }
+        return ov[uid];
+      };
+
+      for (let i = events.length - 1; i >= 0; i--) {
+        const ev = events[i];
+        if ((ev.type === 'move' || ev.type === 'embark') && ev.unitId) {
+          const o = ensureOv(ev.unitId);
+          if (o) { o.x = ev.fromX; o.y = ev.fromY; }
+        } else if (ev.type === 'attack') {
+          const ao = ensureOv(ev.unitId);
+          if (ao) { ao.x = ev.fromX; ao.y = ev.fromY; ao.hp = ev.attackerBeforeHp; }
+          const do_ = ensureOv(ev.defenderId);
+          if (do_) { do_.x = ev.toX; do_.y = ev.toY; do_.hp = ev.defenderBeforeHp; }
+        } else if (ev.type === 'god_power' && ev.power === 'thunderbolt' && ev.defenderId) {
+          const do_ = ensureOv(ev.defenderId);
+          if (do_) do_.hp = ev.defenderBeforeHp;
+        } else if (ev.type === 'heal' && ev.targetId) {
+          const to = ensureOv(ev.targetId);
+          if (to) to.hp = ev.beforeHp;
+        } else if ((ev.type === 'volcano' || ev.type === 'horde_raid') && ev.victims) {
+          for (const v of ev.victims) {
+            const vo = ensureOv(v.unitId);
+            if (vo) vo.hp = v.beforeHp;
+          }
+        } else if ((ev.type === 'enlist' || ev.type === 'general') && ev.unitId) {
+          const o = ensureOv(ev.unitId);
+          if (o) o.hidden = true;
+        }
+      }
+
+      this.ui.visualOverrides = ov;
+      this.ui.isRecapPlaying = true;
+      this.recap = {
+        active: true,
+        events,
+        idx: 0,
+        elapsed: 0,
+        duration: 0.75,
+        vfxFired: false,
+        onDone: onDone || null,
+      };
+      this.beginRecapStep(0);
+      this.updateAllHUD();
+    },
+
+    beginRecapStep(idx) {
+      const ev = this.recap.events[idx];
+      if (!ev) {
+        this.stopRecap(false);
+        return;
+      }
+      this.recap.idx = idx;
+      this.recap.elapsed = 0;
+      this.recap.vfxFired = false;
+      this.recap.duration = ev.type === 'horde_raid'
+        ? 4.8
+        : (ev.type === 'attack' || ev.type === 'volcano' || ev.type === 'god_power') ? 0.98 : 0.68;
+
+      // Focus camera smoothly on action!
+      const fx = ev.toX !== undefined ? (ev.fromX !== undefined ? (ev.fromX + ev.toX) * 0.5 : ev.toX) : ev.x;
+      const fy = ev.toY !== undefined ? (ev.fromY !== undefined ? (ev.fromY + ev.toY) * 0.5 : ev.toY) : ev.y;
+      if (fx !== undefined && fy !== undefined) {
+        this.renderer.centerOnTile(fx, fy, true);
+      }
+
+      // Set movement / attack trail arrow
+      if (ev.fromX !== undefined && ev.toX !== undefined && (ev.fromX !== ev.toX || ev.fromY !== ev.toY)) {
+        const fac = DATA.FACTIONS[ev.factionId];
+        this.ui.activeTrail = {
+          fromX: ev.fromX,
+          fromY: ev.fromY,
+          toX: ev.toX,
+          toY: ev.toY,
+          color: ev.type === 'attack' ? '#ef4444' : (fac ? fac.colorLight : '#facc15'),
+        };
+      } else {
+        this.ui.activeTrail = null;
+      }
+
+      // Update recap banner UI
+      const banner = document.getElementById('recap-banner');
+      document.getElementById('recap-step').textContent = `Recap ${idx + 1} / ${this.recap.events.length}`;
+      document.getElementById('recap-text').textContent = this.formatRecapCaption(ev);
+      banner.classList.remove('hidden');
+
+      // If an enemy is attacking one of our platoons, play the full Battle Cutscene!
+      if (ev.type === 'attack' && (ev.defenderOwnerId === this.ui.viewerPlayerId || ev.actorPlayerId === this.ui.viewerPlayerId)) {
+        const ov = this.ui.visualOverrides;
+        this.playBattleCutscene(ev, () => {
+          if (ov[ev.defenderId]) ov[ev.defenderId].hp = ev.defenderAfterHp;
+          if (ov[ev.unitId]) {
+            ov[ev.unitId].hp = ev.attackerAfterHp;
+            if (ev.advanced) { ov[ev.unitId].x = ev.toX; ov[ev.unitId].y = ev.toY; }
+          }
+          if (this.recap.active) {
+            this.beginRecapStep(this.recap.idx + 1);
+          }
+        });
+      } else if (ev.type === 'capture' && ev.objective === 'capital') {
+        this.playCapitalCaptureCutscene(ev, () => {
+          if (this.recap.active) {
+            this.beginRecapStep(this.recap.idx + 1);
+          }
+        });
+      } else if (ev.type === 'king_jailed' || ev.type === 'king_rescued' || ev.type === 'king_transferred') {
+        const mappedType = ev.type === 'king_jailed' ? 'jailed' : ev.type === 'king_rescued' ? 'rescued' : 'transferred';
+        this.playKingCutscene([Object.assign({}, ev, { type: mappedType })], () => {
+          if (this.recap.active) {
+            this.beginRecapStep(this.recap.idx + 1);
+          }
+        });
+      }
+    },
+
+    tickRecap(dt) {
+      if (!this.recap.active || this.cutsceneActive) return;
+      const ev = this.recap.events[this.recap.idx];
+      if (!ev) {
+        this.stopRecap(false);
+        return;
+      }
+      this.recap.elapsed += dt;
+      const t = Math.min(1, this.recap.elapsed / this.recap.duration);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const ov = this.ui.visualOverrides;
+
+      if ((ev.type === 'move' || ev.type === 'embark') && ev.unitId && ov[ev.unitId]) {
+        ov[ev.unitId].x = ev.fromX + (ev.toX - ev.fromX) * ease;
+        ov[ev.unitId].y = ev.fromY + (ev.toY - ev.fromY) * ease;
+        ov[ev.unitId].hop = Math.sin(t * Math.PI) * 0.8;
+        ov[ev.unitId].forceVisible = true;
+      } else if (ev.type === 'attack') {
+        const ao = ov[ev.unitId];
+        const do_ = ov[ev.defenderId];
+        if (ao) {
+          ao.forceVisible = true;
+          const dx = ev.toX - ev.fromX;
+          const dy = ev.toY - ev.fromY;
+          const lunge = t < 0.45 ? Math.sin((t / 0.45) * Math.PI) : 0;
+          ao.lungeX = Math.sign(dx) * lunge * 0.6;
+          ao.lungeY = Math.sign(dy) * lunge * 0.6;
+          if (ev.advanced && t > 0.55) {
+            const at = (t - 0.55) / 0.45;
+            ao.x = ev.fromX + (ev.toX - ev.fromX) * at;
+            ao.y = ev.fromY + (ev.toY - ev.fromY) * at;
+            ao.hop = Math.sin(at * Math.PI) * 0.5;
+          }
+        }
+        if (!this.recap.vfxFired && t >= 0.35) {
+          this.recap.vfxFired = true;
+          this.renderer.spawnAnimation({
+            type: 'attack',
+            fromX: ev.fromX,
+            fromY: ev.fromY,
+            toX: ev.toX,
+            toY: ev.toY,
+            damage: ev.damage,
+            text: ev.ambush ? `-${ev.damage} AMBUSH!` : `-${ev.damage}`,
+          }, 0.85);
+        }
+        if (t >= 0.45) {
+          if (do_) do_.hp = ev.defenderAfterHp;
+          if (ao && ev.counterDamage > 0) ao.hp = ev.attackerAfterHp;
+        }
+      } else if (ev.type === 'god_power' && !this.recap.vfxFired && t >= 0.15) {
+        this.recap.vfxFired = true;
+        if (ev.power === 'thunderbolt') {
+          this.renderer.spawnAnimation({ type: 'lightning', x: ev.toX, y: ev.toY, damage: ev.damage, text: `⚡ -${ev.damage}` }, 0.95);
+          if (ov[ev.defenderId]) ov[ev.defenderId].hp = ev.defenderAfterHp;
+        } else {
+          this.renderer.spawnAnimation({ type: 'flare', x: ev.toX, y: ev.toY, text: '☀️ SOLAR FLARE' }, 0.95);
+        }
+      } else if (ev.type === 'volcano' && !this.recap.vfxFired && t >= 0.15) {
+        this.recap.vfxFired = true;
+        this.renderer.spawnAnimation({ type: 'volcano', x: ev.x, y: ev.y, text: '🌋 ERUPTION!' }, 1.4);
+        if (ev.victims) {
+          for (const v of ev.victims) {
+            if (ov[v.unitId]) ov[v.unitId].hp = v.afterHp;
+            this.renderer.spawnAnimation({
+              type: 'lava_hit',
+              x: v.x,
+              y: v.y,
+              damage: v.damage,
+              text: v.killed ? `💀 -${v.damage} LAVA!` : `🔥 -${v.damage} LAVA`,
+            }, 1.05);
+          }
+        }
+      } else if (ev.type === 'horde_raid' && !this.recap.vfxFired && t >= 0.08) {
+        this.recap.vfxFired = true;
+        this.playSfx('horn');
+        this.renderer.spawnAnimation({
+          type: 'horde_raid',
+          x: ev.x,
+          y: ev.y,
+          tribeId: ev.tribeId,
+          tribeName: ev.tribeName,
+          icon: ev.icon,
+          color: ev.color,
+          accent: ev.accent,
+          riders: ev.riders,
+          text: `${ev.icon || '🐎'} ${(ev.shortName || 'HORDE').toUpperCase()}!`,
+        }, 5.4);
+        if (ev.victims) {
+          for (const v of ev.victims) {
+            if (ov[v.unitId]) ov[v.unitId].hp = v.afterHp;
+            this.renderer.spawnAnimation({
+              type: 'horde_hit',
+              x: v.x,
+              y: v.y,
+              damage: v.damage,
+              text: v.killed ? `💀 -${v.damage} ${ev.icon || '🐎'}` : `${ev.icon || '🐎'} -${v.damage} RAID`,
+            }, 1.25);
+          }
+        }
+      } else if (ev.type === 'sabotage' && !this.recap.vfxFired && t >= 0.2) {
+        this.recap.vfxFired = true;
+        this.renderer.spawnAnimation({ type: 'sabotage', x: ev.toX, y: ev.toY, text: '💣 SABOTAGED!' }, 0.85);
+      } else if (ev.type === 'heal' && !this.recap.vfxFired && t >= 0.2) {
+        this.recap.vfxFired = true;
+        this.renderer.spawnAnimation({ type: 'heal', x: ev.toX, y: ev.toY, text: `+${ev.healed} HP` }, 0.85);
+        if (ov[ev.targetId]) ov[ev.targetId].hp = ev.afterHp;
+      } else if (ev.type === 'capture' && !this.recap.vfxFired && t >= 0.2) {
+        this.recap.vfxFired = true;
+        this.renderer.spawnAnimation({ type: 'capture', x: ev.x, y: ev.y, text: ev.objective === 'capital' ? '🏰 CAPITAL!' : '🚩 CAPTURED!' }, 0.85);
+      } else if ((ev.type === 'enlist' || ev.type === 'general') && !this.recap.vfxFired && t >= 0.2) {
+        this.recap.vfxFired = true;
+        if (ov[ev.unitId]) ov[ev.unitId].hidden = false;
+        this.renderer.spawnAnimation({ type: ev.type, x: ev.x, y: ev.y, text: ev.isGeneral ? '👑 GENERAL!' : '🛡️ ENLISTED!' }, 0.85);
+      }
+
+      if (t >= 1) {
+        // Snap end-of-step visual state cleanly before next event
+        if ((ev.type === 'move' || ev.type === 'embark') && ov[ev.unitId]) {
+          ov[ev.unitId].x = ev.toX;
+          ov[ev.unitId].y = ev.toY;
+          ov[ev.unitId].hop = 0;
+          ov[ev.unitId].forceVisible = false;
+        } else if (ev.type === 'attack' && ov[ev.unitId]) {
+          ov[ev.unitId].lungeX = 0;
+          ov[ev.unitId].lungeY = 0;
+          ov[ev.unitId].hop = 0;
+          ov[ev.unitId].forceVisible = false;
+          if (ev.advanced) { ov[ev.unitId].x = ev.toX; ov[ev.unitId].y = ev.toY; }
+        }
+        this.beginRecapStep(this.recap.idx + 1);
+      }
+    },
+
+    stopRecap(silent) {
+      const doneCb = this.recap.onDone;
+      this.recap.active = false;
+      this.recap.events = [];
+      this.recap.onDone = null;
+      this.ui.isRecapPlaying = false;
+      this.ui.visualOverrides = {};
+      this.ui.activeTrail = null;
+      const banner = document.getElementById('recap-banner');
+      if (banner) banner.classList.add('hidden');
+      if (!silent) {
+        this.updateAllHUD();
+        if (doneCb) {
+          doneCb();
+        } else {
+          // Focus camera on this faction's Capital, King, or General as their turn begins!
+          this.focusOnFactionStart(this.ui.viewerPlayerId, true);
+          this.checkPendingEncounters();
+        }
+      }
+    },
+
+    // ======================== D20 NEUTRAL MINI-BATTLE ENCOUNTERS ========================
+    renderMonsterSvg(enemyId) {
+      if (enemyId === 'shadow_cloak') {
+        return `
+          <svg viewBox="0 0 140 120" width="136" height="116">
+            <defs>
+              <radialGradient id="scGlow" cx="50%" cy="45%" r="55%">
+                <stop offset="0%" stop-color="#c084fc" stop-opacity="0.55"/>
+                <stop offset="100%" stop-color="#1e1b4b" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <circle cx="70" cy="58" r="52" fill="url(#scGlow)"/>
+            <path d="M70 10 C42 20 30 56 22 104 L46 92 L58 108 L70 94 L82 108 L94 92 L118 104 C110 56 98 20 70 10 Z" fill="#18122b" stroke="#a855f7" stroke-width="2.5"/>
+            <path d="M70 16 C52 24 44 50 40 84 C54 74 86 74 100 84 C96 50 88 24 70 16 Z" fill="#2e1a52"/>
+            <ellipse cx="70" cy="44" rx="18" ry="15" fill="#090714"/>
+            <polygon points="58,42 66,45 59,48" fill="#e879f9"/>
+            <polygon points="82,42 74,45 81,48" fill="#e879f9"/>
+            <path d="M24 68 Q10 58 18 44 M116 68 Q130 58 122 44" stroke="#c084fc" stroke-width="3" fill="none" stroke-linecap="round"/>
+          </svg>
+        `;
+      }
+      if (enemyId === 'evil_sprite') {
+        return `
+          <svg viewBox="0 0 140 120" width="136" height="116">
+            <ellipse cx="38" cy="52" rx="28" ry="14" transform="rotate(-24 38 52)" fill="rgba(74,222,128,0.45)" stroke="#86efac" stroke-width="2"/>
+            <ellipse cx="102" cy="52" rx="28" ry="14" transform="rotate(24 102 52)" fill="rgba(74,222,128,0.45)" stroke="#86efac" stroke-width="2"/>
+            <ellipse cx="44" cy="72" rx="18" ry="9" transform="rotate(18 44 72)" fill="rgba(163,230,53,0.38)" stroke="#bef264" stroke-width="1.5"/>
+            <ellipse cx="96" cy="72" rx="18" ry="9" transform="rotate(-18 96 72)" fill="rgba(163,230,53,0.38)" stroke="#bef264" stroke-width="1.5"/>
+            <path d="M70 28 C54 32 48 56 54 84 L70 96 L86 84 C92 56 86 32 70 28 Z" fill="#166534" stroke="#4ade80" stroke-width="2.5"/>
+            <circle cx="70" cy="46" r="16" fill="#22c55e" stroke="#bbf7d0" stroke-width="2"/>
+            <polygon points="56,34 46,16 64,30" fill="#15803d"/>
+            <polygon points="84,34 94,16 76,30" fill="#15803d"/>
+            <polygon points="60,44 68,47 61,50" fill="#fef08a"/>
+            <polygon points="80,44 72,47 79,50" fill="#fef08a"/>
+            <path d="M62 55 Q70 62 78 55" stroke="#052e16" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+            <circle cx="28" cy="30" r="4" fill="#fde047"/>
+            <circle cx="114" cy="34" r="3.5" fill="#4ade80"/>
+          </svg>
+        `;
+      }
+      // Demon Eagle (Mountain)
+      return `
+        <svg viewBox="0 0 140 120" width="136" height="116">
+          <path d="M70 46 L12 18 L24 44 L8 56 L36 62 L24 76 L58 68 Z" fill="#991b1b" stroke="#fb923c" stroke-width="2"/>
+          <path d="M70 46 L128 18 L116 44 L132 56 L104 62 L116 76 L82 68 Z" fill="#7f1d1d" stroke="#fb923c" stroke-width="2"/>
+          <ellipse cx="70" cy="64" rx="18" ry="26" fill="#450a0a" stroke="#f97316" stroke-width="2.2"/>
+          <circle cx="70" cy="34" r="15" fill="#7f1d1d" stroke="#fdba74" stroke-width="2"/>
+          <polygon points="60,22 52,10 65,20" fill="#fb923c"/>
+          <polygon points="80,22 88,10 75,20" fill="#fb923c"/>
+          <polygon points="61,32 67,35 61,37" fill="#fef08a"/>
+          <polygon points="79,32 73,35 79,37" fill="#fef08a"/>
+          <polygon points="64,39 76,39 70,51" fill="#facc15"/>
+          <path d="M60 88 L52 104 M64 90 L60 106 M80 88 L88 104 M76 90 L80 106" stroke="#facc15" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+      `;
+    },
+
+    // ======================== SUPERNATURAL EVENT CUTSCENES ========================
+    renderSupernaturalSvg(eventId) {
+      if (eventId === 'excalibur') {
+        return `<svg viewBox="0 0 240 165" width="236" height="162">
+          <g class="cc-rays">
+            <polygon points="120,74 36,6 70,2" fill="#fde047" fill-opacity="0.28"/>
+            <polygon points="120,74 204,6 170,2" fill="#fde047" fill-opacity="0.28"/>
+            <polygon points="120,74 14,56 26,30" fill="#fef08a" fill-opacity="0.22"/>
+            <polygon points="120,74 226,56 214,30" fill="#fef08a" fill-opacity="0.22"/>
+          </g>
+          <!-- Ancient Rune Stone Anvil -->
+          <polygon points="64,150 80,104 160,104 176,150" fill="#475569" stroke="#94a3b8" stroke-width="2.5"/>
+          <polygon points="80,104 120,94 160,104 120,114" fill="#64748b"/>
+          <path d="M92 128 L98 118 L104 128 M136 128 L142 118 L148 128" stroke="#38bdf8" stroke-width="2" fill="none" opacity="0.8"/>
+          <!-- Gleaming Excalibur Rising from Stone -->
+          <g class="sup-float">
+            <polygon points="120,10 128,28 125,112 115,112 112,28" fill="#f8fafc" stroke="#eab308" stroke-width="2"/>
+            <line x1="120" y1="16" x2="120" y2="108" stroke="#fde047" stroke-width="2.5"/>
+            <rect x="92" y="42" width="56" height="9" rx="4" fill="#facc15" stroke="#92400e" stroke-width="2"/>
+            <rect x="115" y="18" width="10" height="24" rx="3" fill="#1d4ed8" stroke="#facc15" stroke-width="1.5"/>
+            <circle cx="120" cy="14" r="6" fill="#facc15" stroke="#92400e" stroke-width="1.5"/>
+            <circle cx="120" cy="46.5" r="3.5" fill="#38bdf8"/>
+            <circle cx="88" cy="30" r="3" fill="#fef08a"/>
+            <circle cx="156" cy="24" r="3.5" fill="#fde047"/>
+            <circle cx="148" cy="64" r="2.5" fill="#ffffff"/>
+          </g>
+          <ellipse cx="120" cy="152" rx="84" ry="8" fill="rgba(0,0,0,0.4)"/>
+        </svg>`;
+      }
+      if (eventId === 'alien_tech') {
+        return `<svg viewBox="0 0 240 165" width="236" height="162">
+          <!-- Emerald Tractor Beam -->
+          <polygon class="sup-beam" points="96,68 144,68 184,154 56,154" fill="rgba(16,185,129,0.28)" stroke="rgba(52,211,153,0.55)" stroke-width="1.5"/>
+          <ellipse class="sup-beam" cx="120" cy="152" rx="64" ry="9" fill="rgba(52,211,153,0.42)"/>
+          <!-- Floating Future-Tech Energy Core in Beam -->
+          <g class="sup-float">
+            <polygon points="120,104 134,118 120,132 106,118" fill="#38bdf8" stroke="#e0f2fe" stroke-width="2"/>
+            <circle cx="120" cy="118" r="5" fill="#fef08a"/>
+          </g>
+          <!-- Hovering Silver Alien Saucer -->
+          <g class="sup-float">
+            <ellipse cx="120" cy="54" rx="64" ry="18" fill="#94a3b8" stroke="#e2e8f0" stroke-width="2.5"/>
+            <ellipse cx="120" cy="59" rx="52" ry="11" fill="#475569"/>
+            <path d="M84 48 A36 28 0 0 1 156 48 Z" fill="rgba(56,189,248,0.68)" stroke="#bae6fd" stroke-width="2"/>
+            <!-- Friendly Alien Silhouette inside Dome -->
+            <ellipse cx="120" cy="38" rx="9" ry="10" fill="#4ade80"/>
+            <ellipse cx="116" cy="37" rx="2.6" ry="3.6" fill="#0f172a"/>
+            <ellipse cx="124" cy="37" rx="2.6" ry="3.6" fill="#0f172a"/>
+            <!-- Rim Lights -->
+            <circle cx="76" cy="54" r="4" fill="#34d399"/>
+            <circle cx="98" cy="60" r="4" fill="#fde047"/>
+            <circle cx="120" cy="62" r="4.5" fill="#38bdf8"/>
+            <circle cx="142" cy="60" r="4" fill="#fde047"/>
+            <circle cx="164" cy="54" r="4" fill="#34d399"/>
+          </g>
+          <circle cx="38" cy="26" r="2.5" fill="#e0f2fe"/>
+          <circle cx="204" cy="30" r="3" fill="#6ee7b7"/>
+          <circle cx="192" cy="76" r="2" fill="#fef08a"/>
+        </svg>`;
+      }
+      if (eventId === 'phoenix_feather') {
+        return `<svg viewBox="0 0 240 165" width="236" height="162">
+          <g class="sup-float">
+            <path d="M120 74 C76 20 34 26 18 58 C46 58 62 72 48 92 C78 86 98 92 110 108 Z" fill="#ea580c" stroke="#fde047" stroke-width="2"/>
+            <path d="M120 74 C164 20 206 26 222 58 C194 58 178 72 192 92 C162 86 142 92 130 108 Z" fill="#dc2626" stroke="#fde047" stroke-width="2"/>
+            <path d="M120 28 C104 54 102 88 120 132 C138 88 136 54 120 28 Z" fill="#f97316" stroke="#fef08a" stroke-width="2.5"/>
+            <path d="M120 44 C112 64 112 88 120 116 C128 88 128 64 120 44 Z" fill="#fde047"/>
+            <circle cx="120" cy="34" r="10" fill="#facc15" stroke="#fff" stroke-width="1.5"/>
+            <polygon points="116,33 120,38 124,33" fill="#b91c1c"/>
+            <path d="M108 128 L120 152 L132 128" fill="#fb923c" stroke="#fef08a" stroke-width="2"/>
+          </g>
+        </svg>`;
+      }
+      if (eventId === 'aegis_meteor') {
+        return `<svg viewBox="0 0 240 165" width="236" height="162">
+          <path d="M210 14 L132 76 L154 96 L224 28 Z" fill="rgba(129,140,248,0.45)"/>
+          <path d="M196 10 L118 72 L134 86 L208 20 Z" fill="rgba(56,189,248,0.65)"/>
+          <g class="sup-float">
+            <polygon points="120,42 154,58 150,104 120,136 90,104 86,58" fill="#312e81" stroke="#a5b4fc" stroke-width="3.5"/>
+            <polygon points="120,54 142,66 139,98 120,120 101,98 98,66" fill="#4f46e5" stroke="#38bdf8" stroke-width="2"/>
+            <polygon points="120,66 125,82 140,86 125,90 120,106 115,90 100,86 115,82" fill="#fef08a"/>
+          </g>
+          <circle cx="52" cy="46" r="3" fill="#c7d2fe"/>
+          <circle cx="68" cy="116" r="3.5" fill="#38bdf8"/>
+          <circle cx="184" cy="118" r="3" fill="#fde047"/>
+        </svg>`;
+      }
+      if (eventId === 'time_rift') {
+        return `<svg viewBox="0 0 240 165" width="236" height="162">
+          <g class="sup-float">
+            <ellipse cx="120" cy="82" rx="64" ry="56" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="3" stroke-dasharray="10 6"/>
+            <ellipse cx="120" cy="82" rx="46" ry="40" fill="rgba(99,102,241,0.28)" stroke="#a855f7" stroke-width="3"/>
+            <ellipse cx="120" cy="82" rx="28" ry="24" fill="#0f172a" stroke="#fef08a" stroke-width="2.5"/>
+            <line x1="120" y1="82" x2="120" y2="64" stroke="#fef08a" stroke-width="3.5" stroke-linecap="round"/>
+            <line x1="120" y1="82" x2="134" y2="88" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="120" cy="82" r="4" fill="#fff"/>
+          </g>
+          <circle cx="48" cy="42" r="3.5" fill="#38bdf8"/>
+          <circle cx="194" cy="116" r="3.5" fill="#c084fc"/>
+        </svg>`;
+      }
+      if (eventId === 'pooped_pants') {
+        return `<svg viewBox="0 0 240 165" width="236" height="162">
+          <!-- Cozy Village Cottage on the right -->
+          <g transform="translate(154,68)">
+            <polygon points="32,8 4,34 60,34" fill="#b91c1c" stroke="#fef08a" stroke-width="2"/>
+            <rect x="10" y="34" width="44" height="36" rx="3" fill="#fef3c7" stroke="#92400e" stroke-width="2"/>
+            <rect x="25" y="48" width="14" height="22" rx="2" fill="#78350f"/>
+            <!-- Glowing Fresh Underwear floating above Village! -->
+            <g class="sup-float">
+              <ellipse cx="32" cy="-16" rx="26" ry="18" fill="rgba(254,240,138,0.28)"/>
+              <path d="M14,-24 L50,-24 L47,-8 L37,-8 L32,-14 L27,-8 L17,-8 Z" fill="#ffffff" stroke="#38bdf8" stroke-width="2.2"/>
+              <line x1="14" y1="-20" x2="50" y2="-20" stroke="#ef4444" stroke-width="2.5"/>
+              <circle cx="24" cy="-14" r="2.2" fill="#ef4444"/>
+              <circle cx="40" cy="-14" r="2.2" fill="#ef4444"/>
+            </g>
+          </g>
+          <!-- Dashed arrow pointing soldier toward fresh undies -->
+          <path d="M112 96 Q134 86 150 94" fill="none" stroke="#fde047" stroke-width="2.5" stroke-dasharray="5 4"/>
+          <polygon points="154,95 146,89 147,99" fill="#fde047"/>
+          <!-- Embarrassed Blushing Soldier + Stink Clouds -->
+          <g transform="translate(30,28)">
+            <!-- Rising Green Stink Waves -->
+            <path class="sup-float" d="M22,52 Q14,38 22,26 Q30,14 22,4" fill="none" stroke="#84cc16" stroke-width="3" stroke-linecap="round"/>
+            <path class="sup-float" d="M40,46 Q32,32 40,20 Q48,8 40,0" fill="none" stroke="#a3e635" stroke-width="2.6" stroke-linecap="round"/>
+            <!-- Little Cartoon Poop Cloud Behind -->
+            <g transform="translate(8,82)">
+              <ellipse cx="18" cy="24" rx="18" ry="9" fill="#713f12" stroke="#422006" stroke-width="1.8"/>
+              <ellipse cx="18" cy="15" rx="13" ry="8" fill="#854d0e" stroke="#422006" stroke-width="1.8"/>
+              <path d="M11,10 Q18,-2 25,10 Z" fill="#a16207" stroke="#422006" stroke-width="1.6"/>
+            </g>
+            <!-- Soldier Head & Blushing Cheeks -->
+            <circle cx="52" cy="48" r="18" fill="#fde68a" stroke="#78350f" stroke-width="2"/>
+            <path d="M34,44 Q52,24 70,44 Z" fill="#64748b" stroke="#cbd5e1" stroke-width="2"/>
+            <circle cx="46" cy="48" r="2.6" fill="#0f172a"/>
+            <circle cx="58" cy="48" r="2.6" fill="#0f172a"/>
+            <ellipse cx="41" cy="53" rx="4.5" ry="2.6" fill="#f87171"/>
+            <ellipse cx="63" cy="53" rx="4.5" ry="2.6" fill="#f87171"/>
+            <path d="M46,58 Q52,53 58,58" fill="none" stroke="#7f1d1d" stroke-width="2.2" stroke-linecap="round"/>
+            <!-- Sweat Drop -->
+            <path d="M72,38 Q77,46 72,50 Q67,46 72,38 Z" fill="#38bdf8"/>
+            <!-- Awkward Waddling Armor Body -->
+            <rect x="38" y="67" width="28" height="32" rx="7" fill="#475569" stroke="#cbd5e1" stroke-width="2"/>
+            <line x1="45" y1="99" x2="41" y2="116" stroke="#1e293b" stroke-width="6" stroke-linecap="round"/>
+            <line x1="59" y1="99" x2="63" y2="116" stroke="#1e293b" stroke-width="6" stroke-linecap="round"/>
+          </g>
+        </svg>`;
+      }
+      if (eventId === 'famine') {
+        return `<svg viewBox="0 0 240 165" width="236" height="162">
+          <!-- Blazing Dry Sun -->
+          <circle class="sup-beam" cx="186" cy="36" r="24" fill="#f97316" opacity="0.35"/>
+          <circle cx="186" cy="36" r="16" fill="#facc15" stroke="#ea580c" stroke-width="2.5"/>
+          <!-- Parched Cracked Earth -->
+          <path d="M10 124 Q120 112 230 124 L230 160 L10 160 Z" fill="#78350f"/>
+          <path d="M40 132 L68 144 L56 156 M140 128 L162 142 L188 138 M96 140 L118 152" stroke="#451a03" stroke-width="2.2" fill="none"/>
+          <!-- Wilted Drooping Wheat Stalks -->
+          <g class="sup-sway">
+            <path d="M58 124 Q52 84 82 70" fill="none" stroke="#d97706" stroke-width="3.5" stroke-linecap="round"/>
+            <ellipse cx="86" cy="72" rx="7" ry="3.5" transform="rotate(24 86 72)" fill="#b45309"/>
+            <ellipse cx="78" cy="78" rx="6" ry="3" transform="rotate(35 78 78)" fill="#92400e"/>
+          </g>
+          <g class="sup-sway">
+            <path d="M182 124 Q188 86 158 76" fill="none" stroke="#d97706" stroke-width="3.2" stroke-linecap="round"/>
+            <ellipse cx="154" cy="79" rx="6.5" ry="3.2" transform="rotate(-25 154 79)" fill="#b45309"/>
+          </g>
+          <!-- Empty Wooden Ration Bowl -->
+          <g class="sup-float" transform="translate(84,82)">
+            <path d="M8 28 Q36 56 64 28 Z" fill="#92400e" stroke="#f59e0b" stroke-width="2.5"/>
+            <ellipse cx="36" cy="28" rx="28" ry="8" fill="#451a03" stroke="#f59e0b" stroke-width="2"/>
+            <text x="36" y="14" text-anchor="middle" font-size="13" font-weight="900" fill="#fde68a">EMPTY!</text>
+          </g>
+        </svg>`;
+      }
+      if (eventId === 'unit_rebellion') {
+        return `<svg viewBox="0 0 240 165" width="236" height="162">
+          <!-- Bright Tropical Sun -->
+          <circle class="sup-beam" cx="44" cy="34" r="24" fill="#fef08a" opacity="0.45"/>
+          <circle cx="44" cy="34" r="15" fill="#fde047" stroke="#f59e0b" stroke-width="2"/>
+          <!-- Sparkling Turquoise Ocean -->
+          <rect x="0" y="84" width="240" height="36" fill="#0ea5e9"/>
+          <path d="M8 94 Q28 88 48 94 T88 94 T128 94 T168 94 T208 94" fill="none" stroke="#bae6fd" stroke-width="2.5"/>
+          <path d="M22 106 Q42 100 62 106 T102 106 T142 106 T182 106 T222 106" fill="none" stroke="#e0f2fe" stroke-width="2"/>
+          <!-- Golden Hawaii Sandy Beach -->
+          <path d="M0 114 Q120 102 240 116 L240 165 L0 165 Z" fill="#fde68a"/>
+          <!-- Swaying Palm Tree (Left) -->
+          <g class="sup-sway">
+            <path d="M36 134 Q24 94 42 54" fill="none" stroke="#92400e" stroke-width="8" stroke-linecap="round"/>
+            <path d="M42 54 Q14 40 6 58 Q24 54 42 54 Z" fill="#16a34a"/>
+            <path d="M42 54 Q26 24 44 16 Q46 36 42 54 Z" fill="#22c55e"/>
+            <path d="M42 54 Q66 32 82 46 Q62 50 42 54 Z" fill="#15803d"/>
+            <path d="M42 54 Q66 54 78 68 Q58 62 42 54 Z" fill="#22c55e"/>
+            <circle cx="38" cy="58" r="4" fill="#78350f"/>
+            <circle cx="46" cy="59" r="4" fill="#78350f"/>
+          </g>
+          <!-- Relaxing Soldier in Beach Lounge Chair with Sunglasses & Coconut Drink! -->
+          <g class="sup-float" transform="translate(80,82)">
+            <!-- Beach Chair -->
+            <line x1="6" y1="36" x2="66" y2="52" stroke="#dc2626" stroke-width="6" stroke-linecap="round"/>
+            <line x1="16" y1="42" x2="10" y2="58" stroke="#78350f" stroke-width="3"/>
+            <line x1="54" y1="50" x2="58" y2="58" stroke="#78350f" stroke-width="3"/>
+            <!-- Lounging Soldier -->
+            <circle cx="20" cy="24" r="11" fill="#fed7aa" stroke="#9a3412" stroke-width="1.6"/>
+            <!-- Cool Sunglasses -->
+            <rect x="12" y="20" width="7" height="4.5" rx="1.5" fill="#0f172a"/>
+            <rect x="21" y="20" width="7" height="4.5" rx="1.5" fill="#0f172a"/>
+            <line x1="19" y1="22" x2="21" y2="22" stroke="#0f172a" stroke-width="1.5"/>
+            <path d="M16 29 Q20 33 24 29" fill="none" stroke="#7c2d12" stroke-width="1.6" stroke-linecap="round"/>
+            <!-- Hawaiian Flower Shirt -->
+            <path d="M26 32 L54 42 L48 50 L20 40 Z" fill="#ec4899" stroke="#fbcfe8" stroke-width="1.4"/>
+            <circle cx="34" cy="39" r="2.2" fill="#fde047"/>
+            <circle cx="44" cy="43" r="2.2" fill="#38bdf8"/>
+            <!-- Coconut Umbrella Drink -->
+            <circle cx="44" cy="26" r="6" fill="#78350f"/>
+            <line x1="46" y1="21" x2="50" y2="11" stroke="#fef08a" stroke-width="1.8"/>
+            <path d="M43 13 Q50 5 57 13 Z" fill="#f43f5e"/>
+          </g>
+          <!-- Tossed Helmet in Sand -->
+          <path d="M60 148 Q70 134 80 148 Z" fill="#64748b" stroke="#cbd5e1" stroke-width="1.8"/>
+          <!-- Wooden "HAWAII" Beach Signpost (Right) -->
+          <g transform="translate(174,76)">
+            <rect x="22" y="16" width="6" height="58" fill="#78350f"/>
+            <rect x="0" y="18" width="54" height="22" rx="4" fill="#b45309" stroke="#fde68a" stroke-width="2"/>
+            <text x="27" y="33" text-anchor="middle" font-size="11" font-weight="900" fill="#fef9c3">HAWAII</text>
+            <!-- Pink Hibiscus Flower -->
+            <circle cx="50" cy="18" r="6" fill="#f43f5e"/>
+            <circle cx="50" cy="18" r="2.2" fill="#fde047"/>
+          </g>
+        </svg>`;
+      }
+      if (eventId === 'plague') {
+        return `<svg viewBox="0 0 240 165" width="236" height="162">
+          <!-- Swirling Green Miasma Clouds -->
+          <g class="sup-beam">
+            <ellipse cx="78" cy="116" rx="46" ry="22" fill="rgba(132,204,22,0.28)"/>
+            <ellipse cx="164" cy="112" rx="48" ry="24" fill="rgba(74,222,128,0.24)"/>
+            <ellipse cx="120" cy="96" rx="64" ry="30" fill="rgba(101,163,13,0.30)"/>
+          </g>
+          <!-- Spooky Plague Doctor Mask / Bio Flask -->
+          <g class="sup-float">
+            <!-- Wide Brim Hat -->
+            <ellipse cx="120" cy="48" rx="46" ry="10" fill="#1e293b" stroke="#84cc16" stroke-width="2"/>
+            <path d="M94 46 L102 22 L138 22 L146 46 Z" fill="#0f172a" stroke="#65a30d" stroke-width="2"/>
+            <!-- Mask & Long Beak -->
+            <path d="M98 52 Q120 46 142 52 L138 96 Q120 112 102 96 Z" fill="#334155" stroke="#a3e635" stroke-width="2"/>
+            <path d="M114 74 L120 118 L128 74 Z" fill="#e2e8f0" stroke="#65a30d" stroke-width="2"/>
+            <!-- Glowing Toxic Goggles -->
+            <circle cx="109" cy="68" r="7.5" fill="#0f172a" stroke="#a3e635" stroke-width="2.2"/>
+            <circle cx="109" cy="68" r="4" fill="#bef264"/>
+            <circle cx="131" cy="68" r="7.5" fill="#0f172a" stroke="#a3e635" stroke-width="2.2"/>
+            <circle cx="131" cy="68" r="4" fill="#bef264"/>
+          </g>
+          <!-- Floating Toxic Spores -->
+          <circle cx="48" cy="62" r="5" fill="#84cc16"/>
+          <circle cx="192" cy="54" r="6" fill="#a3e635"/>
+          <circle cx="62" cy="134" r="4" fill="#bef264"/>
+          <circle cx="180" cy="130" r="4.5" fill="#84cc16"/>
+          <text x="120" y="148" text-anchor="middle" font-size="14" font-weight="900" fill="#bef264">-10 HP PESTILENCE!</text>
+        </svg>`;
+      }
+      if (eventId === 'got_drunk') {
+        return `<svg viewBox="0 0 240 165" width="236" height="162">
+          <!-- Spinning Cartoon Dizzy Stars -->
+          <g class="sup-float">
+            <ellipse cx="120" cy="36" rx="58" ry="14" fill="none" stroke="#fde047" stroke-width="2" stroke-dasharray="6 5"/>
+            <text x="64" y="42" font-size="16" fill="#fde047">★</text>
+            <text x="166" y="42" font-size="16" fill="#fb923c">★</text>
+            <text x="116" y="25" font-size="14" fill="#38bdf8">✦</text>
+          </g>
+          <!-- Clinking Foaming Mead Mugs -->
+          <g class="sup-sway" transform="translate(54,54)">
+            <!-- Left Mug -->
+            <g transform="rotate(-14 34 46)">
+              <rect x="14" y="22" width="38" height="48" rx="6" fill="#d97706" stroke="#fef08a" stroke-width="2.5"/>
+              <path d="M14 32 Q0 32 0 46 Q0 60 14 60" fill="none" stroke="#b45309" stroke-width="5"/>
+              <circle cx="22" cy="18" r="10" fill="#fffbeb"/>
+              <circle cx="34" cy="14" r="11" fill="#ffffff"/>
+              <circle cx="46" cy="19" r="9" fill="#fffbeb"/>
+            </g>
+            <!-- Right Mug -->
+            <g transform="translate(66,0) rotate(14 34 46)">
+              <rect x="14" y="22" width="38" height="48" rx="6" fill="#f59e0b" stroke="#fef08a" stroke-width="2.5"/>
+              <path d="M52 32 Q66 32 66 46 Q66 60 52 60" fill="none" stroke="#b45309" stroke-width="5"/>
+              <circle cx="20" cy="19" r="9" fill="#fffbeb"/>
+              <circle cx="32" cy="14" r="11" fill="#ffffff"/>
+              <circle cx="44" cy="18" r="10" fill="#fffbeb"/>
+            </g>
+          </g>
+          <!-- Floating Hiccup Bubbles -->
+          <circle cx="42" cy="84" r="5" fill="rgba(254,240,138,0.6)"/>
+          <circle cx="198" cy="78" r="6" fill="rgba(254,240,138,0.6)"/>
+          <text x="120" y="150" text-anchor="middle" font-size="14" font-weight="900" fill="#fde68a">*HIC!* TURN LOST!</text>
+        </svg>`;
+      }
+      // Fae Rainbow Charm
+      return `<svg viewBox="0 0 240 165" width="236" height="162">
+        <path d="M36 132 A84 84 0 0 1 204 132" fill="none" stroke="#ef4444" stroke-width="8"/>
+        <path d="M44 132 A76 76 0 0 1 196 132" fill="none" stroke="#f59e0b" stroke-width="8"/>
+        <path d="M52 132 A68 68 0 0 1 188 132" fill="none" stroke="#facc15" stroke-width="8"/>
+        <path d="M60 132 A60 60 0 0 1 180 132" fill="none" stroke="#22c55e" stroke-width="8"/>
+        <path d="M68 132 A52 52 0 0 1 172 132" fill="none" stroke="#38bdf8" stroke-width="8"/>
+        <path d="M76 132 A44 44 0 0 1 164 132" fill="none" stroke="#a855f7" stroke-width="8"/>
+        <g class="sup-float">
+          <ellipse cx="120" cy="134" rx="28" ry="18" fill="#1e293b" stroke="#facc15" stroke-width="2.5"/>
+          <circle cx="110" cy="118" r="7" fill="#facc15" stroke="#b45309" stroke-width="1.5"/>
+          <circle cx="122" cy="115" r="7.5" fill="#fde047" stroke="#b45309" stroke-width="1.5"/>
+          <circle cx="132" cy="119" r="6.5" fill="#facc15" stroke="#b45309" stroke-width="1.5"/>
+        </g>
+        <circle cx="120" cy="40" r="4" fill="#fef08a"/>
+        <circle cx="88" cy="52" r="3" fill="#f472b6"/>
+        <circle cx="154" cy="52" r="3" fill="#38bdf8"/>
+      </svg>`;
+    },
+
+    checkPendingSupernatural() {
+      if (!this.state || this.state.winnerId || this.recap.active || this.ui.passCurtainFor || this.supernaturalActive) return false;
+      if (!this.state.pendingSupernatural || this.state.pendingSupernatural.length === 0) return false;
+      const curr = ENGINE.getCurrentPlayer(this.state);
+      if (!curr || curr.isBot) return false;
+      if (this.isOnlineMatch && this.onlineMyPlayerId && curr.id !== this.onlineMyPlayerId) return false;
+
+      const ev = this.state.pendingSupernatural.find((e) => e.playerId === curr.id);
+      if (!ev) return false;
+      this.openSupernaturalModal(ev);
+      return true;
+    },
+
+    closeSupernaturalModal() {
+      if (!this.supernaturalActive) return;
+      this.supernaturalActive = false;
+      document.getElementById('supernatural-modal').classList.add('hidden');
+      const ev = this._activeSupernatural;
+      this._activeSupernatural = null;
+      if (ev && this.state) {
+        ENGINE.consumeSupernaturalEvent(this.state, ev.id);
+        const affectedUnit = ENGINE.getUnit(this.state, ev.unitId);
+        if (affectedUnit && affectedUnit.hp > 0) {
+          this.renderer.centerOnTile(affectedUnit.x, affectedUnit.y, true);
+          this.selectUnit(affectedUnit);
+        } else {
+          this.clearSelection();
+          this.renderer.centerOnTile(ev.x, ev.y, true);
+        }
+        this.afterPlayerAction();
+        if (!this.state.winnerId) {
+          this.checkPendingEncounters();
+        }
+      }
+    },
+
+    renderSupernaturalArt(ev, fac) {
+      const fid = (ev && ev.factionId) || 'denmark';
+      const eid = (ev && ev.eventId) || 'excalibur';
+      const facObj = fac || DATA.FACTIONS[fid] || DATA.FACTIONS.denmark;
+
+      // Bespoke faction × event hyper-realistic paintings in public/assets/events/
+      const BESPOKE_EVENT_ART = {
+        excalibur_denmark: 'assets/events/excalibur_denmark.jpg',
+        excalibur_romans: 'assets/events/excalibur_romans.jpg',
+        excalibur_greeks: 'assets/events/excalibur_greeks.jpg',
+        excalibur_saxons: 'assets/events/excalibur_saxons.jpg',
+        excalibur_druids: 'assets/events/excalibur_druids.jpg',
+        excalibur_puebloans: 'assets/events/excalibur_puebloans.jpg',
+      };
+
+      // Universal hyper-realistic event paintings (not tied to a specific faction)
+      const UNIVERSAL_EVENT_ART = {
+        alien_tech: 'assets/events/alien_tech.jpg',
+        phoenix_feather: 'assets/events/phoenix_feather.jpg',
+        fae_relic: 'assets/events/fae_relic.jpg',
+      };
+
+      const bespokeKey = `${eid}_${fid}`;
+      const directSrc = BESPOKE_EVENT_ART[bespokeKey] || UNIVERSAL_EVENT_ART[eid];
+      const imgSrc = directSrc || this.getFactionArtPath(fid);
+      const isComposite = !directSrc;
+
+      return `
+        <div class="popup-art-frame sup-art-frame${isComposite ? ` sup-composite ev-${eid}` : ''}">
+          <img class="popup-hero-img" src="${imgSrc}" alt="${this.escapeHtml(ev.name || 'Event')} — ${this.escapeHtml(facObj.name)}" />
+          ${isComposite ? '<div class="sup-art-overlay"></div>' : ''}
+          <div class="popup-art-vignette"></div>
+          <span class="sup-art-faction-ribbon">${facObj.emblem} ${this.escapeHtml(facObj.name)}</span>
+          <span class="sup-art-badge-pill">${ev.icon || '✨'} ${this.escapeHtml(ev.shortName || ev.name || 'Event')}</span>
+        </div>
+      `;
+    },
+
+    openSupernaturalModal(ev) {
+      this.supernaturalActive = true;
+      this._activeSupernatural = ev;
+      const modal = document.getElementById('supernatural-modal');
+      const stage = document.getElementById('sup-stage');
+      const badge = document.getElementById('sup-badge');
+      const scene = document.getElementById('sup-scene');
+      const title = document.getElementById('sup-title');
+      const flavor = document.getElementById('sup-flavor');
+      const recipient = document.getElementById('sup-recipient');
+      const buffPill = document.getElementById('sup-buff-pill');
+      const contBtn = document.getElementById('btn-sup-continue');
+
+      const fac = DATA.FACTIONS[ev.factionId] || DATA.FACTIONS.denmark;
+      const cls = DATA.CLASSES[ev.classId] || DATA.CLASSES.vanguard;
+      const isNeg = Boolean(ev.isNegative);
+      this.renderer.centerOnTile(ev.x, ev.y, true);
+
+      stage.className = `sup-stage ${ev.theme || 'theme-excalibur'}`;
+      badge.textContent = `${isNeg ? '⚠️' : '✨'} ${ev.badge || 'SUPERNATURAL EVENT'}`;
+      scene.innerHTML = this.renderSupernaturalArt(ev, fac);
+      title.textContent = `${ev.icon} ${ev.name}`;
+      flavor.textContent = ev.flavor;
+      const roleLabel = ev.eventId === 'unit_rebellion'
+        ? 'AWOL Platoon'
+        : isNeg
+        ? 'Afflicted Platoon'
+        : 'Blessed Platoon';
+      recipient.innerHTML = `${roleLabel}: ${fac.emblem} <strong>${this.escapeHtml(ev.unitName)}</strong> (${cls.name})`;
+      buffPill.className = `sup-buff-pill${isNeg ? ' is-negative' : ''}`;
+      buffPill.textContent = `${isNeg ? '⚠️' : '✨'} ${ev.shortName}: ${ev.buffSummary}`;
+      contBtn.textContent = ev.eventId === 'unit_rebellion'
+        ? '🌺 Aloha, Traitors! Continue'
+        : isNeg
+        ? '😬 Oh No! Continue'
+        : '✨ Claim Blessing!';
+
+      contBtn.onclick = () => this.closeSupernaturalModal();
+      modal.onclick = (e) => {
+        if (e.target === modal) this.closeSupernaturalModal();
+      };
+      modal.classList.remove('hidden');
+    },
+
+    // ======================== MOUNTAIN GOLD CAVE MODALS (OVERVIEW, ENTRY & D6 ROLL) ========================
+    renderCaveMinersHtml(x, y) {
+      const miners = ENGINE.getUnitsInCave ? ENGINE.getUnitsInCave(this.state, x, y) : [];
+      if (miners.length === 0) return '';
+      const viewerId = this.ui.viewerPlayerId;
+      const items = miners.map((u) => {
+        const owner = ENGINE.getPlayer(this.state, u.ownerId);
+        const fac = owner ? DATA.FACTIONS[owner.factionId] : null;
+        const left = u.caveMining ? u.caveMining.turnsLeft : 0;
+        const label = u.ownerId === viewerId
+          ? `${fac ? fac.emblem : '⛏️'} <strong>${this.escapeHtml(u.name)}</strong> (${left} turn${left === 1 ? '' : 's'} left)`
+          : `${fac ? fac.emblem : '⛏️'} ${this.escapeHtml(owner ? owner.name : 'Rival')} miner (${left}t left)`;
+        return `<div>• ${label}</div>`;
+      }).join('');
+      return `<strong>⛏️ Currently Mining Inside (${miners.length}):</strong>${items}`;
+    },
+
+    openCaveOverviewModal(tx, ty) {
+      const modal = document.getElementById('cave-modal');
+      if (!modal) return;
+      const badge = document.getElementById('cave-badge');
+      const title = document.getElementById('cave-title');
+      const sub = document.getElementById('cave-sub');
+      const overviewBox = document.getElementById('cave-overview-box');
+      const minersBox = document.getElementById('cave-miners-box');
+      const entryZone = document.getElementById('cave-entry-zone');
+      const rollZone = document.getElementById('cave-roll-zone');
+      const resultBox = document.getElementById('cave-result');
+      const cancelBtn = document.getElementById('btn-cave-cancel');
+      const startBtn = document.getElementById('btn-cave-start');
+      const contBtn = document.getElementById('btn-cave-continue');
+
+      this.renderer.centerOnTile(tx, ty, true);
+      badge.textContent = '⛏️ MOUNTAIN GOLD CAVE';
+      title.textContent = 'Gold Cave Overview';
+      sub.textContent = 'March any platoon onto this cave entrance to mine for Gold!';
+      overviewBox.classList.remove('hidden');
+
+      const minersHtml = this.renderCaveMinersHtml(tx, ty);
+      if (minersHtml) {
+        minersBox.innerHTML = minersHtml;
+        minersBox.classList.remove('hidden');
+      } else {
+        minersBox.classList.add('hidden');
+      }
+
+      entryZone.classList.add('hidden');
+      rollZone.classList.add('hidden');
+      resultBox.classList.add('hidden');
+      cancelBtn.classList.add('hidden');
+      startBtn.classList.add('hidden');
+      contBtn.textContent = 'Got It';
+      contBtn.classList.remove('hidden');
+      contBtn.onclick = () => modal.classList.add('hidden');
+      modal.classList.remove('hidden');
+    },
+
+    openCaveEntryModal(unit, onDone) {
+      const modal = document.getElementById('cave-modal');
+      if (!modal || !unit || !ENGINE.canEnterCave(this.state, unit)) {
+        if (onDone) onDone();
+        return;
+      }
+      const badge = document.getElementById('cave-badge');
+      const title = document.getElementById('cave-title');
+      const sub = document.getElementById('cave-sub');
+      const overviewBox = document.getElementById('cave-overview-box');
+      const minersBox = document.getElementById('cave-miners-box');
+      const entryZone = document.getElementById('cave-entry-zone');
+      const unitBanner = document.getElementById('cave-unit-banner');
+      const turnsGrid = document.getElementById('cave-turns-grid');
+      const rollZone = document.getElementById('cave-roll-zone');
+      const resultBox = document.getElementById('cave-result');
+      const cancelBtn = document.getElementById('btn-cave-cancel');
+      const startBtn = document.getElementById('btn-cave-start');
+      const contBtn = document.getElementById('btn-cave-continue');
+
+      const owner = ENGINE.getPlayer(this.state, unit.ownerId);
+      const fac = DATA.FACTIONS[owner.factionId];
+      const cls = DATA.CLASSES[unit.classId];
+
+      this.renderer.centerOnTile(unit.x, unit.y, true);
+      badge.textContent = '⛏️ MOUNTAIN GOLD CAVE';
+      title.textContent = 'Enter the Gold Cave?';
+      sub.textContent = 'Rich gold veins glint inside the mountain tunnel!';
+      overviewBox.classList.remove('hidden');
+
+      const minersHtml = this.renderCaveMinersHtml(unit.x, unit.y);
+      if (minersHtml) {
+        minersBox.innerHTML = minersHtml;
+        minersBox.classList.remove('hidden');
+      } else {
+        minersBox.classList.add('hidden');
+      }
+
+      unitBanner.innerHTML = `${fac.emblem} <strong>${this.escapeHtml(unit.name)}</strong> (${cls.name}) at Cave Entrance`;
+
+      let selectedTurns = 3;
+      const renderTurnPills = () => {
+        turnsGrid.innerHTML = [1, 2, 3, 4, 5, 6].map((n) => `
+          <button type="button" class="cave-turn-pill ${n === selectedTurns ? 'selected' : ''}" data-turns="${n}">
+            <strong>${n} Turn${n === 1 ? '' : 's'}</strong>
+            <small>${n === 1 ? '1 D6 roll' : `${n} D6 · 15% +5g`}</small>
+          </button>
+        `).join('');
+        turnsGrid.querySelectorAll('.cave-turn-pill').forEach((btn) => {
+          btn.onclick = () => {
+            selectedTurns = +btn.dataset.turns;
+            renderTurnPills();
+            startBtn.textContent = `⛏️ Mine for ${selectedTurns} Turn${selectedTurns === 1 ? '' : 's'}`;
+          };
+        });
+      };
+      renderTurnPills();
+
+      entryZone.classList.remove('hidden');
+      rollZone.classList.add('hidden');
+      resultBox.classList.add('hidden');
+      contBtn.classList.add('hidden');
+      cancelBtn.textContent = 'Stay Outside';
+      cancelBtn.classList.remove('hidden');
+      startBtn.textContent = `⛏️ Mine for ${selectedTurns} Turns`;
+      startBtn.classList.remove('hidden');
+
+      cancelBtn.onclick = () => {
+        modal.classList.add('hidden');
+        if (onDone) onDone();
+      };
+
+      startBtn.onclick = async () => {
+        const res = ENGINE.enterCave(this.state, unit.id, selectedTurns);
+        if (!res.ok) {
+          this.playSfx('error');
+          this.showToast(res.error, 'error');
+          return;
+        }
+        this.playSfx('cave_enter');
+        this.clearSelection();
+        this.updateAllHUD();
+        if (res.rollJob) {
+          this.openCaveRollModal(res.rollJob, onDone);
+        } else {
+          modal.classList.add('hidden');
+          if (onDone) onDone();
+        }
+      };
+
+      modal.classList.remove('hidden');
+    },
+
+    checkPendingCaveRolls() {
+      if (!this.state || this.state.winnerId || this.recap.active || this.ui.passCurtainFor) return false;
+      if (!this.state.pendingCaveRolls || this.state.pendingCaveRolls.length === 0) return false;
+      const curr = ENGINE.getCurrentPlayer(this.state);
+      if (!curr || curr.isBot) return false;
+      if (this.isOnlineMatch && this.onlineMyPlayerId && curr.id !== this.onlineMyPlayerId) return false;
+
+      const job = this.state.pendingCaveRolls.find((r) => r.playerId === curr.id);
+      if (!job) return false;
+      this.openCaveRollModal(job, () => {
+        if (this.state && !this.state.winnerId) {
+          this.checkPendingEncounters();
+        }
+      });
+      return true;
+    },
+
+    openCaveRollModal(job, onDone) {
+      const modal = document.getElementById('cave-modal');
+      if (!modal || !job) {
+        if (onDone) onDone();
+        return;
+      }
+      const badge = document.getElementById('cave-badge');
+      const title = document.getElementById('cave-title');
+      const sub = document.getElementById('cave-sub');
+      const overviewBox = document.getElementById('cave-overview-box');
+      const minersBox = document.getElementById('cave-miners-box');
+      const entryZone = document.getElementById('cave-entry-zone');
+      const rollZone = document.getElementById('cave-roll-zone');
+      const rollUnit = document.getElementById('cave-roll-unit');
+      const rollBtn = document.getElementById('btn-roll-d6');
+      const d6Num = document.getElementById('d6-number');
+      const prompt = document.getElementById('cave-roll-prompt');
+      const resultBox = document.getElementById('cave-result');
+      const cancelBtn = document.getElementById('btn-cave-cancel');
+      const startBtn = document.getElementById('btn-cave-start');
+      const contBtn = document.getElementById('btn-cave-continue');
+
+      const fac = DATA.FACTIONS[job.factionId] || DATA.FACTIONS.denmark;
+      const cls = DATA.CLASSES[job.classId] || DATA.CLASSES.vanguard;
+
+      this.renderer.centerOnTile(job.x, job.y, true);
+      badge.textContent = job.isFinalTurn
+        ? `⛏️ FINAL MINING SHIFT (${job.turnNumber}/${job.totalTurns})`
+        : `🔒 LOCKED IN GOLD CAVE · TURN ${job.turnNumber} OF ${job.totalTurns}`;
+      title.textContent = 'Roll D6 for Gold!';
+      sub.textContent = job.isFinalTurn
+        ? (job.totalTurns >= 2
+          ? 'Final turn in the mine — emerging after this roll (15% chance for +5g "Gold prices are up!" bonus)!'
+          : 'Mining shift complete after this roll!')
+        : `Locked underground for ${job.totalTurns - job.turnNumber} more turn${job.totalTurns - job.turnNumber === 1 ? '' : 's'} after this roll.`;
+
+      overviewBox.classList.add('hidden');
+      minersBox.classList.add('hidden');
+      entryZone.classList.add('hidden');
+      rollZone.classList.remove('hidden');
+      resultBox.className = 'encounter-result hidden';
+      cancelBtn.classList.add('hidden');
+      startBtn.classList.add('hidden');
+      contBtn.classList.add('hidden');
+
+      rollUnit.innerHTML = `${fac.emblem} <strong>${this.escapeHtml(job.unitName)}</strong> (${cls.name}) · Shift ${job.turnNumber}/${job.totalTurns}`;
+      rollBtn.disabled = false;
+      rollBtn.classList.remove('rolling');
+      d6Num.textContent = 'D6';
+      prompt.textContent = 'Click the D6 die to roll for mined Gold (1–6g)!';
+
+      rollBtn.onclick = () => {
+        rollBtn.disabled = true;
+        rollBtn.classList.add('rolling');
+        prompt.textContent = 'Swinging pickaxes...';
+        this.playSfx('dice');
+
+        const res = ENGINE.resolveCaveRoll(this.state, job.id);
+        let ticks = 0;
+        const ticker = setInterval(() => {
+          ticks++;
+          d6Num.textContent = String(Math.floor(Math.random() * 6) + 1);
+          if (ticks >= 12) {
+            clearInterval(ticker);
+            rollBtn.classList.remove('rolling');
+            d6Num.textContent = String(res.roll);
+
+            if (res.priceBonus > 0) {
+              this.playSfx('gold_bonus');
+              resultBox.className = 'encounter-result crit';
+              resultBox.innerHTML = `📈 <strong>GOLD PRICES ARE UP! (+${res.priceBonus} BONUS GOLD!)</strong><br/>Mined <strong>+${res.roll}g</strong> (D6) + <strong>+${res.priceBonus}g</strong> market surge = <strong>+${res.totalGoldThisRoll} Gold</strong>! ${this.escapeHtml(job.unitName)} emerged from the cave (${res.totalGoldEarned}g earned in total)!`;
+            } else if (res.exited) {
+              this.playSfx('gold');
+              resultBox.className = 'encounter-result win';
+              resultBox.innerHTML = `⛏️ <strong>MINED +${res.roll} GOLD!</strong><br/>${this.escapeHtml(job.unitName)} finished all ${res.totalTurns} turn${res.totalTurns === 1 ? '' : 's'} (${res.totalGoldEarned}g total) and exited the Gold Cave!`;
+            } else {
+              this.playSfx('gold');
+              resultBox.className = 'encounter-result win';
+              resultBox.innerHTML = `⛏️ <strong>MINED +${res.roll} GOLD!</strong><br/>${this.escapeHtml(job.unitName)} stays locked underground for <strong>${res.totalTurns - res.turnsCompleted}</strong> more turn${res.totalTurns - res.turnsCompleted === 1 ? '' : 's'} (${res.totalGoldEarned}g so far).`;
+            }
+            prompt.textContent = res.exited ? 'Ready to march on your next turn!' : 'Your miners continue digging deeper...';
+            contBtn.textContent = 'Continue ▶';
+            contBtn.classList.remove('hidden');
+            this.afterPlayerAction();
+          }
+        }, 55);
+      };
+
+      contBtn.onclick = () => {
+        modal.classList.add('hidden');
+        this.updateAllHUD();
+        if (onDone) onDone();
+      };
+
+      modal.classList.remove('hidden');
+    },
+
+    checkPendingHordeRaids() {
+      if (!this.state || this.state.winnerId || this.recap.active || this.ui.passCurtainFor || this.hordeModalActive || this.supernaturalActive) return false;
+      if (!this.state.pendingHordeRaids || this.state.pendingHordeRaids.length === 0) return false;
+      const curr = ENGINE.getCurrentPlayer(this.state);
+      if (!curr || curr.isBot) return false;
+      if (this.isOnlineMatch && this.onlineMyPlayerId && curr.id !== this.onlineMyPlayerId) return false;
+
+      const raid = this.state.pendingHordeRaids.find((r) => !(r.seenByPlayer && r.seenByPlayer[curr.id]));
+      if (!raid) return false;
+      this.openHordeRaidModal(raid, curr.id);
+      return true;
+    },
+
+    openHordeRaidModal(raid, viewerId) {
+      this.hordeModalActive = true;
+      this.cleanupHordeDefense();
+      this._activeHordeRaid = { raid, viewerId };
+      const modal = document.getElementById('horde-raid-modal');
+      if (!modal) return;
+      const badge = document.getElementById('horde-badge');
+      const scene = document.getElementById('horde-scene');
+      const title = document.getElementById('horde-title');
+      const flavor = document.getElementById('horde-flavor');
+      const casualties = document.getElementById('horde-casualties');
+      const defPanel = document.getElementById('horde-defense-panel');
+      const defResult = document.getElementById('horde-defense-result');
+      const contBtn = document.getElementById('btn-horde-continue');
+
+      badge.textContent = `${raid.icon || '🐎'} NOMAD BLITZ RAID · TURN ${raid.turn || this.state.turn}`;
+      title.textContent = `${raid.icon || '🐎'} ${raid.tribeName || 'Nomad Horde'}!`;
+      flavor.textContent = `${raid.flavor || 'Fast mounted raiders swept across the battlefield!'} (${raid.riderCount || 6} swift mounted warbands charged across the map!)`;
+
+      // Use bespoke realistic horde painting once generated (assets/events/horde_raid.jpg), falling back gracefully to war-backdrop art
+      const artSrc = 'assets/splash-bg.jpg';
+      scene.innerHTML = `
+        <div class="popup-art-frame sup-art-composite" style="border-color: rgba(239,68,68,0.65);">
+          <img class="popup-hero-img" src="${artSrc}" alt="${this.escapeHtml(raid.tribeName || 'Nomad Horde Raid')}" style="filter: contrast(1.12) saturate(1.15) sepia(0.22);" />
+          <div class="sup-art-overlay" style="background: radial-gradient(circle at 50% 45%, rgba(220,38,38,0.22), rgba(20,8,10,0.68));"></div>
+          <div class="popup-art-vignette"></div>
+          <span class="sup-art-faction-ribbon" style="background:rgba(153,27,27,0.9); border-color:rgba(250,204,21,0.7);">${raid.icon || '🐎'} ${raid.riderCount || 6} Warbands</span>
+          <span class="sup-art-badge-pill">⚡ 1-Turn Blitz Raid</span>
+        </div>
+      `;
+
+      const renderCasualties = () => {
+        const victims = Array.isArray(raid.victims) ? raid.victims : [];
+        if (victims.length === 0) {
+          casualties.innerHTML = `<div class="horde-empty-note">🛡️ Every army escaped the horde's path unscathed this time!</div>`;
+          return;
+        }
+        casualties.innerHTML = victims.map((v) => {
+          const owner = ENGINE.getPlayer(this.state, v.ownerId);
+          const fac = owner ? DATA.FACTIONS[owner.factionId] : null;
+          const isMine = v.ownerId === viewerId;
+          let statusHtml = '';
+          if (v.pendingDefense) {
+            statusHtml = `<span class="horde-victim-dmg">⚠️ INCOMING -${v.baseDamage || v.damage} HP!</span>`;
+          } else if (v.killed) {
+            statusHtml = `<span class="horde-victim-dmg killed">💀 -${v.damage} WIPED OUT</span>`;
+          } else if (v.damage === 0 && (v.blockedDamage || 0) > 0) {
+            statusHtml = `<span class="horde-victim-blocked">🛡️ FULLY BLOCKED! (${v.afterHp} HP)</span>`;
+          } else {
+            const blkTag = (v.blockedDamage || 0) > 0 ? `<span class="horde-victim-blocked">🛡️ -${v.blockedDamage} blk</span>` : '';
+            statusHtml = `<span class="horde-victim-dmg">-${v.damage} HP (${v.afterHp} left)${blkTag}</span>`;
+          }
+          return `
+            <div class="horde-victim-row${isMine ? ' is-mine' : ''}">
+              <span>${fac ? fac.emblem : '⚔️'} <strong>${this.escapeHtml(v.name)}</strong> <small style="opacity:0.78">(${owner ? this.escapeHtml(owner.name) : 'Empire'}${isMine ? ' · YOUR UNIT' : ''})</small></span>
+              ${statusHtml}
+            </div>
+          `;
+        }).join('');
+      };
+
+      const myPending = (raid.victims || []).filter((v) => v.ownerId === viewerId && v.pendingDefense);
+      defResult.classList.add('hidden');
+      renderCasualties();
+
+      if (myPending.length > 0 && defPanel) {
+        // Start Spacebar-Mash Shield-Wall Defense Minigame!
+        defPanel.classList.remove('hidden');
+        if (contBtn) contBtn.classList.add('hidden');
+
+        const rankEl = document.getElementById('horde-rank-label');
+        const timerEl = document.getElementById('horde-timer-label');
+        const timerFill = document.getElementById('horde-timer-fill');
+        const shieldPctEl = document.getElementById('horde-shield-pct');
+        const shieldFill = document.getElementById('horde-shield-fill');
+        const mashBtn = document.getElementById('btn-horde-mash');
+        const mashCountEl = document.getElementById('horde-mash-count');
+
+        const DURATION_MS = 5000;
+        const MAX_TAPS = 27;
+        const hd = {
+          started: false,
+          finished: false,
+          startTs: 0,
+          taps: 0,
+          rafId: null,
+          keyHandler: null,
+        };
+        this._hordeDef = hd;
+
+        const updateGauge = (remainingMs) => {
+          const ratio = Math.min(1, hd.taps / MAX_TAPS);
+          const pct = Math.round(ratio * 85);
+          const rank = hd.taps >= 27
+            ? '🏆 IMPENETRABLE SHIELD WALL!'
+            : hd.taps >= 21
+              ? '🔥 IRON PHALANX!'
+              : hd.taps >= 13
+                ? '⚔️ STRONG SHIELD WALL!'
+                : hd.taps >= 6
+                  ? '🛡️ BRACED FOR IMPACT'
+                  : hd.started
+                    ? '⚡ KEEP MASHING SPACEBAR!'
+                    : '🛡️ PRESS SPACE TO RAISE SHIELDS!';
+          rankEl.textContent = rank;
+          shieldPctEl.textContent = `${pct}% BLOCKED`;
+          shieldFill.style.width = `${Math.min(100, Math.round(ratio * 100))}%`;
+          mashCountEl.textContent = `${hd.taps} tap${hd.taps === 1 ? '' : 's'}`;
+          timerEl.textContent = `${Math.max(0, remainingMs / 1000).toFixed(1)}s`;
+          timerFill.style.width = `${Math.max(0, Math.min(100, (remainingMs / DURATION_MS) * 100))}%`;
+        };
+        updateGauge(DURATION_MS);
+
+        const finishDefense = async () => {
+          if (hd.finished) return;
+          hd.finished = true;
+          this.cleanupHordeDefense();
+
+          const res = ENGINE.resolveHordeDefense
+            ? ENGINE.resolveHordeDefense(this.state, raid.id, viewerId, hd.taps)
+            : { ok: true, taps: hd.taps, reductionPct: 0, rank: '🛡️ DEFENDED', totalBlocked: 0, totalDamage: 0 };
+
+          defPanel.classList.add('hidden');
+          defResult.classList.remove('hidden');
+          defResult.innerHTML = `
+            <div>${res.rank}</div>
+            <div style="font-size:12px; font-weight:600; color:#fde68a; margin-top:3px;">
+              ${res.taps} taps · <strong>-${res.reductionPct}% Raid Damage</strong> · Blocked <strong>${res.totalBlocked} HP</strong> (took ${res.totalDamage} HP across ${myPending.length} platoon${myPending.length === 1 ? '' : 's'})
+            </div>
+          `;
+          renderCasualties();
+          if (contBtn) contBtn.classList.remove('hidden');
+          this.playSfx(res.reductionPct >= 50 ? 'victory' : 'hit');
+          this.updateAllHUD();
+
+          if (this.isOnlineMatch) {
+            try { await this.network.pushState(this.state); } catch {}
+          }
+        };
+
+        const tick = (now) => {
+          if (hd.finished) return;
+          const elapsed = now - hd.startTs;
+          const rem = DURATION_MS - elapsed;
+          updateGauge(rem);
+          if (rem <= 0) {
+            finishDefense();
+            return;
+          }
+          hd.rafId = requestAnimationFrame(tick);
+        };
+
+        const registerMash = () => {
+          if (hd.finished) return;
+          if (!hd.started) {
+            hd.started = true;
+            hd.startTs = performance.now();
+            hd.rafId = requestAnimationFrame(tick);
+          }
+          hd.taps += 1;
+          this.playSfx(hd.taps % 4 === 0 ? 'select' : 'click');
+          if (mashBtn) {
+            mashBtn.classList.add('is-pulsing');
+            setTimeout(() => mashBtn && mashBtn.classList.remove('is-pulsing'), 65);
+          }
+          const rem = hd.started ? Math.max(0, DURATION_MS - (performance.now() - hd.startTs)) : DURATION_MS;
+          updateGauge(rem);
+        };
+
+        if (mashBtn) {
+          mashBtn.onclick = (e) => {
+            e.preventDefault();
+            registerMash();
+          };
+        }
+        hd.keyHandler = (e) => {
+          if (!this.hordeModalActive || hd.finished) return;
+          if (e.code === 'Space' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!e.repeat) registerMash();
+          }
+        };
+        window.addEventListener('keydown', hd.keyHandler);
+      } else {
+        if (defPanel) defPanel.classList.add('hidden');
+        if (contBtn) contBtn.classList.remove('hidden');
+      }
+
+      this.playSfx('horn');
+      modal.classList.remove('hidden');
+    },
+
+    cleanupHordeDefense() {
+      const hd = this._hordeDef;
+      if (!hd) return;
+      if (hd.rafId) cancelAnimationFrame(hd.rafId);
+      if (hd.keyHandler) window.removeEventListener('keydown', hd.keyHandler);
+      this._hordeDef = null;
+    },
+
+    closeHordeRaidModal() {
+      if (!this.hordeModalActive) return;
+      this.cleanupHordeDefense();
+      this.hordeModalActive = false;
+      const modal = document.getElementById('horde-raid-modal');
+      if (modal) modal.classList.add('hidden');
+      const info = this._activeHordeRaid;
+      this._activeHordeRaid = null;
+      if (info && info.raid && this.state && ENGINE.consumeHordeRaid) {
+        ENGINE.consumeHordeRaid(this.state, info.raid.id, info.viewerId);
+        this.updateAllHUD();
+        if (this.state.winnerId) {
+          this.showVictoryModal();
+        } else {
+          this.checkPendingEncounters();
+        }
+      }
+    },
+
+    checkPendingEncounters() {
+      if (!this.supernaturalActive && !this.hordeModalActive && this.checkPendingGeneralDeaths(() => {
+        if (this.state && !this.state.winnerId) this.checkPendingEncounters();
+      })) return true;
+      if (this.checkPendingHordeRaids()) return true;
+      if (this.checkPendingCaveRolls()) return true;
+      if (this.checkPendingSupernatural()) return true;
+      if (!this.state || this.state.winnerId || this.recap.active || this.ui.passCurtainFor) return false;
+      if (!this.state.pendingEncounters || this.state.pendingEncounters.length === 0) return false;
+      const curr = ENGINE.getCurrentPlayer(this.state);
+      if (!curr || curr.isBot) return false;
+      if (this.isOnlineMatch && this.onlineMyPlayerId && curr.id !== this.onlineMyPlayerId) return false;
+
+      const enc = this.state.pendingEncounters.find((e) => e.playerId === curr.id);
+      if (!enc) return false;
+      this.openEncounterModal(enc);
+      return true;
+    },
+
+    openEncounterModal(enc) {
+      const modal = document.getElementById('encounter-modal');
+      const stage = document.getElementById('encounter-stage');
+      const badge = document.getElementById('encounter-badge');
+      const art = document.getElementById('encounter-art');
+      const title = document.getElementById('encounter-title');
+      const flavor = document.getElementById('encounter-flavor');
+      const matchup = document.getElementById('encounter-matchup');
+      const rollBtn = document.getElementById('btn-roll-d20');
+      const d20Num = document.getElementById('d20-number');
+      const prompt = document.getElementById('encounter-prompt');
+      const resultBox = document.getElementById('encounter-result');
+      const contBtn = document.getElementById('btn-encounter-continue');
+
+      const terrain = DATA.TERRAINS[enc.terrain];
+      const fac = DATA.FACTIONS[enc.factionId];
+      const cls = DATA.CLASSES[enc.classId];
+
+      this.renderer.centerOnTile(enc.x, enc.y, true);
+
+      stage.className = `encounter-stage terrain-${enc.terrain}`;
+      badge.textContent = `${terrain.name.toUpperCase()} WILD ENCOUNTER`;
+      const encArtMap = {
+        shadow_cloak: 'assets/encounters/shadow_cloak.jpg',
+        evil_sprite: 'assets/encounters/evil_sprite.jpg',
+        demon_eagle: 'assets/encounters/demon_eagle.jpg',
+      };
+      const encImg = encArtMap[enc.enemyId];
+      art.innerHTML = encImg
+        ? `<div class="popup-art-frame"><img class="popup-hero-img" src="${encImg}" alt="${this.escapeHtml(enc.enemyName)}" /><div class="popup-art-vignette"></div></div>`
+        : this.renderMonsterSvg(enc.enemyId);
+      title.textContent = `${enc.enemyName} Ambush!`;
+      flavor.textContent = enc.flavor;
+      matchup.innerHTML = `${fac.emblem} <strong>${this.escapeHtml(enc.unitName)}</strong> (${cls.name}) &nbsp;⚔️&nbsp; <strong>${enc.enemyName}</strong>`;
+
+      rollBtn.disabled = false;
+      rollBtn.classList.remove('rolling');
+      d20Num.textContent = 'D20';
+      prompt.innerHTML = `Click the D20! Roll <strong>${enc.rollNeeded} or higher</strong> to defeat the ${enc.enemyName}!`;
+      resultBox.className = 'encounter-result hidden';
+      contBtn.classList.add('hidden');
+      modal.classList.remove('hidden');
+
+      rollBtn.onclick = () => {
+        rollBtn.disabled = true;
+        rollBtn.classList.add('rolling');
+        prompt.textContent = 'Rolling the D20...';
+        this.playSfx('dice');
+
+        // Resolve deterministically in engine, then animate exciting suspenseful ticks!
+        const res = ENGINE.resolveEncounter(this.state, enc.id);
+        let ticks = 0;
+        const ticker = setInterval(() => {
+          ticks++;
+          d20Num.textContent = String(Math.floor(Math.random() * 20) + 1);
+          if (ticks >= 14) {
+            clearInterval(ticker);
+            rollBtn.classList.remove('rolling');
+            d20Num.textContent = String(res.roll);
+
+            if (res.critWin) {
+              this.playSfx('gold_bonus');
+              resultBox.className = 'encounter-result crit';
+              resultBox.innerHTML = `🌟 <strong>NATURAL 20 — CRITICAL TRIUMPH!</strong><br/>${this.escapeHtml(enc.unitName)} obliterated the ${enc.enemyName}! Claimed <strong>+${res.rewardGold} Gold</strong>${res.healAmount > 0 ? ` and healed <strong>+${res.healAmount} HP</strong>` : ''}!`;
+            } else if (res.won) {
+              this.playSfx('gold');
+              resultBox.className = 'encounter-result win';
+              resultBox.innerHTML = `⚔️ <strong>VICTORY! (Rolled ${res.roll})</strong><br/>${this.escapeHtml(enc.unitName)} slayed the ${enc.enemyName} and looted <strong>+${res.rewardGold} Gold</strong>!`;
+            } else {
+              this.playSfx(res.unitKilled ? 'death' : 'attack');
+              resultBox.className = 'encounter-result loss';
+              resultBox.innerHTML = `💥 <strong>${res.critFail ? 'NATURAL 1 — AMBUSHED!' : `DEFEAT! (Rolled ${res.roll})`}</strong><br/>The ${enc.enemyName} struck ${this.escapeHtml(enc.unitName)} for <strong>-${res.damage} HP</strong>${res.unitKilled ? ' — platoon lost to the wilds!' : ''}!`;
+            }
+            prompt.textContent = res.won ? 'The frontier yields to your courage!' : 'Regroup and watch the wilds!';
+            if (res.spawnedGiants && res.spawnedGiants.length > 0) {
+              this.playSfx('horn');
+              for (const g of res.spawnedGiants) {
+                this.showToast(`🗿 COLOSSUS AWAKENS! ${g.name} spawned near ${g.assignedSiteName} to guard your realm!`, 'success');
+              }
+            }
+            contBtn.classList.remove('hidden');
+            this.afterPlayerAction();
+          }
+        }, 60);
+      };
+
+      contBtn.onclick = () => {
+        modal.classList.add('hidden');
+        this.updateAllHUD();
+        if (!this.state.winnerId) {
+          this.checkPendingEncounters();
+        }
+      };
+    },
+
+    // ======================== BATTLE CLASH CUTSCENE ========================
+    renderUnitPortraitSvg(classId, faction) {
+      const c = faction ? faction.color : '#64748b';
+      const cl = faction ? faction.colorLight : '#94a3b8';
+      const cd = faction ? faction.colorDark : '#334155';
+
+      if (classId === 'giant') {
+        const fid = faction ? faction.id : 'saxons';
+        if (fid === 'greeks') {
+          return `<svg viewBox="0 0 90 90" width="78" height="78">
+            <circle cx="45" cy="48" r="36" fill="${cd}" fill-opacity="0.32" stroke="#fbbf24" stroke-width="2.4"/>
+            <ellipse cx="45" cy="64" rx="26" ry="18" fill="#d59c72" stroke="#5c3317" stroke-width="2"/>
+            <polygon points="24,48 45,48 64,74 26,74" fill="${c}" stroke="${cl}" stroke-width="1.5"/>
+            <rect x="27" y="16" width="36" height="34" rx="14" fill="#e6b892" stroke="#5c3317" stroke-width="2"/>
+            <ellipse cx="45" cy="31" rx="11" ry="8.5" fill="#ffffff" stroke="#5c3317" stroke-width="2"/>
+            <circle cx="45" cy="31" r="5.5" fill="#0284c7"/>
+            <circle cx="45" cy="31" r="2.8" fill="#0f172a"/>
+            <path d="M33 22 Q45 16 57 22" fill="none" stroke="#29170d" stroke-width="4" stroke-linecap="round"/>
+            <path d="M35 42 Q45 48 55 42 Z" fill="#451a03"/>
+          </svg>`;
+        }
+        return `<svg viewBox="0 0 90 90" width="78" height="78">
+          <circle cx="45" cy="48" r="36" fill="${cd}" fill-opacity="0.32" stroke="#fbbf24" stroke-width="2.4"/>
+          <ellipse cx="45" cy="64" rx="28" ry="19" fill="${fid === 'denmark' ? '#93c5fd' : fid === 'druids' ? '#6b4423' : fid === 'puebloans' ? '#c4622d' : '#a3b18a'}" stroke="#1e293b" stroke-width="2"/>
+          <rect x="27" y="18" width="36" height="32" rx="11" fill="${fid === 'denmark' ? '#bfdbfe' : fid === 'druids' ? '#7c4e29' : fid === 'puebloans' ? '#d97742' : '#b8c49e'}" stroke="#1e293b" stroke-width="2"/>
+          <circle cx="37" cy="32" r="4" fill="#fef08a"/>
+          <circle cx="53" cy="32" r="4" fill="#fef08a"/>
+          <circle cx="37" cy="32" r="1.8" fill="#0f172a"/>
+          <circle cx="53" cy="32" r="1.8" fill="#0f172a"/>
+          <rect x="35" y="40" width="20" height="5" rx="2" fill="#451a03"/>
+        </svg>`;
+      }
+      const skin = faction && faction.id === 'romans' ? '#a66c46' : faction && faction.id === 'puebloans' ? '#4a2715' : '#f6cfb0';
+      if (classId === 'king') {
+        return `<svg viewBox="0 0 90 90" width="78" height="78">
+          <circle cx="45" cy="48" r="34" fill="#7f1d1d" fill-opacity="0.32" stroke="#facc15" stroke-width="2.6"/>
+          <path d="M21 76 L28 38 L62 38 L69 76 Z" fill="#7f1d1d" stroke="#f8fafc" stroke-width="2.4"/>
+          <path d="M30 76 L34 40 L56 40 L60 76 Z" fill="${c}"/>
+          <ellipse cx="45" cy="40" rx="16" ry="5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+          <circle cx="45" cy="29" r="11" fill="${skin}"/>
+          <polygon points="31,21 28,8 37,15 45,5 53,15 62,8 59,21" fill="#facc15" stroke="#92400e" stroke-width="1.6"/>
+          <circle cx="45" cy="17" r="3" fill="#ef4444"/>
+          <line x1="68" y1="74" x2="70" y2="20" stroke="#eab308" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="70" cy="17" r="5.5" fill="#fef08a" stroke="#b45309" stroke-width="1.8"/>
+        </svg>`;
+      }
+      if (classId === 'elite_vanguard') {
+        return `<svg viewBox="0 0 90 90" width="78" height="78">
+          <circle cx="45" cy="48" r="32" fill="${c}" fill-opacity="0.18" stroke="#facc15" stroke-width="1.8"/>
+          <path d="M25 76 L31 37 L59 37 L65 76 Z" fill="${c}" stroke="#facc15" stroke-width="1.8"/>
+          <circle cx="31" cy="40" r="5.5" fill="#facc15"/>
+          <circle cx="59" cy="40" r="5.5" fill="#facc15"/>
+          <circle cx="45" cy="27" r="10" fill="${skin}"/>
+          <path d="M34 25 A11 11 0 0 1 56 25 Z" fill="#94a3b8"/>
+          <path d="M44 15 Q54 4 62 15 Z" fill="#fde047"/>
+          <path d="M16 39 L36 42 L34 63 L25 73 L14 60 Z" fill="${cl}" stroke="#facc15" stroke-width="2.6"/>
+          <line x1="60" y1="56" x2="78" y2="16" stroke="#f8fafc" stroke-width="4.8" stroke-linecap="round"/>
+          <line x1="54" y1="50" x2="68" y2="55" stroke="#facc15" stroke-width="3.6"/>
+        </svg>`;
+      }
+      if (classId === 'general') {
+        return `<svg viewBox="0 0 90 90" width="78" height="78">
+          <circle cx="45" cy="48" r="34" fill="${c}" fill-opacity="0.22" stroke="#facc15" stroke-width="2.5"/>
+          <path d="M25 76 L31 38 L59 38 L65 76 Z" fill="${c}" stroke="#facc15" stroke-width="2"/>
+          <circle cx="45" cy="30" r="11" fill="${skin}"/>
+          <polygon points="33,22 31,10 39,16 45,7 51,16 59,10 57,22" fill="#facc15" stroke="#92400e" stroke-width="1.5"/>
+          <line x1="65" y1="62" x2="78" y2="20" stroke="#fef08a" stroke-width="4.5" stroke-linecap="round"/>
+          <line x1="59" y1="54" x2="72" y2="57" stroke="#facc15" stroke-width="3.5" stroke-linecap="round"/>
+        </svg>`;
+      }
+      if (classId === 'outriders') {
+        return `<svg viewBox="0 0 90 90" width="78" height="78">
+          <ellipse cx="42" cy="60" rx="22" ry="11" fill="#92582e"/>
+          <rect x="33" y="49" width="18" height="11" fill="${c}"/>
+          <polygon points="55,56 64,36 74,42 68,49 62,62" fill="#92582e"/>
+          <rect x="37" y="32" width="12" height="17" fill="${cl}"/>
+          <circle cx="43" cy="25" r="7.5" fill="${skin}"/>
+          <line x1="36" y1="44" x2="76" y2="12" stroke="#e2e8f0" stroke-width="3.2" stroke-linecap="round"/>
+          <polygon points="64,22 80,18 68,29" fill="${cl}"/>
+        </svg>`;
+      }
+      if (classId === 'siege') {
+        return `<svg viewBox="0 0 90 90" width="78" height="78">
+          <rect x="18" y="54" width="54" height="14" rx="3" fill="#a16207" stroke="#713f12" stroke-width="2"/>
+          <circle cx="28" cy="70" r="10" fill="#451a03" stroke="#d97706" stroke-width="2.5"/>
+          <circle cx="62" cy="70" r="10" fill="#451a03" stroke="#d97706" stroke-width="2.5"/>
+          <line x1="52" y1="56" x2="24" y2="22" stroke="#b45309" stroke-width="5" stroke-linecap="round"/>
+          <circle cx="22" cy="19" r="9" fill="#94a3b8" stroke="#475569" stroke-width="2"/>
+          <polygon points="64,54 64,26 82,34 64,42" fill="${c}"/>
+        </svg>`;
+      }
+      if (classId === 'marksmen' || classId === 'wayfarers') {
+        const bowCol = classId === 'wayfarers' ? '#4ade80' : '#d97706';
+        return `<svg viewBox="0 0 90 90" width="78" height="78">
+          <path d="M26 76 L34 38 L52 38 L58 76 Z" fill="${c}"/>
+          <circle cx="43" cy="28" r="10" fill="${skin}"/>
+          <path d="M33 26 A10 10 0 0 1 53 26 Z" fill="${cd}"/>
+          <path d="M56 18 Q76 45 56 72" fill="none" stroke="${bowCol}" stroke-width="4" stroke-linecap="round"/>
+          <polyline points="56,18 48,45 56,72" fill="none" stroke="#f8fafc" stroke-width="1.5"/>
+          <line x1="46" y1="45" x2="78" y2="41" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>
+        </svg>`;
+      }
+      if (classId === 'shieldwall') {
+        return `<svg viewBox="0 0 90 90" width="78" height="78">
+          <line x1="64" y1="78" x2="68" y2="12" stroke="#92400e" stroke-width="3.5"/>
+          <polygon points="68,6 62,18 74,18" fill="#e2e8f0"/>
+          <circle cx="45" cy="24" r="9.5" fill="${skin}"/>
+          <path d="M35 23 A10 10 0 0 1 55 23 Z" fill="#94a3b8"/>
+          <rect x="24" y="30" width="34" height="44" rx="5" fill="${c}" stroke="#cbd5e1" stroke-width="3"/>
+          <rect x="41" y="30" width="17" height="44" rx="3" fill="${cd}"/>
+          <circle cx="41" cy="52" r="6" fill="#facc15"/>
+        </svg>`;
+      }
+      if (classId === 'shadow_corps') {
+        return `<svg viewBox="0 0 90 90" width="78" height="78">
+          <path d="M45 14 L20 76 L70 76 Z" fill="#18122b" stroke="${cl}" stroke-width="2"/>
+          <rect x="30" y="42" width="30" height="7" fill="${c}"/>
+          <circle cx="45" cy="30" r="10" fill="#090714"/>
+          <rect x="39" y="29" width="4" height="2.5" fill="#38bdf8"/>
+          <rect x="47" y="29" width="4" height="2.5" fill="#38bdf8"/>
+          <line x1="28" y1="56" x2="10" y2="42" stroke="#e2e8f0" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="62" y1="56" x2="80" y2="42" stroke="#e2e8f0" stroke-width="3.5" stroke-linecap="round"/>
+        </svg>`;
+      }
+      if (classId === 'medics') {
+        return `<svg viewBox="0 0 90 90" width="78" height="78">
+          <path d="M27 76 L33 38 L57 38 L63 76 Z" fill="${c}"/>
+          <rect x="35" y="42" width="20" height="22" rx="3" fill="#f8fafc"/>
+          <rect x="43" y="46" width="4" height="14" fill="#16a34a"/>
+          <rect x="38" y="51" width="14" height="4" fill="#16a34a"/>
+          <circle cx="45" cy="27" r="10" fill="${skin}"/>
+          <line x1="68" y1="74" x2="68" y2="24" stroke="#92400e" stroke-width="3"/>
+          <circle cx="68" cy="20" r="7" fill="#4ade80"/>
+        </svg>`;
+      }
+      // Vanguard default
+      return `<svg viewBox="0 0 90 90" width="78" height="78">
+        <path d="M28 76 L33 38 L57 38 L62 76 Z" fill="${c}"/>
+        <circle cx="45" cy="27" r="10" fill="${skin}"/>
+        <path d="M34 25 A11 11 0 0 1 56 25 Z" fill="#94a3b8"/>
+        <path d="M18 40 L36 42 L34 62 L26 71 L16 60 Z" fill="${cl}" stroke="#f8fafc" stroke-width="2"/>
+        <line x1="60" y1="56" x2="76" y2="20" stroke="#e2e8f0" stroke-width="4" stroke-linecap="round"/>
+        <line x1="54" y1="50" x2="66" y2="54" stroke="#facc15" stroke-width="3"/>
+      </svg>`;
+    },
+
+    // ======================== ON-MAP SKIRMISH (replaces the full-screen battle popup) ========================
+    // Keeps focus on the map: ~1s lunge/strike/counter animation on the board, plus a big 1s
+    // "Victory!" / "Defeat!" banner only when a platoon is killed. Callers keep using playBattleCutscene().
+    closeBattleCutscene() {
+      const sk = this.skirmish;
+      if (!sk) return;
+      this.skirmish = null;
+      this.applySkirmishFinal(sk);
+      this.cutsceneActive = false;
+      const banner = document.getElementById('battle-banner');
+      if (banner) {
+        banner.classList.remove('show');
+        banner.classList.add('hidden');
+      }
+      if (sk.onDone) sk.onDone();
+    },
+
+    applySkirmishFinal(sk) {
+      const ov = this.ui.visualOverrides || {};
+      const r = sk.report;
+      if (sk.ownOverrides) {
+        delete ov[r.unitId];
+        delete ov[r.defenderId];
+        return;
+      }
+      const ao = ov[r.unitId];
+      const dov = ov[r.defenderId];
+      if (dov) Object.assign(dov, { hp: r.defenderAfterHp, lungeX: 0, lungeY: 0, hop: 0, forceVisible: false });
+      if (ao) {
+        Object.assign(ao, { hp: r.attackerAfterHp, lungeX: 0, lungeY: 0, hop: 0, forceVisible: false });
+        if (r.advanced) {
+          ao.x = r.toX;
+          ao.y = r.toY;
+        }
+      }
+    },
+
+    playBattleCutscene(report, onDone) {
+      if (!report || !this.state) {
+        if (onDone) onDone();
+        return;
+      }
+      this.closeBattleCutscene();
+
+      // Own actions use a private override set; turn recaps share the recap's rewound overrides
+      const ownOverrides = !this.recap.active;
+      if (ownOverrides) {
+        this.ownAnims = [];
+        this.ui.visualOverrides = {};
+      } else if (!this.ui.visualOverrides) {
+        this.ui.visualOverrides = {};
+      }
+      const ov = this.ui.visualOverrides;
+      const prime = (uid, x, y, hp) => {
+        if (!ov[uid]) {
+          if (!this.state.units.some((u) => u.id === uid)) return;
+          ov[uid] = {};
+        }
+        Object.assign(ov[uid], { x, y, hp, hidden: false, forceVisible: true, lungeX: 0, lungeY: 0, hop: 0 });
+      };
+      prime(report.unitId, report.fromX, report.fromY, report.attackerBeforeHp);
+      prime(report.defenderId, report.toX, report.toY, report.defenderBeforeHp);
+
+      // Swallow the engine's auto attack/counter VFX so the skirmish director owns the timing
+      this.renderer.ingestEvents(this.state, true);
+      this.renderer.centerOnTile((report.fromX + report.toX) * 0.5, (report.fromY + report.toY) * 0.5, true);
+
+      const aCls = DATA.CLASSES[report.classId] || {};
+      const dCls = DATA.CLASSES[report.defenderClassId] || {};
+      const dist = Math.max(Math.abs(report.toX - report.fromX), Math.abs(report.toY - report.fromY));
+      const hasCounter = report.counterDamage > 0 && !report.killsDefender;
+      const hitT = 0.3;
+      const counterHitT = 0.68;
+      const killT = report.killsDefender ? hitT + 0.05 : report.killsAttacker && hasCounter ? counterHitT + 0.05 : null;
+
+      this.skirmish = {
+        report,
+        onDone: onDone || null,
+        ownOverrides,
+        elapsed: 0,
+        hitT,
+        counterHitT,
+        killT,
+        // 1s skirmish when nobody dies; when a platoon falls, the 1s Victory!/Defeat! banner follows the killing blow
+        duration: killT !== null ? killT + 1.0 : 1.0,
+        rangedStrike: Boolean(aCls.isRanged) || dist > 1,
+        rangedCounter: Boolean(dCls.isRanged) || dist > 1,
+        hasCounter,
+        fired: {},
+      };
+      this.cutsceneActive = true;
+    },
+
+    tickSkirmish(dt) {
+      const sk = this.skirmish;
+      if (!sk) return;
+      sk.elapsed += dt;
+      const t = sk.elapsed;
+      const r = sk.report;
+      const ov = this.ui.visualOverrides || {};
+      const ao = ov[r.unitId];
+      const dov = ov[r.defenderId];
+      const dirX = Math.sign(r.toX - r.fromX);
+      const dirY = Math.sign(r.toY - r.fromY);
+      const rgb = (facId) => {
+        const hex = ((DATA.FACTIONS[facId] || {}).colorLight || '#f87171').replace('#', '');
+        const n = parseInt(hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex, 16);
+        return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+      };
+
+      // 1) Attacker lunges toward the defender
+      if (ao) {
+        const span = sk.hitT + 0.14;
+        const l = t < span ? Math.sin((t / span) * Math.PI) * (sk.rangedStrike ? 0.22 : 0.7) : 0;
+        ao.lungeX = dirX * l;
+        ao.lungeY = dirY * l;
+      }
+
+      // 2) Strike VFX + weapon-specific combat SFX (catapult boom, bow twang, or steel clash)
+      if (!sk.fired.strike && t >= (sk.rangedStrike ? 0.06 : sk.hitT - 0.06)) {
+        sk.fired.strike = true;
+        const strikeSfx = r.classId === 'siege' ? 'siege' : sk.rangedStrike ? 'arrow' : 'attack';
+        this.playSfx(strikeSfx);
+        const text = r.ambush ? `-${r.damage} AMBUSH!` : `-${r.damage}`;
+        if (sk.rangedStrike) {
+          this.renderer.spawnAnimation({ type: 'attack', fromX: r.fromX, fromY: r.fromY, toX: r.toX, toY: r.toY, damage: r.damage, text }, 0.6);
+        } else {
+          this.renderer.spawnAnimation({ type: 'slash', x: r.toX, y: r.toY, damage: r.damage, text, color: rgb(r.factionId) }, 0.62);
+        }
+      }
+
+      // 3) Impact: defender HP drops (and shudders); killing blow bursts the platoon
+      if (!sk.fired.hit && t >= sk.hitT) {
+        sk.fired.hit = true;
+        if (dov) dov.hp = r.defenderAfterHp;
+        if (r.killsDefender) {
+          this.playSfx('death');
+          this.renderer.spawnAnimation({ type: 'kill_burst', x: r.toX, y: r.toY }, 0.7);
+          this.renderer.shakeTime = Math.max(this.renderer.shakeTime || 0, 0.28);
+        }
+      }
+      if (dov && t > sk.hitT && t < sk.hitT + 0.2 && !r.killsDefender) {
+        dov.lungeX = Math.sin(t * 95) * 0.07;
+      } else if (dov && !(sk.hasCounter && t >= sk.counterHitT - 0.26 && t < sk.counterHitT + 0.14)) {
+        dov.lungeX = 0;
+        dov.lungeY = 0;
+      }
+
+      // 4) Counter-attack if the defender survived and can strike back
+      if (sk.hasCounter) {
+        const cStart = sk.counterHitT - 0.26;
+        if (dov && t >= cStart && t < sk.counterHitT + 0.14) {
+          const ct = (t - cStart) / 0.4;
+          const l = Math.sin(Math.min(1, ct) * Math.PI) * (sk.rangedCounter ? 0.22 : 0.6);
+          dov.lungeX = -dirX * l;
+          dov.lungeY = -dirY * l;
+        }
+        if (!sk.fired.counter && t >= (sk.rangedCounter ? cStart : sk.counterHitT - 0.06)) {
+          sk.fired.counter = true;
+          const counterSfx = r.defenderClassId === 'siege' ? 'siege' : sk.rangedCounter ? 'arrow' : 'attack';
+          this.playSfx(counterSfx);
+          const text = `-${r.counterDamage}`;
+          if (sk.rangedCounter) {
+            this.renderer.spawnAnimation({ type: 'counter', fromX: r.toX, fromY: r.toY, toX: r.fromX, toY: r.fromY, damage: r.counterDamage, text }, 0.58);
+          } else {
+            this.renderer.spawnAnimation({ type: 'slash', x: r.fromX, y: r.fromY, damage: r.counterDamage, text, color: rgb(r.defenderFactionId) }, 0.62);
+          }
+        }
+        if (!sk.fired.counterHit && t >= sk.counterHitT) {
+          sk.fired.counterHit = true;
+          if (ao) ao.hp = r.attackerAfterHp;
+          if (r.killsAttacker) {
+            this.playSfx('death');
+            this.renderer.spawnAnimation({ type: 'kill_burst', x: r.fromX, y: r.fromY }, 0.7);
+            this.renderer.shakeTime = Math.max(this.renderer.shakeTime || 0, 0.28);
+          }
+        }
+      }
+
+      // 5) Big Victory!/Defeat! banner for 1 second on a kill
+      if (sk.killT !== null && !sk.fired.banner && t >= sk.killT) {
+        sk.fired.banner = true;
+        this.showBattleBanner(r);
+      }
+
+      // 6) Melee victor marches onto the conquered tile
+      if (r.advanced && ao && sk.killT !== null && t >= sk.killT + 0.05) {
+        const at = Math.min(1, (t - sk.killT - 0.05) / 0.3);
+        ao.x = r.fromX + (r.toX - r.fromX) * at;
+        ao.y = r.fromY + (r.toY - r.fromY) * at;
+        ao.hop = Math.sin(at * Math.PI) * 0.55;
+      }
+
+      if (t >= sk.duration) this.closeBattleCutscene();
+    },
+
+    showBattleBanner(r) {
+      const banner = document.getElementById('battle-banner');
+      if (!banner) return;
+      const viewerId = this.ui.viewerPlayerId;
+      const attackerWon = Boolean(r.killsDefender);
+      const winnerOwner = attackerWon ? r.actorPlayerId : r.defenderOwnerId;
+      const loserOwner = attackerWon ? r.defenderOwnerId : r.actorPlayerId;
+      // Spectators / uninvolved viewers see the victor's triumph
+      const win = winnerOwner === viewerId || loserOwner !== viewerId;
+      const winnerName = attackerWon ? r.unitName : r.defenderName;
+      const loserName = attackerWon ? r.defenderName : r.unitName;
+      const loserIsKing = attackerWon ? r.defenderIsKing : r.isKing;
+      document.getElementById('battle-banner-word').textContent = win ? 'Victory!' : 'Defeat!';
+      document.getElementById('battle-banner-sub').textContent =
+        `${winnerName} ${loserIsKing ? 'captured' : attackerWon ? 'destroyed' : 'defeated'} ${loserName}`;
+      banner.className = `battle-banner ${win ? 'win' : 'loss'}`;
+      void banner.offsetWidth; // restart the pop animation
+      banner.classList.add('show');
+    },
+
+    // ======================== "THE GENERAL IS DEAD!" CUTSCENE ========================
+    markGeneralDeathsSeen() {
+      if (!this.state || !this.state.pendingGeneralDeaths) return;
+      for (const ev of this.state.pendingGeneralDeaths) this.seenGeneralDeathIds.add(ev.id);
+    },
+
+    // Returns true (and later calls onAllDone) if an unseen General death cutscene is played
+    checkPendingGeneralDeaths(onAllDone) {
+      if (!this.state || this.recap.active || this.ui.passCurtainFor || this.generalDeathActive || this.ui.spectatorMode) return false;
+      const list = (this.state.pendingGeneralDeaths || []).filter((e) => !this.seenGeneralDeathIds.has(e.id));
+      if (list.length === 0) return false;
+      this.playGeneralDeathCutscene(list, onAllDone);
+      return true;
+    },
+
+    closeGeneralDeathCutscene() {
+      if (!this.generalDeathActive) return;
+      this.generalDeathActive = false;
+      this.cutsceneActive = false;
+      clearInterval(this._gdInterval);
+      document.getElementById('general-death-modal').classList.add('hidden');
+      const ev = this._gdEvent;
+      this._gdEvent = null;
+      if (ev) {
+        this.seenGeneralDeathIds.add(ev.id);
+        // Hot-seat / solo share one screen, so the event is fully consumed; online clients just remember it locally
+        if (!this.isOnlineMatch && this.state) ENGINE.consumeGeneralDeath(this.state, ev.id);
+      }
+      this.updateAllHUD();
+      const cb = this._gdOnDone;
+      this._gdOnDone = null;
+      if (cb) cb();
+    },
+
+    playGeneralDeathCutscene(deathEvents, onDone) {
+      const list = (Array.isArray(deathEvents) ? deathEvents : [deathEvents]).filter(Boolean);
+      if (list.length === 0) {
+        if (onDone) onDone();
+        return;
+      }
+      const ev = list[0];
+      const rest = list.slice(1);
+
+      this.closeBattleCutscene();
+      this.generalDeathActive = true;
+      this.cutsceneActive = true;
+      this._gdEvent = ev;
+      this._gdOnDone = () => {
+        if (rest.length > 0) this.playGeneralDeathCutscene(rest, onDone);
+        else if (onDone) onDone();
+      };
+
+      const modal = document.getElementById('general-death-modal');
+      const badge = document.getElementById('gd-badge');
+      const scene = document.getElementById('gd-scene');
+      const title = document.getElementById('gd-title');
+      const sub = document.getElementById('gd-sub');
+      const ruleBox = document.getElementById('gd-rule-box');
+      const timerFill = document.getElementById('gd-timer-fill');
+      const contBtn = document.getElementById('btn-gd-continue');
+
+      const fac = DATA.FACTIONS[ev.ownerFactionId] || DATA.FACTIONS.denmark;
+      const killerFac = DATA.FACTIONS[ev.killerFactionId] || null;
+      const viewerId = this.ui.viewerPlayerId;
+      const viewerLost = ev.ownerId === viewerId;
+      const viewerKilled = ev.killerPlayerId && ev.killerPlayerId === viewerId;
+      if (ev.x !== undefined) this.renderer.centerOnTile(ev.x, ev.y, true);
+
+      badge.textContent = viewerLost ? '💀👑 YOUR SUPREME GENERAL HAS FALLEN' : viewerKilled ? '⚔️👑 ENEMY GENERAL SLAIN!' : '💀👑 SUPREME GENERAL FALLEN';
+      title.textContent = 'The General is Dead!';
+      sub.innerHTML = `${fac.emblem} <strong>${this.escapeHtml(ev.ownerName)}</strong>'s Supreme General <strong>"${this.escapeHtml(ev.generalName)}"</strong> ${this.escapeHtml(ev.cause || 'fell in battle')}!`;
+      ruleBox.innerHTML = viewerLost
+        ? '🚩 Your army has lost its Command Aura. Rally your platoons and avenge your General!'
+        : viewerKilled
+        ? `🏆 A legendary kill! ${this.escapeHtml(ev.ownerName)}'s army has lost its Command Aura.`
+        : `⚔️ ${this.escapeHtml(ev.ownerName)}'s army has lost its Command Aura${killerFac ? ` to ${killerFac.emblem} ${this.escapeHtml(ev.killerName)}` : ''}.`;
+
+      // Animated SVG: fallen General's banner snapped, sword in the ground, crown tumbling
+      scene.innerHTML = `
+        <svg viewBox="0 0 240 165" width="236" height="162">
+          <ellipse cx="120" cy="150" rx="96" ry="10" fill="rgba(0,0,0,0.45)"/>
+          <path d="M30 150 Q60 128 92 140 Q120 120 150 138 Q182 126 212 150 Z" fill="#3f1d24"/>
+          <line x1="66" y1="148" x2="84" y2="42" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
+          <line x1="84" y1="42" x2="96" y2="64" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
+          <polygon points="86,46 128,58 90,74" fill="${fac.color}" stroke="#e2e8f0" stroke-width="1.5" transform="rotate(24 86 46)"/>
+          <text x="104" y="74" font-size="14" text-anchor="middle" transform="rotate(24 86 46)">${fac.emblem}</text>
+          <g>
+            <line x1="168" y1="146" x2="168" y2="70" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round"/>
+            <line x1="154" y1="84" x2="182" y2="84" stroke="#facc15" stroke-width="5" stroke-linecap="round"/>
+            <circle cx="168" cy="66" r="5" fill="#facc15"/>
+          </g>
+          <g class="gd-crown-fall">
+            <path d="M98 112 L104 88 L113 101 L120 84 L127 101 L136 88 L142 112 Z" fill="#facc15" stroke="#92400e" stroke-width="2"/>
+            <path d="M115 92 L121 104 L117 112" stroke="#7c2d12" stroke-width="1.8" fill="none"/>
+            <circle cx="120" cy="104" r="3.4" fill="#ef4444"/>
+          </g>
+          <text x="120" y="34" font-size="26" text-anchor="middle">💀</text>
+        </svg>`;
+
+      timerFill.style.width = '0%';
+      contBtn.onclick = () => this.closeGeneralDeathCutscene();
+      modal.onclick = (e) => {
+        if (e.target === modal) this.closeGeneralDeathCutscene();
+      };
+      modal.classList.remove('hidden');
+
+      const autoMs = 3200;
+      const start = performance.now();
+      clearInterval(this._gdInterval);
+      this._gdInterval = setInterval(() => {
+        const pct = Math.min(100, ((performance.now() - start) / autoMs) * 100);
+        timerFill.style.width = `${pct}%`;
+        if (pct >= 100) this.closeGeneralDeathCutscene();
+      }, 40);
+    },
+
+    // ======================== CAPITAL CAPTURE CUTSCENE ========================
+    closeCapitalCutscene() {
+      if (!this.capitalCutsceneActive) return;
+      this.capitalCutsceneActive = false;
+      this.cutsceneActive = false;
+      clearInterval(this._ccInterval);
+      document.getElementById('capital-cutscene-modal').classList.add('hidden');
+      const cb = this._ccOnDone;
+      this._ccOnDone = null;
+      if (cb) cb();
+    },
+
+    playCapitalCaptureCutscene(cap, onDone) {
+      if (!cap) {
+        if (onDone) onDone();
+        return;
+      }
+      this.closeBattleCutscene();
+      this.closeCapitalCutscene();
+      this.capitalCutsceneActive = true;
+      this.cutsceneActive = true;
+      this._ccOnDone = onDone || null;
+
+      const modal = document.getElementById('capital-cutscene-modal');
+      const stage = document.getElementById('cc-stage');
+      const badge = document.getElementById('cc-badge');
+      const scene = document.getElementById('cc-scene');
+      const title = document.getElementById('cc-title');
+      const sub = document.getElementById('cc-sub');
+      const timerFill = document.getElementById('cc-timer-fill');
+      const contBtn = document.getElementById('btn-cc-continue');
+
+      const newFac = DATA.FACTIONS[cap.factionId] || DATA.FACTIONS.denmark;
+      const oldFac = DATA.FACTIONS[cap.prevFactionId] || { color: '#64748b', colorLight: '#94a3b8', name: 'Rival', emblem: '🏰' };
+      const viewerId = this.ui.viewerPlayerId;
+      const viewerCaptured = cap.actorPlayerId === viewerId;
+      const viewerLost = cap.prevOwnerId === viewerId;
+
+      stage.className = `cc-stage ${viewerLost ? 'cc-lost' : ''}`;
+      badge.textContent = viewerLost
+        ? '🚨 CITADEL OVERRUN!'
+        : `🏰 ${newFac.name.toUpperCase()} CONQUEST`;
+
+      title.textContent = viewerLost
+        ? 'YOUR CAPITAL HAS FALLEN!'
+        : '🏰 CAPITAL CAPTURED!';
+
+      sub.innerHTML = viewerCaptured
+        ? `<strong>${this.escapeHtml(cap.unitName)}</strong> stormed <strong>${this.escapeHtml(cap.prevOwnerName || oldFac.name)}</strong>'s Citadel and raised the <strong>${newFac.emblem} ${newFac.name}</strong> banner!`
+        : `<strong>${this.escapeHtml(cap.actorName)}</strong>'s ${this.escapeHtml(cap.unitName)} seized <strong>${this.escapeHtml(cap.prevOwnerName || oldFac.name)}</strong>'s Capital!`;
+
+      // Animated SVG Fortress with old flag dropping & victor's faction banner hoisting!
+      scene.innerHTML = `
+        <svg viewBox="0 0 240 165" width="236" height="162">
+          <g class="cc-rays">
+            <polygon points="120,64 46,8 72,4" fill="#fde047" fill-opacity="0.22"/>
+            <polygon points="120,64 194,8 168,4" fill="#fde047" fill-opacity="0.22"/>
+            <polygon points="120,64 16,58 24,34" fill="#fde047" fill-opacity="0.18"/>
+            <polygon points="120,64 224,58 216,34" fill="#fde047" fill-opacity="0.18"/>
+            <circle cx="64" cy="30" r="3.5" fill="#fef08a"/>
+            <circle cx="178" cy="26" r="4" fill="#fde047"/>
+            <circle cx="192" cy="52" r="3" fill="#fff"/>
+            <circle cx="48" cy="50" r="3" fill="#fff"/>
+          </g>
+          <line x1="120" y1="84" x2="120" y2="14" stroke="#f8fafc" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="120" cy="12" r="5" fill="#facc15"/>
+          <g class="cc-flag-old">
+            <polygon points="122,18 176,30 122,44" fill="${oldFac.color}" stroke="#e2e8f0" stroke-width="1.5"/>
+          </g>
+          <g class="cc-flag-new">
+            <polygon points="122,17 186,31 122,47" fill="${newFac.color}" stroke="#fef08a" stroke-width="2"/>
+            <polygon points="122,17 166,26 122,33" fill="${newFac.colorLight}" fill-opacity="0.45"/>
+            <text x="142" y="37" font-size="14" text-anchor="middle">${newFac.emblem}</text>
+          </g>
+          <polygon points="120,68 92,94 148,94" fill="${newFac.color}" stroke="#fef08a" stroke-width="1.5"/>
+          <rect x="64" y="94" width="112" height="58" rx="3" fill="#cbd5e1" stroke="#475569" stroke-width="2"/>
+          <rect x="120" y="94" width="56" height="58" fill="#94a3b8"/>
+          <rect x="52" y="76" width="28" height="76" rx="2" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
+          <rect x="160" y="76" width="28" height="76" rx="2" fill="#94a3b8" stroke="#475569" stroke-width="2"/>
+          <rect x="49" y="70" width="9" height="9" fill="#e2e8f0"/>
+          <rect x="62" y="70" width="9" height="9" fill="#e2e8f0"/>
+          <rect x="74" y="70" width="9" height="9" fill="#e2e8f0"/>
+          <rect x="157" y="70" width="9" height="9" fill="#cbd5e1"/>
+          <rect x="170" y="70" width="9" height="9" fill="#cbd5e1"/>
+          <rect x="182" y="70" width="9" height="9" fill="#cbd5e1"/>
+          <path d="M104 152 V124 A16 16 0 0 1 136 124 V152 Z" fill="#1e293b" stroke="#facc15" stroke-width="2"/>
+          <ellipse cx="120" cy="154" rx="92" ry="8" fill="rgba(0,0,0,0.4)"/>
+        </svg>
+      `;
+
+      timerFill.style.width = '0%';
+      contBtn.onclick = () => this.closeCapitalCutscene();
+      modal.onclick = (e) => {
+        if (e.target === modal) this.closeCapitalCutscene();
+      };
+      modal.classList.remove('hidden');
+
+      const autoMs = 2800;
+      const start = performance.now();
+      this._ccInterval = setInterval(() => {
+        const pct = Math.min(100, ((performance.now() - start) / autoMs) * 100);
+        timerFill.style.width = `${pct}%`;
+        if (pct >= 100) {
+          this.closeCapitalCutscene();
+        }
+      }, 40);
+    },
+
+    // ======================== ROYAL KING JAIL / RESCUE / TRANSFER CUTSCENE ========================
+    closeKingCutscene() {
+      if (!this.kingCutsceneActive) return;
+      this.kingCutsceneActive = false;
+      this.cutsceneActive = false;
+      clearInterval(this._kcInterval);
+      document.getElementById('king-cutscene-modal').classList.add('hidden');
+      const cb = this._kcOnDone;
+      this._kcOnDone = null;
+      if (cb) cb();
+    },
+
+    playKingCutscene(kingEvents, onDone) {
+      const list = Array.isArray(kingEvents) ? kingEvents.filter(Boolean) : kingEvents ? [kingEvents] : [];
+      if (list.length === 0) {
+        if (onDone) onDone();
+        return;
+      }
+      const ev = list[0];
+      const rest = list.slice(1);
+      const nextStep = () => {
+        if (rest.length > 0) this.playKingCutscene(rest, onDone);
+        else if (onDone) onDone();
+      };
+
+      this.closeBattleCutscene();
+      this.closeCapitalCutscene();
+      this.closeKingCutscene();
+      this.kingCutsceneActive = true;
+      this.cutsceneActive = true;
+      this._kcOnDone = nextStep;
+
+      const modal = document.getElementById('king-cutscene-modal');
+      const stage = document.getElementById('kc-stage');
+      const badge = document.getElementById('kc-badge');
+      const scene = document.getElementById('kc-scene');
+      const title = document.getElementById('kc-title');
+      const sub = document.getElementById('kc-sub');
+      const ruleBox = document.getElementById('kc-rule-box');
+      const timerFill = document.getElementById('kc-timer-fill');
+      const contBtn = document.getElementById('btn-kc-continue');
+
+      const kingFac = DATA.FACTIONS[ev.kingFactionId] || DATA.FACTIONS.denmark;
+      const jailerFac = DATA.FACTIONS[ev.jailerFactionId] || { color: '#64748b', colorLight: '#94a3b8', emblem: '🏰', name: 'Enemy' };
+      const capName = this.escapeHtml(ev.jailCapitalName || 'the Capital');
+
+      if (ev.type === 'rescued') {
+        stage.className = 'kc-stage kc-rescued';
+        badge.textContent = '👑 ROYAL RESCUE!';
+        title.textContent = `${ev.kingName} IS FREE!`;
+        sub.innerHTML = `<strong>${kingFac.emblem} ${this.escapeHtml(ev.kingOwnerName)}</strong> captured <strong>${capName}</strong> and shattered the Royal Jail!`;
+        ruleBox.innerHTML = `<strong>King Recovered:</strong> ${this.escapeHtml(ev.kingName)} has returned to the battlefield at full health ready to lead your empire!`;
+      } else if (ev.type === 'transferred') {
+        stage.className = 'kc-stage kc-transferred';
+        badge.textContent = '⛓️ CAPTIVE KING TRANSFERRED';
+        title.textContent = `${ev.kingName} MOVED TO NEW JAIL!`;
+        sub.innerHTML = `<strong>${jailerFac.emblem} ${this.escapeHtml(ev.jailerName)}</strong> seized the Citadel and moved <strong>${this.escapeHtml(ev.kingOwnerName)}'s King</strong> into <strong>${capName} Jail</strong>!`;
+        ruleBox.innerHTML = `<strong>Rescue Rule:</strong> ${this.escapeHtml(ev.kingName)} can only be freed if <strong>${this.escapeHtml(ev.kingOwnerName)}</strong> captures <strong>${capName}</strong>!`;
+      } else {
+        const bounty = ev.bountyGold || DATA.KING_CAPTURE_GOLD || 20;
+        stage.className = 'kc-stage kc-jailed';
+        badge.textContent = `⛓️ ROYAL KING CAPTURED · 💰 +${bounty} GOLD!`;
+        title.textContent = `${ev.kingName} LOCKED IN JAIL!`;
+        sub.innerHTML = `<strong>${jailerFac.emblem} ${this.escapeHtml(ev.jailerName)}</strong> captured <strong>${kingFac.emblem} ${this.escapeHtml(ev.kingOwnerName)}'s King</strong>, earned <strong>💰 +${bounty} Gold</strong>, and imprisoned him inside <strong>${capName}</strong>!`;
+        ruleBox.innerHTML = `<strong>Capital Jail Rule:</strong> A captured King can <strong>only</strong> be rescued by capturing <strong>${capName}</strong>. If a third empire captures that Capital first, the King will be transferred to <em>their</em> Capital Jail!`;
+      }
+
+      const isRescued = ev.type === 'rescued';
+      scene.innerHTML = `
+        <svg viewBox="0 0 240 160" width="236" height="158">
+          ${isRescued ? `
+            <g class="cc-rays">
+              <polygon points="120,76 42,10 74,4" fill="#fde047" fill-opacity="0.26"/>
+              <polygon points="120,76 198,10 166,4" fill="#fde047" fill-opacity="0.26"/>
+              <polygon points="120,76 14,68 24,40" fill="#4ade80" fill-opacity="0.20"/>
+              <polygon points="120,76 226,68 216,40" fill="#4ade80" fill-opacity="0.20"/>
+            </g>
+          ` : ''}
+          <!-- Stone Dungeon Tower Arch -->
+          <rect x="52" y="24" width="136" height="122" rx="8" fill="#334155" stroke="#64748b" stroke-width="3"/>
+          <path d="M72 146 V68 A48 48 0 0 1 168 68 V146 Z" fill="#0f172a" stroke="${isRescued ? '#4ade80' : jailerFac.color}" stroke-width="3"/>
+          <!-- Royal King Inside -->
+          <g transform="translate(120, 128)">
+            <path d="M-24 14 L-18 -34 L18 -34 L24 14 Z" fill="${kingFac.colorDark || '#7f1d1d'}" stroke="#f8fafc" stroke-width="2.5"/>
+            <path d="M-15 14 L-12 -32 L12 -32 L15 14 Z" fill="${kingFac.color}"/>
+            <ellipse cx="0" cy="-32" rx="18" ry="5.5" fill="#f8fafc"/>
+            <circle cx="0" cy="-46" r="13" fill="${kingFac.id === 'romans' ? '#a66c46' : kingFac.id === 'puebloans' ? '#4a2715' : '#f6cfb0'}"/>
+            <polygon points="-16,-56 -19,-72 -9,-64 0,-77 9,-64 19,-72 16,-56" fill="#facc15" stroke="#92400e" stroke-width="1.8"/>
+            <circle cx="0" cy="-61" r="3.2" fill="#ef4444"/>
+          </g>
+          <!-- Iron Jail Bars (dropping down on jail/transfer, lifting open on rescue!) -->
+          <g class="${isRescued ? 'kc-bars-break' : 'kc-bars'}">
+            <rect x="74" y="42" width="92" height="7" rx="2" fill="#94a3b8" stroke="#1e293b" stroke-width="1.5"/>
+            <rect x="74" y="138" width="92" height="7" rx="2" fill="#94a3b8" stroke="#1e293b" stroke-width="1.5"/>
+            <rect x="86" y="46" width="6" height="94" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
+            <rect x="104" y="46" width="6" height="94" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
+            <rect x="122" y="46" width="6" height="94" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
+            <rect x="140" y="46" width="6" height="94" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
+            <rect x="156" y="46" width="6" height="94" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
+            ${!isRescued ? `<rect x="110" y="88" width="20" height="22" rx="4" fill="#eab308" stroke="#713f12" stroke-width="2"/><circle cx="120" cy="99" r="3" fill="#1e293b"/>` : ''}
+          </g>
+          <!-- Jailer Banner Badge at Top -->
+          <rect x="92" y="8" width="56" height="22" rx="11" fill="${isRescued ? kingFac.color : jailerFac.color}" stroke="#fef08a" stroke-width="1.8"/>
+          <text x="120" y="23" font-size="13" text-anchor="middle" fill="#fff">${isRescued ? kingFac.emblem + ' FREE' : jailerFac.emblem + ' JAIL'}</text>
+        </svg>
+      `;
+
+      timerFill.style.width = '0%';
+      contBtn.onclick = () => this.closeKingCutscene();
+      modal.onclick = (e) => {
+        if (e.target === modal) this.closeKingCutscene();
+      };
+      modal.classList.remove('hidden');
+
+      const autoMs = 4500;
+      const start = performance.now();
+      this._kcInterval = setInterval(() => {
+        const pct = Math.min(100, ((performance.now() - start) / autoMs) * 100);
+        timerFill.style.width = `${pct}%`;
+        if (pct >= 100) {
+          this.closeKingCutscene();
+        }
+      }, 40);
+    },
+
+    openVillageNameModal(cap, onDone) {
+      if (!cap) {
+        if (onDone) onDone();
+        return;
+      }
+      const isCapital = cap.objective === 'capital';
+      const modal = document.getElementById('village-name-modal');
+      const modalTitle = document.getElementById('village-modal-title');
+      const nameLabel = document.getElementById('village-name-label');
+      const input = document.getElementById('village-name-input');
+      const sub = document.getElementById('village-capture-sub');
+      const randBtn = document.getElementById('btn-random-village-name');
+      const confirmBtn = document.getElementById('btn-confirm-village-name');
+
+      const fac = DATA.FACTIONS[cap.factionId] || DATA.FACTIONS.denmark;
+      const pool = isCapital
+        ? [
+            `New ${fac.name}`,
+            `${fac.name} Citadel`,
+            'Valhalla Keep',
+            'Ironcrown Citadel',
+            'Sunspire Hold',
+            'Sovereign Bastion',
+            'Stormwatch Keep',
+            'Golden Acropolis',
+          ]
+        : (fac.villageNames || ['Frontier Hold', 'Oakridge', 'Riverwatch', 'Highstead']);
+      const usedNames = new Set(
+        Object.values(this.state.tiles)
+          .filter((t) => t.siteName)
+          .map((t) => t.siteName)
+      );
+      const suggested = isCapital
+        ? (pool.find((n) => !usedNames.has(n)) || `New ${fac.name} Keep`)
+        : (cap.existingName
+          || pool.find((n) => !usedNames.has(n))
+          || `${pool[Math.abs(cap.x + cap.y) % pool.length]} ${Math.abs(cap.x) + 1}`);
+
+      if (modalTitle) modalTitle.textContent = isCapital ? '🏰 Rename Conquered Capital!' : '🏘️ Village Captured!';
+      if (nameLabel) nameLabel.textContent = isCapital ? 'New Capital Name' : 'Village Name';
+      confirmBtn.textContent = isCapital ? '🏰 Rename Capital' : '🚩 Claim & Name Village';
+      sub.innerHTML = isCapital
+        ? `<strong>${this.escapeHtml(cap.unitName)}</strong> conquered <strong>${this.escapeHtml(cap.existingName || 'an enemy Capital')}</strong> (+5 Gold/turn)! Give your new Citadel a name—it will appear on the map and in your deploy dropdown.`
+        : `<strong>${this.escapeHtml(cap.unitName)}</strong> captured a Frontier Village (+3 Gold/turn)! Give it a name so you can pick it when deploying new platoons.`;
+      input.value = suggested;
+
+      randBtn.onclick = () => {
+        const pre = ['North', 'West', 'Sun', 'Iron', 'Oak', 'Stone', 'Storm', 'Silver', 'High', 'Crown'];
+        const suf = isCapital
+          ? [' Citadel', ' Keep', ' Bastion', ' Stronghold', ' Spire', ' Crown']
+          : ['hold', 'haven', 'vale', 'stead', 'watch', 'ford', 'crest', 'glen', 'port', 'spire'];
+        input.value = Math.random() < 0.45
+          ? pool[Math.floor(Math.random() * pool.length)]
+          : `${pre[Math.floor(Math.random() * pre.length)]}${suf[Math.floor(Math.random() * suf.length)]}`;
+        input.focus();
+      };
+
+      const finish = () => {
+        const chosenName = input.value.trim() || suggested;
+        ENGINE.nameObjective(this.state, cap.x, cap.y, chosenName);
+        modal.classList.add('hidden');
+        this.showToast(`${isCapital ? '🏰' : '🏘️'} "${chosenName}" added to your deploy locations!`, 'success');
+        if (onDone) onDone();
+      };
+
+      confirmBtn.onclick = finish;
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          finish();
+        }
+      };
+
+      modal.classList.remove('hidden');
+      setTimeout(() => {
+        input.focus();
+        input.select();
+      }, 30);
+    },
+
+    syncViewerPlayer() {
+      if (!this.state) return;
+      if (this.isOnlineMatch && this.onlineMyPlayerId) {
+        this.ui.viewerPlayerId = this.onlineMyPlayerId;
+        return;
+      }
+      const curr = ENGINE.getCurrentPlayer(this.state);
+      if (curr && !curr.isBot) {
+        this.ui.viewerPlayerId = curr.id;
+      } else {
+        const firstHuman = this.state.players.find((p) => !p.isBot && !p.eliminated) || this.state.players[0];
+        this.ui.viewerPlayerId = firstHuman.id;
+      }
+    },
+
+    centerOnPlayerCapital(playerId, smooth) {
+      if (this.ui.activeWorldId !== 'overworld') {
+        this.ui.activeWorldId = 'overworld';
+        this.updateUnderworldBanner();
+      }
+      const p = ENGINE.getPlayer(this.state, playerId);
+      if (p && p.capitalPos) {
+        this.renderer.centerOnTile(p.capitalPos.x, p.capitalPos.y, smooth);
+      }
+    },
+
+    focusOnFactionStart(playerId, smooth) {
+      if (!this.state || !playerId) return;
+      const p = ENGINE.getPlayer(this.state, playerId);
+      if (!p) return;
+
+      // Focus priority: owned Capital -> living unjailed Royal King -> living Supreme General -> home capitalPos
+      const ownedCap = ENGINE.getPrimaryCapitalTile ? ENGINE.getPrimaryCapitalTile(this.state, playerId) : null;
+      if (ownedCap) {
+        if (this.ui.activeWorldId !== 'overworld') {
+          this.ui.activeWorldId = 'overworld';
+          this.updateUnderworldBanner();
+        }
+        this.renderer.centerOnTile(ownedCap.x, ownedCap.y, smooth !== false);
+        return;
+      }
+
+      const king = this.state.units.find(
+        (u) => u.hp > 0 && u.ownerId === playerId && u.isKing && !u.jailedByPlayerId
+      );
+      if (king) {
+        const kw = ENGINE.getUnitWorldId ? ENGINE.getUnitWorldId(king) : 'overworld';
+        if (this.ui.activeWorldId !== kw) {
+          this.ui.activeWorldId = kw;
+          this.updateUnderworldBanner();
+        }
+        this.renderer.centerOnTile(king.x, king.y, smooth !== false);
+        return;
+      }
+
+      const gen = ENGINE.getPlayerGeneral ? ENGINE.getPlayerGeneral(this.state, playerId) : null;
+      if (gen) {
+        const gw = ENGINE.getUnitWorldId ? ENGINE.getUnitWorldId(gen) : 'overworld';
+        if (this.ui.activeWorldId !== gw) {
+          this.ui.activeWorldId = gw;
+          this.updateUnderworldBanner();
+        }
+        this.renderer.centerOnTile(gen.x, gen.y, smooth !== false);
+        return;
+      }
+
+      if (p.capitalPos) {
+        this.centerOnPlayerCapital(playerId, smooth !== false);
+      }
+    },
+
+    isMyTurnToControl() {
+      if (!this.state || this.state.setupPhase || this.state.winnerId || this.recap.active || this.cutsceneActive) return false;
+      const curr = ENGINE.getCurrentPlayer(this.state);
+      if (!curr || curr.isBot) return false;
+      if (this.isOnlineMatch && this.onlineMyPlayerId && curr.id !== this.onlineMyPlayerId) return false;
+      return true;
+    },
+
+    // ======================== SELECTION & INTERACTION ========================
+    clearSelection() {
+      this.ui.selectedUnitId = null;
+      this.ui.reachableTiles = null;
+      this.ui.attackableUnitIds = [];
+      this.ui.actionMode = null;
+      this.ui.embarkTiles = [];
+      this.ui.specialTargets = [];
+    },
+
+    selectUnit(unit) {
+      const uWorld = ENGINE.getUnitWorldId ? ENGINE.getUnitWorldId(unit) : (unit.worldId || 'overworld');
+      if (this.ui.activeWorldId !== uWorld) {
+        this.ui.activeWorldId = uWorld;
+        this.renderer.centerOnTile(unit.x, unit.y);
+      }
+      this.ui.selectedUnitId = unit.id;
+      this.ui.selectedTile = { x: unit.x, y: unit.y };
+      this.ui.actionMode = null;
+      this.ui.embarkTiles = [];
+      this.ui.specialTargets = [];
+
+      if (this.isMyTurnToControl() && unit.ownerId === ENGINE.getCurrentPlayer(this.state).id && !unit.autonomous && !unit.isGiant) {
+        this.ui.reachableTiles = ENGINE.getReachableTiles(this.state, unit);
+        this.ui.embarkTiles = ENGINE.canEmbarkShip(this.state, unit)
+          ? ENGINE.getAdjacentOceanTiles(this.state, unit)
+          : [];
+        this.ui.embarkCost = ENGINE.getShipCostForUnit(this.state, unit);
+        this.ui.attackableUnitIds = this.state.units
+          .filter((e) => ENGINE.canAttackTarget(this.state, unit, e))
+          .map((e) => e.id);
+      } else {
+        this.ui.reachableTiles = null;
+        this.ui.embarkTiles = [];
+        this.ui.attackableUnitIds = [];
+      }
+      this.updateUnderworldBanner();
+      this.updateInspector();
+    },
+
+    setActionMode(mode) {
+      const unit = ENGINE.getUnit(this.state, this.ui.selectedUnitId);
+      if (!unit || !this.isMyTurnToControl()) return;
+
+      if (this.ui.actionMode === mode) {
+        this.selectUnit(unit);
+        return;
+      }
+
+      const wid = ENGINE.getUnitWorldId ? ENGINE.getUnitWorldId(unit) : 'overworld';
+      this.ui.actionMode = mode;
+      this.ui.reachableTiles = null;
+      this.ui.attackableUnitIds = [];
+      this.ui.embarkTiles = [];
+      this.ui.specialTargets = [];
+
+      if (mode === 'sabotage') {
+        this.ui.specialTargets = ENGINE.getSabotageTargets(this.state, unit).map((e) => ({ x: e.x, y: e.y, id: e.id }));
+        this.showToast('Click a purple-highlighted enemy to Sabotage (-2 DEF, -1 SPD)!', 'info');
+      } else if (mode === 'heal') {
+        this.ui.specialTargets = ENGINE.getHealTargets(this.state, unit).map((a) => ({ x: a.x, y: a.y, id: a.id }));
+        this.showToast('Click a green-highlighted ally to Heal (+6 HP)!', 'info');
+      } else if (mode === 'trial_power') {
+        const pwr = ENGINE.getUnitTrialPower ? ENGINE.getUnitTrialPower(unit) : null;
+        const vis = ENGINE.getWorldVisible(this.state, unit.ownerId, wid);
+        const maxR = (pwr && pwr.range) || 3;
+        this.ui.specialTargets = this.state.units
+          .filter((e) => e.hp > 0 && e.ownerId !== unit.ownerId && !e.inCave && ENGINE.getUnitWorldId(e) === wid && vis[tileKey(e.x, e.y)] && ENGINE.chebyshev(unit.x, unit.y, e.x, e.y) <= maxR)
+          .map((e) => ({ x: e.x, y: e.y, id: e.id }));
+        this.showToast(`${pwr ? pwr.icon : '⚡'} Select an enemy within ${maxR} tiles to strike with ${pwr ? pwr.activeName : 'Olympian Power'}!`, 'info');
+      } else if (mode === 'hades_drain') {
+        const pwr = unit.hadesPower;
+        const maxR = (pwr && pwr.range) || 4;
+        const tiles = [];
+        for (let dy = -maxR; dy <= maxR; dy++) {
+          for (let dx = -maxR; dx <= maxR; dx++) {
+            const t = ENGINE.getTile(this.state, unit.x + dx, unit.y + dy, 'overworld');
+            if (t) tiles.push({ x: t.x, y: t.y });
+          }
+        }
+        this.ui.specialTargets = tiles;
+        this.showToast('💀 Hover to aim the 4×4 Stygian Drain zone over enemies, then click to cast! (Single-use)', 'info');
+      } else if (mode === 'god_power') {
+        const power = ENGINE.getGeneralPower(unit);
+        const label = (power && (power.activeName || power.name)) || 'Supreme Power';
+        if (power && power.active === 'thunderbolt') {
+          const vis = ENGINE.getWorldVisible(this.state, unit.ownerId, wid);
+          this.ui.specialTargets = this.state.units
+            .filter((e) => e.hp > 0 && e.ownerId !== unit.ownerId && !e.inShip && !e.inCave && ENGINE.getUnitWorldId(e) === wid && vis[tileKey(e.x, e.y)] && ENGINE.chebyshev(unit.x, unit.y, e.x, e.y) <= 3)
+            .map((e) => ({ x: e.x, y: e.y, id: e.id }));
+          this.showToast(`${power.icon} Select an enemy within 3 tiles to strike with ${label}!`, 'info');
+        } else if (power && power.active === 'solar_flare') {
+          const tiles = [];
+          for (let dy = -3; dy <= 3; dy++) {
+            for (let dx = -3; dx <= 3; dx++) {
+              const t = ENGINE.getTile(this.state, unit.x + dx, unit.y + dy, wid);
+              if (t) tiles.push({ x: t.x, y: t.y });
+            }
+          }
+          this.ui.specialTargets = tiles;
+          this.showToast(`${power.icon} Click any tile within 3 tiles to cast ${label}!`, 'info');
+        }
+      }
+      this.updateInspector();
+    },
+
+    async handleTileClick(tx, ty) {
+      if (!this.state || this.ui.passCurtainFor) return;
+      if (this.skirmish) {
+        // Tap during the 1s on-map skirmish = skip straight to the result
+        this.closeBattleCutscene();
+        return;
+      }
+      if (this.cutsceneActive || (this.bossTrialState && this.bossTrialState.active) || (this.caveDungeonState && this.caveDungeonState.active)) return;
+      const wid = this.ui.activeWorldId || 'overworld';
+      const tile = ENGINE.getTile(this.state, tx, ty, wid);
+      if (!tile) return;
+
+      if (this.state.setupPhase === 'placing_capitals') {
+        await this.handleBattleSetupTileClick(tx, ty);
+        return;
+      }
+
+      const selectedUnit = this.ui.selectedUnitId ? ENGINE.getUnit(this.state, this.ui.selectedUnitId) : null;
+
+      // Handle special targeting modes first
+      if (selectedUnit && this.ui.actionMode && this.isMyTurnToControl()) {
+        if (this.ui.actionMode === 'sabotage') {
+          const target = this.ui.specialTargets.find((t) => t.x === tx && t.y === ty);
+          if (target) {
+            const res = ENGINE.sabotageAction(this.state, selectedUnit.id, target.id);
+            if (res.ok) {
+              this.playSfx('spy');
+              this.selectUnit(selectedUnit);
+              await this.afterPlayerAction();
+              return;
+            }
+          }
+        } else if (this.ui.actionMode === 'heal') {
+          const target = this.ui.specialTargets.find((t) => t.x === tx && t.y === ty);
+          if (target) {
+            const res = ENGINE.healAction(this.state, selectedUnit.id, target.id);
+            if (res.ok) {
+              this.playSfx('heal');
+              this.selectUnit(selectedUnit);
+              await this.afterPlayerAction();
+              return;
+            }
+          }
+        } else if (this.ui.actionMode === 'hades_drain') {
+          const res = ENGINE.useHadesPower(this.state, selectedUnit.id, tx, ty);
+          if (res.ok) {
+            this.playSfx('god_power');
+            this.showToast(
+              `💀 Stygian Drain hit ${res.hitCount} foe${res.hitCount === 1 ? '' : 's'} (-${res.totalDrained} HP total${res.healed > 0 ? `, +${res.healed} HP healed` : ''})!`,
+              'success'
+            );
+            if (res.spawnedGiants && res.spawnedGiants.length > 0) {
+              this.playSfx('horn');
+              for (const g of res.spawnedGiants) {
+                this.showToast(`🗿 COLOSSUS AWAKENS! ${g.name} spawned near ${g.assignedSiteName}!`, 'success');
+              }
+            }
+            this.selectUnit(selectedUnit);
+            const afterGeneral = () => {
+              if (res.kingEvents && res.kingEvents.length > 0) {
+                this.playKingCutscene(res.kingEvents, () => this.afterPlayerAction());
+              } else {
+                this.afterPlayerAction();
+              }
+            };
+            if (!this.checkPendingGeneralDeaths(afterGeneral)) afterGeneral();
+            return;
+          } else {
+            this.playSfx('error');
+            this.showToast(res.error, 'error');
+          }
+        } else if (this.ui.actionMode === 'trial_power') {
+          const res = ENGINE.useTrialPower(this.state, selectedUnit.id, tx, ty);
+          if (res.ok) {
+            this.playSfx('god_power');
+            this.showToast(`${res.icon} ${res.powerName} dealt ${res.damage} piercing damage!`, 'success');
+            if (res.spawnedGiants && res.spawnedGiants.length > 0) {
+              this.playSfx('horn');
+              for (const g of res.spawnedGiants) {
+                this.showToast(`🗿 COLOSSUS AWAKENS! ${g.name} spawned near ${g.assignedSiteName}!`, 'success');
+              }
+            }
+            this.selectUnit(selectedUnit);
+            const afterGeneral = () => {
+              if (res.kingEvents && res.kingEvents.length > 0) {
+                this.playKingCutscene(res.kingEvents, () => this.afterPlayerAction());
+              } else {
+                this.afterPlayerAction();
+              }
+            };
+            if (!this.checkPendingGeneralDeaths(afterGeneral)) afterGeneral();
+            return;
+          } else {
+            this.playSfx('error');
+            this.showToast(res.error, 'error');
+          }
+        } else if (this.ui.actionMode === 'god_power') {
+          const res = ENGINE.useGodPower(this.state, selectedUnit.id, tx, ty);
+          if (res.ok) {
+            this.playSfx('god_power');
+            if (res.spawnedGiants && res.spawnedGiants.length > 0) {
+              this.playSfx('horn');
+              for (const g of res.spawnedGiants) {
+                this.showToast(`🗿 COLOSSUS AWAKENS! ${g.name} spawned near ${g.assignedSiteName} to guard your realm!`, 'success');
+              }
+            }
+            this.selectUnit(selectedUnit);
+            const afterGeneral = () => {
+              if (res.kingEvents && res.kingEvents.length > 0) {
+                this.playKingCutscene(res.kingEvents, () => this.afterPlayerAction());
+              } else {
+                this.afterPlayerAction();
+              }
+            };
+            if (!this.checkPendingGeneralDeaths(afterGeneral)) afterGeneral();
+            return;
+          } else {
+            this.playSfx('error');
+            this.showToast(res.error, 'error');
+          }
+        }
+        // Cancel mode if clicked elsewhere
+        this.playSfx('tile');
+        this.selectUnit(selectedUnit);
+        return;
+      }
+
+      const clickedUnit = ENGINE.getUnitAt(this.state, tx, ty, wid);
+      const vis = ENGINE.getWorldVisible ? ENGINE.getWorldVisible(this.state, this.ui.viewerPlayerId, wid) : (this.state.visible[this.ui.viewerPlayerId] || {});
+      const unitVisible = clickedUnit && (this.ui.spectatorMode || clickedUnit.ownerId === this.ui.viewerPlayerId || vis[tileKey(tx, ty)]);
+
+      // Attack if clicked an attackable enemy
+      if (selectedUnit && unitVisible && this.ui.attackableUnitIds.includes(clickedUnit.id)) {
+        const res = ENGINE.attackUnit(this.state, selectedUnit.id, clickedUnit.id);
+        if (res.ok) {
+          const finishAttack = async () => {
+            if (res.spawnedGiants && res.spawnedGiants.length > 0) {
+              this.playSfx('horn');
+              for (const g of res.spawnedGiants) {
+                const gOwner = ENGINE.getPlayer(this.state, g.ownerId);
+                this.showToast(`🗿 COLOSSUS AWAKENS! ${gOwner ? gOwner.name + "'s " : ''}${g.name} spawned near ${g.assignedSiteName}!`, 'success');
+              }
+            } else if (res.nativeRecruit) {
+              this.playSfx('capture');
+              const nCls = DATA.CLASSES[res.nativeRecruit.classId];
+              this.showToast(`⛺ Native Peoples joined your empire as "${res.nativeRecruit.name}" (${nCls.name})!`, 'success');
+            } else if (res.goldBounty > 0) {
+              this.playSfx('gold');
+              this.showToast(`💰 Claimed a Gold Bounty (+${res.goldBounty} Gold)!`, 'success');
+            }
+            if (selectedUnit.hp > 0) this.selectUnit(selectedUnit);
+            else this.clearSelection();
+            await this.afterPlayerAction();
+          };
+          const afterCapitalOrVillage = () => {
+            const maybeRenameCapital = () => {
+              if (res.capitalCapture && !this.state.winnerId) {
+                this.openVillageNameModal(res.capitalCapture, finishAttack);
+              } else {
+                finishAttack();
+              }
+            };
+            if (res.kingEvents && res.kingEvents.length > 0) {
+              this.playKingCutscene(res.kingEvents, maybeRenameCapital);
+            } else {
+              maybeRenameCapital();
+            }
+          };
+          this.playBattleCutscene(res.battleReport, () => {
+            const afterGeneral = () => {
+              if (res.capitalCapture) {
+                this.playSfx('capture');
+                this.playCapitalCaptureCutscene(res.capitalCapture, afterCapitalOrVillage);
+              } else if (res.villageCapture) {
+                this.playSfx('capture');
+                this.openVillageNameModal(res.villageCapture, afterCapitalOrVillage);
+              } else {
+                afterCapitalOrVillage();
+              }
+            };
+            if (!this.checkPendingGeneralDeaths(afterGeneral)) afterGeneral();
+          });
+          return;
+        }
+      }
+
+      // Direct shoreline embark: clicking a highlighted adjacent water tile embarks on a Ship and ends the unit's turn
+      if (
+        selectedUnit &&
+        !this.ui.actionMode &&
+        wid === 'overworld' &&
+        this.ui.embarkTiles &&
+        this.ui.embarkTiles.some((t) => t.x === tx && t.y === ty)
+      ) {
+        const res = ENGINE.embarkShip(this.state, selectedUnit.id, tx, ty);
+        if (res.ok) {
+          this.playSfx('ship');
+          this.animateOwnMove(selectedUnit.id, res.fromX, res.fromY, res.toX, res.toY);
+          this.showToast(
+            `⛵ ${selectedUnit.name} embarked on a Ship${res.cost === 0 ? ' (Free!)' : ` (-${res.cost}g)`} — turn ended.`,
+            'info'
+          );
+          this.selectUnit(selectedUnit);
+          if (res.bossTrial) {
+            this.openBossTrialModal(res.bossTrial, () => this.afterPlayerAction());
+          } else {
+            await this.afterPlayerAction();
+          }
+          return;
+        }
+      }
+
+      // Move if clicked a reachable tile
+      if (selectedUnit && this.ui.reachableTiles && this.ui.reachableTiles[tileKey(tx, ty)] !== undefined) {
+        const wasInShip = Boolean(selectedUnit.inShip);
+        const res = ENGINE.moveUnit(this.state, selectedUnit.id, tx, ty);
+        if (res.ok) {
+          this.playSfx(
+            res.capitalCapture || res.villageCapture
+              ? 'capture'
+              : res.goldBounty > 0
+              ? 'gold'
+              : res.enteredUnderworld || res.exitedUnderworld
+              ? 'god_power'
+              : wasInShip || selectedUnit.inShip
+              ? 'ship'
+              : 'move'
+          );
+          if (!res.enteredUnderworld && !res.exitedUnderworld) {
+            this.animateOwnMove(selectedUnit.id, res.fromX, res.fromY, res.toX, res.toY);
+          }
+          if (res.caveBlockedKing) {
+            this.showToast('👑 Royal Kings cannot risk entering perilous Mountain Caves!', 'info');
+          } else if (res.exitedUnderworld) {
+            this.switchWorldView('overworld', res.exitedUnderworld.x, res.exitedUnderworld.y);
+            this.showToast(`☀️ Emerged on the Overworld at ${res.exitedUnderworld.siteName}!`, 'success');
+          } else if (res.underwearChanged) {
+            this.showToast(`🩲 ${selectedUnit.name} changed into fresh underwear and is ready to battle again!`, 'success');
+          } else if (res.nativeRecruit) {
+            this.playSfx('capture');
+            const nCls = DATA.CLASSES[res.nativeRecruit.classId];
+            this.showToast(`⛺ Native Peoples joined your empire as "${res.nativeRecruit.name}" (${nCls.name})!`, 'success');
+          } else if (res.goldBounty > 0) {
+            this.showToast(`💰 Claimed a Gold Bounty (+${res.goldBounty} Gold)!`, 'success');
+          } else if (res.expanded && res.expanded.length > 0) {
+            this.showToast(`🗺️ Frontier Expanded! +${res.expanded.length} new chunk${res.expanded.length > 1 ? 's' : ''} generated!`, 'success');
+          }
+          if (!res.enteredUnderworld) {
+            this.selectUnit(selectedUnit);
+          }
+          const afterMoveCap = () => {
+            const maybeRenameCapital = () => {
+              if (res.capitalCapture && !this.state.winnerId) {
+                this.openVillageNameModal(res.capitalCapture, () => this.afterPlayerAction());
+              } else {
+                this.afterPlayerAction();
+              }
+            };
+            if (res.kingEvents && res.kingEvents.length > 0) {
+              this.playKingCutscene(res.kingEvents, maybeRenameCapital);
+            } else {
+              maybeRenameCapital();
+            }
+          };
+          if (res.enteredUnderworld) {
+            this.openCaveDungeon(selectedUnit.id, res.enteredUnderworld, afterMoveCap);
+          } else if (res.bossTrial) {
+            this.openBossTrialModal(res.bossTrial, afterMoveCap);
+          } else if (res.capitalCapture) {
+            this.playCapitalCaptureCutscene(res.capitalCapture, afterMoveCap);
+          } else if (res.villageCapture) {
+            this.openVillageNameModal(res.villageCapture, afterMoveCap);
+          } else if (res.landedOnCave && ENGINE.canEnterCave(this.state, selectedUnit)) {
+            this.openCaveEntryModal(selectedUnit, afterMoveCap);
+          } else if (res.landedOnCave && (selectedUnit.isKing || selectedUnit.isGeneral)) {
+            this.showToast('👑 Kings and Supreme Generals do not work in the mines!', 'info');
+            afterMoveCap();
+          } else {
+            afterMoveCap();
+          }
+          return;
+        }
+      }
+
+      // Clicking an owned Capital or Village opens Enlist defaulted to that location!
+      const isMyEnlistBase =
+        wid === 'overworld' &&
+        this.isMyTurnToControl() &&
+        tile.ownerId === ENGINE.getCurrentPlayer(this.state).id &&
+        (tile.objective === 'capital' || tile.objective === 'village');
+
+      const exp = ENGINE.getWorldExplored ? ENGINE.getWorldExplored(this.state, this.ui.viewerPlayerId, wid) : (this.state.explored[this.ui.viewerPlayerId] || {});
+      const isExploredCave = wid === 'overworld' && tile.objective === 'cave' && (this.ui.spectatorMode || Boolean(exp[tileKey(tx, ty)]));
+
+      // Otherwise select clicked unit or inspect tile
+      if (unitVisible) {
+        if (isMyEnlistBase && this.ui.selectedUnitId === clickedUnit.id) {
+          this.playSfx('select');
+          this.openEnlistModal(tileKey(tx, ty));
+          return;
+        }
+        if (wid === 'overworld' && tile.objective === 'cave' && this.ui.selectedUnitId === clickedUnit.id && ENGINE.canEnterCave(this.state, clickedUnit)) {
+          this.playSfx('select');
+          this.openCaveEntryModal(clickedUnit, () => this.afterPlayerAction());
+          return;
+        }
+        this.playSfx('select');
+        this.selectUnit(clickedUnit);
+      } else {
+        this.playSfx('tile');
+        this.clearSelection();
+        this.ui.selectedTile = { x: tx, y: ty };
+        this.updateInspector();
+        if (isMyEnlistBase) {
+          this.openEnlistModal(tileKey(tx, ty));
+        } else if (isExploredCave) {
+          this.openCaveOverviewModal(tx, ty);
+        }
+      }
+    },
+
+    async afterPlayerAction() {
+      this.updateAllHUD();
+      if (this.isOnlineMatch) {
+        try {
+          await this.network.pushState(this.state);
+        } catch (err) {
+          this.showToast(`Sync error: ${err.message}`, 'error');
+        }
+      }
+      if (this.state.winnerId) {
+        this.showVictoryModal();
+      }
+    },
+
+    async handleEndTurn() {
+      if (!this.isMyTurnToControl()) return;
+      const prevPlayer = ENGINE.getCurrentPlayer(this.state);
+      // Mark current player's own history as already seen before ending turn
+      this.lastRecapSeqByPlayer[prevPlayer.id] = this.state.historySeq || 0;
+
+      const res = ENGINE.endTurn(this.state);
+      if (!res.ok) return;
+      this.playSfx('turn');
+
+      if (res.eruptions && res.eruptions.length > 0) {
+        this.playSfx('volcano');
+        this.showToast(`🌋 ${res.eruptions.length} Volcano${res.eruptions.length > 1 ? 'es' : ''} erupted!`, 'error');
+      }
+      if (res.hordeRaid) {
+        this.playSfx('horn');
+        const hits = res.hordeRaid.victims ? res.hordeRaid.victims.length : 0;
+        this.showToast(
+          `${res.hordeRaid.icon} ${res.hordeRaid.tribeName} RAID! ${res.hordeRaid.riderCount} warbands swept across the map${hits > 0 ? ` (${hits} struck!)` : '!'}`,
+          'error'
+        );
+      }
+
+      this.clearSelection();
+      if (this.isOnlineMatch) {
+        try {
+          await this.network.pushState(this.state);
+        } catch (err) {
+          this.showToast(`Sync error: ${err.message}`, 'error');
+        }
+      }
+
+      if (this.state.winnerId) {
+        this.updateAllHUD();
+        this.showVictoryModal();
+        return;
+      }
+
+      const next = ENGINE.getCurrentPlayer(this.state);
+      const humanCount = this.state.players.filter((p) => !p.isBot && !p.eliminated).length;
+
+      // Local Pass-and-Play privacy curtain so Stratego hidden units stay secret!
+      if (!this.isOnlineMatch && humanCount >= 2 && !next.isBot && next.id !== prevPlayer.id) {
+        this.showPassCurtain(next);
+      } else {
+        this.syncViewerPlayer();
+        this.updateAllHUD();
+        if (next.isBot) {
+          this.maybeRunBotTurn();
+        } else if (!this.isOnlineMatch) {
+          const played = this.startTurnRecap(this.ui.viewerPlayerId);
+          if (!played) {
+            this.focusOnFactionStart(next.id, true);
+            this.checkPendingEncounters();
+          }
+        }
+      }
+    },
+
+    showPassCurtain(nextPlayer) {
+      this.ui.passCurtainFor = nextPlayer.id;
+      const curtain = document.getElementById('pass-curtain');
+      const fac = DATA.FACTIONS[nextPlayer.factionId];
+      document.getElementById('pass-player-title').textContent = `${fac.emblem} ${nextPlayer.name}'s Turn`;
+      document.getElementById('pass-player-sub').textContent = `${fac.name} (${fac.subtitle}) — Pass the device before revealing fog of war.`;
+      curtain.classList.remove('hidden');
+    },
+
+    dismissPassCurtain() {
+      this.ui.passCurtainFor = null;
+      document.getElementById('pass-curtain').classList.add('hidden');
+      this.syncViewerPlayer();
+      this.updateAllHUD();
+      const played = this.startTurnRecap(this.ui.viewerPlayerId);
+      if (!played) {
+        this.focusOnFactionStart(this.ui.viewerPlayerId, true);
+        this.checkPendingEncounters();
+      }
+    },
+
+    maybeRunBotTurn() {
+      if (!this.state || this.state.setupPhase || this.state.winnerId) return;
+      let curr = ENGINE.getCurrentPlayer(this.state);
+      // In Spectator Mode, if current player is an eliminated human, advance to next living bot
+      if (this.ui.spectatorMode && curr && (!curr.isBot || curr.eliminated)) {
+        ENGINE.endTurn(this.state);
+        curr = ENGINE.getCurrentPlayer(this.state);
+      }
+      if (!curr || !curr.isBot) return;
+
+      // In online matches, only the host (first human player) runs bot turns to avoid double execution
+      if (this.isOnlineMatch) {
+        const hostHuman = this.state.players.find((p) => !p.isBot);
+        if (hostHuman && this.onlineMyPlayerId !== hostHuman.id) return;
+      }
+
+      if (this.ui.spectatorMode) {
+        this.focusOnFactionStart(curr.id, true);
+      }
+
+      const stepDelay = this.ui.spectatorMode ? 520 : 260;
+
+      this.botTimer = setTimeout(async () => {
+        if (!this.state || this.state.winnerId) return;
+        AI.runBotTurn(this.state);
+        const botEndRes = ENGINE.endTurn(this.state);
+        if (botEndRes && botEndRes.hordeRaid && !this.ui.spectatorMode) {
+          this.playSfx('horn');
+          const hits = botEndRes.hordeRaid.victims ? botEndRes.hordeRaid.victims.length : 0;
+          this.showToast(
+            `${botEndRes.hordeRaid.icon} ${botEndRes.hordeRaid.tribeName} RAID! ${botEndRes.hordeRaid.riderCount} warbands swept the realm${hits > 0 ? ` (${hits} struck!)` : '!'}`,
+            'error'
+          );
+        }
+        if (this.isOnlineMatch) {
+          try { await this.network.pushState(this.state); } catch {}
+        }
+
+        if (this.ui.spectatorMode) {
+          this.markGeneralDeathsSeen();
+          this.updateAllHUD();
+          if (this.state.winnerId) {
+            this.ui.spectatorMode = false;
+            this.state.spectatorMode = false;
+            this.updateAllHUD();
+            this.showVictoryModal();
+            return;
+          }
+          this.maybeRunBotTurn();
+          return;
+        }
+
+        const next = ENGINE.getCurrentPlayer(this.state);
+        if (this.state.winnerId) {
+          this.syncViewerPlayer();
+          this.updateAllHUD();
+          const played = this.startTurnRecap(this.ui.viewerPlayerId, () => this.showVictoryModal());
+          if (!played) this.showVictoryModal();
+          return;
+        }
+
+        const humanCount = this.state.players.filter((p) => !p.isBot && !p.eliminated).length;
+        if (!this.isOnlineMatch && humanCount >= 2 && !next.isBot) {
+          this.showPassCurtain(next);
+        } else {
+          this.syncViewerPlayer();
+          this.updateAllHUD();
+          if (next.isBot) {
+            this.maybeRunBotTurn();
+          } else {
+            const played = this.startTurnRecap(this.ui.viewerPlayerId);
+            if (!played) {
+              this.focusOnFactionStart(next.id, true);
+              this.checkPendingEncounters();
+            }
+          }
+        }
+      }, stepDelay);
+    },
+
+    // ======================== ENLIST & GENERAL MODALS ========================
+    drawEnlistUnitPreview(canvas, classId, faction, timeSec, scale) {
+      if (!canvas || !RENDERER || !RENDERER.BoardRenderer) return;
+      const ctx = canvas.getContext('2d');
+      const r = canvas._enlistRenderer || (canvas._enlistRenderer = new RENDERER.BoardRenderer(canvas));
+      r.time = timeSec;
+      r.zoom = scale;
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const cx = w * 0.5;
+      const cy = h - 16;
+
+      // Mini isometric plinth
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 10);
+      ctx.lineTo(cx + 26, cy + 2);
+      ctx.lineTo(cx, cy + 14);
+      ctx.lineTo(cx - 26, cy + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      const py = cy + 1 + Math.sin(timeSec * 2.8) * 1.1;
+      if (classId === 'vanguard') r.drawVanguard3D(ctx, cx, py, scale, faction);
+      else if (classId === 'elite_vanguard') r.drawEliteVanguard3D(ctx, cx, py, scale, faction);
+      else if (classId === 'shieldwall') r.drawShieldwall3D(ctx, cx, py, scale, faction);
+      else if (classId === 'marksmen') r.drawMarksmen3D(ctx, cx, py, scale, faction);
+      else if (classId === 'outriders') r.drawOutrider3D(ctx, cx, py, scale, faction);
+      else if (classId === 'shadow_corps') r.drawShadowCorps3D(ctx, cx, py, scale, faction);
+      else if (classId === 'siege') r.drawSiege3D(ctx, cx, py, scale, faction);
+      else if (classId === 'medics') r.drawMedic3D(ctx, cx, py, scale, faction);
+      else if (classId === 'wayfarers') r.drawWayfarer3D(ctx, cx, py, scale, faction);
+      else r.drawVanguard3D(ctx, cx, py, scale, faction);
+    },
+
+    openEnlistModal(preferredSiteKey) {
+      if (!this.isMyTurnToControl()) return;
+      const player = ENGINE.getCurrentPlayer(this.state);
+      const faction = DATA.FACTIONS[player.factionId];
+      let spawns = ENGINE.getEnlistSpawnTiles(this.state, player.id);
+      if (spawns.length === 0) {
+        this.showToast('Move a unit off your Capital or capture a Village to open a spawn tile!', 'error');
+        return;
+      }
+
+      if (this._enlistPreviewRaf) {
+        cancelAnimationFrame(this._enlistPreviewRaf);
+        this._enlistPreviewRaf = null;
+      }
+
+      const modal = document.getElementById('enlist-modal');
+      const classGrid = document.getElementById('enlist-class-grid');
+      const officerGrid = document.getElementById('enlist-officer-grid');
+      const nameInput = document.getElementById('enlist-name-input');
+      const spawnSelect = document.getElementById('enlist-spawn-select');
+      const officerTitle = document.getElementById('enlist-officer-title');
+      const goldPill = document.getElementById('enlist-gold-pill');
+      const statusNote = document.getElementById('enlist-status-note');
+      const facBadge = document.getElementById('enlist-fac-badge');
+      const bpCanvas = document.getElementById('enlist-bp-canvas');
+
+      const OFFICER_SHORT = {
+        attack: '+2 ATK',
+        defense: '+2 DEF',
+        speed: '+1 SPD',
+        sight: '+2 SIGHT',
+        range: '+1 RNG',
+        infiltration: '+2 INF',
+      };
+
+      if (facBadge) {
+        facBadge.textContent = `${faction.emblem} ${faction.name}`;
+        facBadge.style.background = faction.color;
+      }
+
+      const classes = Object.values(DATA.CLASSES).filter(
+        (c) => !c.isGeneral && !c.isKing && !c.isGiant && (!c.factionOnly || c.factionOnly === player.factionId)
+      );
+      const minCost = Math.min(...classes.map((c) => c.cost));
+
+      const pickSpawnIndex = (list, siteKey) => {
+        if (siteKey) {
+          const i = list.findIndex((s) => s.baseKey === siteKey);
+          if (i >= 0) return i;
+        }
+        if (player.lastDeploySiteKey) {
+          const i = list.findIndex((s) => s.baseKey === player.lastDeploySiteKey);
+          if (i >= 0) return i;
+        }
+        return 0;
+      };
+
+      const pickFreshName = () => {
+        const used = new Set(this.state.units.filter((u) => u.ownerId === player.id).map((u) => u.name));
+        for (let step = 0; step < faction.platoonNames.length; step++) {
+          const candidate = faction.platoonNames[(player.platoonsBuilt + step) % faction.platoonNames.length];
+          if (!used.has(candidate)) return candidate;
+        }
+        const adj = ['Iron', 'Golden', 'Shadow', 'Storm', 'Crimson', 'Silver', 'Wild', 'Stone'];
+        const noun = ['Wolves', 'Guard', 'Spears', 'Hawks', 'Vanguard', 'Blades', 'Shields', 'Stalkers'];
+        return `${adj[player.platoonsBuilt % adj.length]} ${noun[(player.platoonsBuilt * 3) % noun.length]}`;
+      };
+
+      const initialSpawnIdx = pickSpawnIndex(spawns, preferredSiteKey);
+      const firstAffordable = classes.find((c) => player.gold >= c.cost) || classes[0];
+
+      this._enlistDraft = {
+        classId: firstAffordable.id,
+        officerBuff: 'attack',
+        godId: 'zeus',
+        spawnIdx: initialSpawnIdx,
+      };
+
+      nameInput.value = pickFreshName();
+      if (statusNote) {
+        statusNote.textContent = '';
+        statusNote.classList.add('hidden');
+      }
+
+      const renderSpawnSelect = (preferKey) => {
+        const idx = pickSpawnIndex(spawns, preferKey);
+        spawnSelect.innerHTML = spawns
+          .map((s, i) => `<option value="${i}">${DATA.OBJECTIVES[s.source].icon} ${this.escapeHtml(s.siteName || DATA.OBJECTIVES[s.source].name)} (${s.x}, ${s.y})</option>`)
+          .join('');
+        spawnSelect.value = String(idx);
+      };
+      renderSpawnSelect(preferredSiteKey);
+
+      const updateTreasuryPill = () => {
+        if (goldPill) goldPill.textContent = `💰 ${player.gold}g`;
+      };
+      updateTreasuryPill();
+
+      let classCanvases = [];
+
+      const updateBlueprintAndConfirm = () => {
+        const cls = DATA.CLASSES[this._enlistDraft.classId] || classes[0];
+        const buff = DATA.OFFICER_BUFFS[this._enlistDraft.officerBuff] || Object.values(DATA.OFFICER_BUFFS)[0];
+        const shortBuff = OFFICER_SHORT[buff.id] || '+1 Bonus';
+
+        const classChip = document.getElementById('enlist-bp-class-chip');
+        if (classChip) {
+          classChip.innerHTML = `<span class="enlist-bp-step-tag">1</span> ${this.escapeHtml(cls.name)} · ${cls.cost}g`;
+        }
+        const officerChip = document.getElementById('enlist-bp-officer-chip');
+        if (officerChip) {
+          officerChip.innerHTML = `<span class="enlist-bp-step-tag">2</span> ${buff.icon} ${this.escapeHtml(buff.name)} (${shortBuff})`;
+        }
+
+        const atk = cls.attack + (buff.id === 'attack' ? 2 : 0);
+        const def = cls.defense + (buff.id === 'defense' ? 2 : 0);
+        const spd = cls.speed + (buff.id === 'speed' ? 1 : 0);
+        const rng = cls.range + (buff.id === 'range' ? 1 : 0);
+        const inf = cls.infiltration + (buff.id === 'infiltration' ? 2 : 0);
+        const sight = (cls.sight || 2) + (buff.id === 'sight' ? 2 : 0);
+
+        const statChip = (label, val, delta) => `
+          <span class="enlist-bp-stat${delta ? ' is-buffed' : ''}">
+            ${label} <strong>${val}</strong>${delta ? `<span class="enlist-bp-delta">(${delta})</span>` : ''}
+          </span>
+        `;
+        const statsEl = document.getElementById('enlist-bp-stats');
+        if (statsEl) {
+          statsEl.innerHTML = [
+            statChip('HP', cls.maxHp, ''),
+            statChip('ATK', atk, buff.id === 'attack' ? '+2' : ''),
+            statChip('DEF', def, buff.id === 'defense' ? '+2' : ''),
+            statChip('SPD', spd, buff.id === 'speed' ? '+1' : ''),
+            statChip('RNG', rng, buff.id === 'range' ? '+1' : ''),
+            statChip('INF', inf, buff.id === 'infiltration' ? '+2' : ''),
+            buff.id === 'sight' ? statChip('SIGHT', sight, '+2') : '',
+          ].join('');
+        }
+
+        const s1 = document.getElementById('enlist-step1-readout');
+        if (s1) s1.textContent = `Selected: ${cls.name} (${cls.cost}g)`;
+        const s2 = document.getElementById('enlist-step2-readout');
+        if (s2) s2.textContent = `Attached: ${buff.name} (${shortBuff})`;
+
+        const affordable = player.gold >= cls.cost;
+        const confirmBtn = document.getElementById('btn-confirm-enlist');
+        if (confirmBtn) {
+          confirmBtn.disabled = !affordable;
+          confirmBtn.innerHTML = affordable
+            ? `<span>⚔️</span><span>Enlist ${this.escapeHtml(cls.name)} (${cls.cost}g)</span>`
+            : `<span>🔒</span><span>Need ${cls.cost}g (Have ${player.gold}g)</span>`;
+        }
+        const footHint = document.getElementById('enlist-foot-hint');
+        if (footHint) {
+          footHint.textContent = affordable
+            ? `Deploys ${cls.name} + ${buff.name} (${shortBuff}) · ${player.gold - cls.cost}g remaining`
+            : `Not enough gold for ${cls.name} — pick a cheaper class or end turn for more gold.`;
+        }
+        updateGeneralShortcut();
+      };
+
+      const renderClassCards = () => {
+        classGrid.innerHTML = '';
+        classCanvases = [];
+        classes.forEach((c) => {
+          const affordable = player.gold >= c.cost;
+          const selected = this._enlistDraft.classId === c.id;
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `enlist-unit-card${selected ? ' selected' : ''}${!affordable ? ' is-locked' : ''}`;
+          card.dataset.class = c.id;
+          card.innerHTML = `
+            <div class="enlist-unit-art">
+              <span class="enlist-check-badge">✓</span>
+              <span class="enlist-cost-badge">${affordable ? `${c.cost}g` : `🔒 ${c.cost}g`}</span>
+              <canvas width="110" height="72"></canvas>
+            </div>
+            <div class="enlist-unit-body">
+              <div class="enlist-unit-name">${this.escapeHtml(c.name)}</div>
+              <div class="enlist-unit-stats">
+                <span>HP ${c.maxHp}</span>
+                <span>ATK ${c.attack}</span>
+                <span>DEF ${c.defense}</span>
+                <span>SPD ${c.speed}</span>
+                ${c.range > 1 ? `<span>RNG ${c.range}</span>` : ''}
+                ${c.infiltration > 1 ? `<span>INF ${c.infiltration}</span>` : ''}
+              </div>
+              <div class="enlist-unit-role">${this.escapeHtml(c.role)}</div>
+            </div>
+          `;
+          const canvas = card.querySelector('canvas');
+          this.drawEnlistUnitPreview(canvas, c.id, faction, 0, 1.04);
+          classCanvases.push({ canvas, classId: c.id });
+
+          card.onclick = () => {
+            this.playSfx('select');
+            this._enlistDraft.classId = c.id;
+            renderClassCards();
+            updateBlueprintAndConfirm();
+          };
+          classGrid.appendChild(card);
+        });
+      };
+
+      if (officerTitle) officerTitle.textContent = 'Attach Special Officer Specialization';
+
+      const renderOfficerCards = () => {
+        officerGrid.innerHTML = '';
+        Object.values(DATA.OFFICER_BUFFS).forEach((b) => {
+          const selected = this._enlistDraft.officerBuff === b.id;
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `enlist-officer-card${selected ? ' selected' : ''}`;
+          card.dataset.buff = b.id;
+          card.innerHTML = `
+            <span class="enlist-officer-medallion">${b.icon}</span>
+            <span class="enlist-officer-copy">
+              <span class="enlist-officer-name-row">
+                <strong>${this.escapeHtml(b.name)}</strong>
+                <span class="enlist-officer-bump">${OFFICER_SHORT[b.id] || '+1'}</span>
+              </span>
+              <small>${this.escapeHtml(b.desc)}</small>
+            </span>
+          `;
+          card.onclick = () => {
+            this.playSfx('select');
+            this._enlistDraft.officerBuff = b.id;
+            renderOfficerCards();
+            updateBlueprintAndConfirm();
+          };
+          officerGrid.appendChild(card);
+        });
+      };
+
+      const updateGeneralShortcut = () => {
+        const genBtn = document.getElementById('btn-enlist-craft-general');
+        if (!genBtn) return;
+        const hasAliveGen = Boolean(ENGINE.getPlayerGeneral(this.state, player.id));
+        const genCd = player.generalCooldown || 0;
+        const unlocked = !hasAliveGen && (player.platoonsBuilt || 0) >= DATA.GENERAL_UNLOCK_PLATOONS;
+        genBtn.classList.toggle('hidden', !unlocked);
+        if (!unlocked) return;
+        const canAffordGen = genCd <= 0 && player.gold >= DATA.GENERAL_COST && spawns.length > 0;
+        genBtn.disabled = !canAffordGen;
+        genBtn.classList.toggle('glow-gold', canAffordGen);
+        genBtn.textContent = genCd > 0
+          ? `⏳ New General (${genCd}t)`
+          : canAffordGen
+            ? `👑 Craft General (${DATA.GENERAL_COST}g)`
+            : `👑 General (${DATA.GENERAL_COST}g)`;
+        genBtn.onclick = () => {
+          const spawn = spawns[+spawnSelect.value] || spawns[0];
+          const chosenSiteKey = (spawn && spawn.baseKey) || preferredSiteKey;
+          modal.classList.add('hidden');
+          this.openGeneralModal(chosenSiteKey);
+        };
+      };
+
+      renderClassCards();
+      renderOfficerCards();
+      updateBlueprintAndConfirm();
+
+      document.getElementById('btn-random-platoon-name').onclick = () => {
+        this.playSfx('tile');
+        const pool = faction.platoonNames;
+        const adj = ['Iron', 'Golden', 'Shadow', 'Storm', 'Crimson', 'Silver', 'Wild', 'Stone'];
+        const noun = ['Wolves', 'Guard', 'Spears', 'Hawks', 'Vanguard', 'Blades', 'Shields', 'Stalkers'];
+        nameInput.value = Math.random() < 0.45
+          ? pool[Math.floor(Math.random() * pool.length)]
+          : `${adj[Math.floor(Math.random() * adj.length)]} ${noun[Math.floor(Math.random() * noun.length)]}`;
+      };
+
+      document.getElementById('btn-confirm-enlist').onclick = async () => {
+        const spawn = spawns[+spawnSelect.value] || spawns[0];
+        const chosenSiteKey = spawn ? spawn.baseKey : preferredSiteKey;
+        const res = ENGINE.enlistPlatoon(this.state, player.id, {
+          classId: this._enlistDraft.classId,
+          name: nameInput.value,
+          officerBuff: this._enlistDraft.officerBuff,
+          godId: this._enlistDraft.godId,
+          x: spawn.x,
+          y: spawn.y,
+        });
+        if (!res.ok) {
+          this.playSfx('error');
+          this.showToast(res.error, 'error');
+          return;
+        }
+        this.playSfx('enlist');
+        this.renderer.centerOnTile(res.unit.x, res.unit.y, true);
+        this.selectUnit(res.unit);
+        await this.afterPlayerAction();
+
+        // Check if player can still afford ANY enlistable unit (or unlocked General) and still has open spawn tiles
+        spawns = ENGINE.getEnlistSpawnTiles(this.state, player.id);
+        const canAffordGeneralNow = ENGINE.canCraftGeneral(this.state, player.id);
+        const canBuildMore = (player.gold >= minCost || canAffordGeneralNow) && spawns.length > 0;
+        if (canBuildMore) {
+          updateTreasuryPill();
+          renderSpawnSelect(chosenSiteKey);
+          nameInput.value = pickFreshName();
+          const curCls = DATA.CLASSES[this._enlistDraft.classId];
+          if (!curCls || player.gold < curCls.cost) {
+            const nextAff = classes.find((c) => player.gold >= c.cost);
+            if (nextAff) this._enlistDraft.classId = nextAff.id;
+          }
+          renderClassCards();
+          updateBlueprintAndConfirm();
+          if (statusNote) {
+            statusNote.textContent = `✅ Enlisted "${res.unit.name}"! ${player.gold}g left — enlist another${canAffordGeneralNow ? ', Craft your General,' : ''} or click Done.`;
+            statusNote.classList.remove('hidden');
+          }
+          this.showToast(`Enlisted "${res.unit.name}"! (${player.gold}g remaining)`, 'success');
+        } else {
+          modal.classList.add('hidden');
+          const extraNote = spawns.length === 0 && player.gold >= minCost
+            ? ' All spawn tiles are full.'
+            : '';
+          this.showToast(`Enlisted "${res.unit.name}"! Ready to march next turn.${extraNote}`, 'success');
+        }
+      };
+
+      modal.classList.remove('hidden');
+
+      // Live animate the selected unit in the Blueprint Portrait & selected Soldier Class card while modal is open
+      const animateEnlist = (ts) => {
+        if (modal.classList.contains('hidden')) {
+          this._enlistPreviewRaf = null;
+          return;
+        }
+        const t = ts * 0.001;
+        if (bpCanvas) {
+          this.drawEnlistUnitPreview(bpCanvas, this._enlistDraft.classId, faction, t, 1.18);
+        }
+        for (const item of classCanvases) {
+          if (item.classId === this._enlistDraft.classId) {
+            this.drawEnlistUnitPreview(item.canvas, item.classId, faction, t, 1.06);
+          }
+        }
+        this._enlistPreviewRaf = requestAnimationFrame(animateEnlist);
+      };
+      this._enlistPreviewRaf = requestAnimationFrame(animateEnlist);
+    },
+
+    openGeneralModal(preferredSiteKey) {
+      if (!this.isMyTurnToControl()) return;
+      const player = ENGINE.getCurrentPlayer(this.state);
+      if (!ENGINE.canCraftGeneral(this.state, player.id)) {
+        if (ENGINE.getPlayerGeneral(this.state, player.id)) this.showToast('You already have an active Supreme General!', 'info');
+        else if ((player.generalCooldown || 0) > 0) {
+          this.showToast(`Your General fell — you may commission a new General in ${player.generalCooldown} turn${player.generalCooldown > 1 ? 's' : ''}.`, 'info');
+        } else if (player.platoonsBuilt < DATA.GENERAL_UNLOCK_PLATOONS) {
+          this.showToast(`Enlist ${DATA.GENERAL_UNLOCK_PLATOONS - player.platoonsBuilt} more platoon(s) to unlock your General!`, 'info');
+        } else if (player.gold < DATA.GENERAL_COST) {
+          this.showToast(`Need ${DATA.GENERAL_COST} Gold to craft your General (have ${player.gold}g).`, 'error');
+        } else {
+          this.showToast('Open a space at your Capital or a Village to deploy your General.', 'error');
+        }
+        return;
+      }
+
+      const faction = DATA.FACTIONS[player.factionId];
+      const powerList = (DATA.FACTION_GENERAL_POWERS && DATA.FACTION_GENERAL_POWERS[player.factionId]) || Object.values(DATA.GREEK_GODS);
+      const spawns = ENGINE.getEnlistSpawnTiles(this.state, player.id);
+      const modal = document.getElementById('general-modal');
+      const nameInput = document.getElementById('general-name-input');
+      const spawnSelect = document.getElementById('general-spawn-select');
+      const grid = document.getElementById('general-buff-grid');
+
+      const preferredIdx = preferredSiteKey
+        ? spawns.findIndex((s) => s.baseKey === preferredSiteKey)
+        : -1;
+      const lastIdx = player.lastDeploySiteKey
+        ? spawns.findIndex((s) => s.baseKey === player.lastDeploySiteKey)
+        : -1;
+      const defaultSpawnIdx = preferredIdx >= 0 ? preferredIdx : lastIdx >= 0 ? lastIdx : 0;
+
+      nameInput.value = faction.generalNames[0];
+      this._generalDraft = { generalPowerId: powerList[0].id };
+      spawnSelect.innerHTML = spawns
+        .map((s, i) => `<option value="${i}">${DATA.OBJECTIVES[s.source].icon} ${this.escapeHtml(s.siteName || DATA.OBJECTIVES[s.source].name)} (${s.x}, ${s.y})</option>`)
+        .join('');
+      spawnSelect.value = String(defaultSpawnIdx);
+
+      const renderCards = () => {
+        grid.innerHTML = powerList
+          .map((p) => `
+            <button type="button" class="pick-card ${this._generalDraft.generalPowerId === p.id ? 'selected' : ''}" data-power="${p.id}">
+              <div class="pc-head"><span>${p.icon} <strong>${p.name}</strong> — ${p.title}</span></div>
+              <div class="pc-desc">${p.generalDesc}</div>
+            </button>
+          `)
+          .join('');
+        grid.querySelectorAll('.pick-card').forEach((b) => {
+          b.onclick = () => { this._generalDraft.generalPowerId = b.dataset.power; renderCards(); };
+        });
+      };
+
+      renderCards();
+
+      document.getElementById('btn-confirm-general').onclick = async () => {
+        const spawn = spawns[+spawnSelect.value] || spawns[0];
+        const res = ENGINE.craftGeneral(this.state, player.id, {
+          name: nameInput.value,
+          generalPowerId: this._generalDraft.generalPowerId,
+          godId: player.factionId === 'greeks' ? this._generalDraft.generalPowerId : undefined,
+          x: spawn.x,
+          y: spawn.y,
+        });
+        if (!res.ok) {
+          this.showToast(res.error, 'error');
+          return;
+        }
+        modal.classList.add('hidden');
+        this.playSfx('horn');
+        this.renderer.centerOnTile(res.unit.x, res.unit.y);
+        this.selectUnit(res.unit);
+        await this.afterPlayerAction();
+        this.showToast(`👑 Supreme General "${res.unit.name}" has taken command!`, 'success');
+      };
+
+      modal.classList.remove('hidden');
+    },
+
+    // ======================== BATTLE SETUP (CUSTOM CAPITALS) ========================
+    async handleBattleSetupTileClick(tx, ty) {
+      if (!this.state || this.state.setupPhase !== 'placing_capitals') return;
+      const targetPlayerId =
+        this.ui.setupActivePlayerId ||
+        (this.state.players.find((p) => !p.capitalPos) || this.state.players[0]).id;
+      const player = ENGINE.getPlayer(this.state, targetPlayerId);
+      if (!player) return;
+
+      const res = ENGINE.placeSetupCapital(this.state, targetPlayerId, tx, ty);
+      if (!res.ok) {
+        this.playSfx('error');
+        this.showToast(res.error, 'error');
+        return;
+      }
+      this.playSfx('place_capital');
+
+      this.setupPlacementHistory = this.setupPlacementHistory.filter((id) => id !== targetPlayerId);
+      this.setupPlacementHistory.push(targetPlayerId);
+
+      const fac = DATA.FACTIONS[player.factionId];
+      let note = `🏰 Placed ${fac ? fac.emblem + ' ' : ''}${player.name}'s Capital at (${tx}, ${ty})`;
+      if (res.overwroteObjective && DATA.OBJECTIVES[res.overwroteObjective]) {
+        note += ` — overwrote ${DATA.OBJECTIVES[res.overwroteObjective].name}!`;
+      } else if (res.overwroteTerrain && res.overwroteTerrain !== 'plains' && DATA.TERRAINS[res.overwroteTerrain]) {
+        note += ` (replaced ${DATA.TERRAINS[res.overwroteTerrain].name})`;
+      }
+      this.showToast(note, 'success');
+
+      // Advance automatically to next unplaced faction
+      const nextUnplaced = this.state.players.find((p) => !p.capitalPos);
+      if (nextUnplaced) {
+        this.ui.setupActivePlayerId = nextUnplaced.id;
+      }
+      this.ui.selectedTile = { x: tx, y: ty };
+
+      if (this.isOnlineMatch) {
+        try { await this.network.pushState(this.state); } catch {}
+      }
+      this.updateAllHUD();
+    },
+
+    undoBattleSetupPlacement() {
+      if (!this.state || this.state.setupPhase !== 'placing_capitals') return;
+      let lastId = this.setupPlacementHistory.pop();
+      if (!lastId) {
+        const placed = [...this.state.players].reverse().find((p) => Boolean(p.capitalPos));
+        if (placed) lastId = placed.id;
+      }
+      if (!lastId) return;
+      const res = ENGINE.clearSetupCapital(this.state, lastId);
+      if (res.ok) {
+        this.playSfx('undo');
+        this.ui.setupActivePlayerId = lastId;
+        const p = ENGINE.getPlayer(this.state, lastId);
+        this.showToast(`↩️ Cleared ${p ? p.name + "'s" : ''} Capital placement.`, 'info');
+        this.updateAllHUD();
+      }
+    },
+
+    async regenerateBattleSetupMap(terrainPrefOverride) {
+      if (!this.state || this.state.setupPhase !== 'placing_capitals') return;
+      this.playSfx('reroll');
+      const chosenTerrain = terrainPrefOverride || this.state.terrainPref || 'balanced';
+      const base = this.lastBattleSetupConfig || {
+        mapMode: this.state.mapMode === 'expanding' ? 'medium' : this.state.mapMode,
+        terrainPref: chosenTerrain,
+        winCondition: this.state.winCondition || 'conquest',
+        players: this.state.players.map((p) => ({
+          name: p.name,
+          factionId: p.factionId,
+          isBot: p.isBot,
+          botDifficulty: p.botDifficulty,
+        })),
+      };
+      base.terrainPref = chosenTerrain;
+      this.lastBattleSetupConfig = base;
+      const freshState = ENGINE.createGame({
+        ...base,
+        terrainPref: chosenTerrain,
+        customBattleSetup: true,
+        noFog: Boolean(this.ui.setupNoFog),
+      });
+      if (this.isOnlineMatch) {
+        try { await this.network.pushState(freshState); } catch {}
+      }
+      this.loadState(freshState, true);
+      const terrainNames = {
+        balanced: '⚖️ Balanced',
+        plains: '🌾 Great Plains',
+        wilds: '🌲 Deep Wilds',
+        peaks: '🏔️ High Peaks',
+        archipelago: '🌊 Archipelago',
+        darklands: '🌑 Shadow Realm',
+      };
+      const realmLabel = terrainNames[chosenTerrain] || chosenTerrain;
+      this.showToast(
+        terrainPrefOverride
+          ? `🌿 Switched Battle Setup realm to ${realmLabel}!`
+          : `🎲 Generated a fresh ${realmLabel} map for Battle Setup!`,
+        'info'
+      );
+    },
+
+    toggleBattleSetupFog() {
+      if (!this.state || this.state.setupPhase !== 'placing_capitals') return;
+      this.playSfx('select');
+      this.ui.setupNoFog = !this.ui.setupNoFog;
+      this.state.noFog = this.ui.setupNoFog;
+      this.updateBattleSetupBar();
+      this.showToast(
+        this.ui.setupNoFog
+          ? '👁️ No Fog selected — entire battlefield will be visible during play!'
+          : '🌫️ Fog of War selected — classic fog will activate when the battle begins!',
+        'info'
+      );
+    },
+
+    async finalizeBattleSetupAndPlay() {
+      if (!this.state || this.state.setupPhase !== 'placing_capitals') return;
+      const res = ENGINE.finalizeBattleSetup(this.state, { noFog: Boolean(this.ui.setupNoFog) });
+      if (!res.ok) {
+        this.showToast(res.error, 'error');
+        return;
+      }
+      this.ui.setupActivePlayerId = null;
+      this.setupPlacementHistory = [];
+      this.clearSelection();
+      this.syncViewerPlayer();
+      this.renderer.zoom = 1.0;
+      this.centerOnPlayerCapital(this.ui.viewerPlayerId, true);
+      if (this.isOnlineMatch) {
+        try { await this.network.pushState(this.state); } catch {}
+      }
+      this.updateAllHUD();
+      this.syncAudioContext('gameplay');
+      this.playSfx('horn');
+      this.showToast(
+        `⚔️ Battle Started! (${this.state.noFog ? 'No Fog — Full Map Visible' : 'Fog of War Enabled'})`,
+        'success'
+      );
+      this.maybeRunBotTurn();
+    },
+
+    updateBattleSetupBar() {
+      const bar = document.getElementById('battle-setup-bar');
+      if (!bar) return;
+      const isSetup = Boolean(this.state && this.state.setupPhase === 'placing_capitals');
+      bar.classList.toggle('hidden', !isSetup);
+      if (!isSetup) return;
+
+      const placedCount = this.state.players.filter((p) => Boolean(p.capitalPos)).length;
+      const totalCount = this.state.players.length;
+      const allPlaced = placedCount === totalCount;
+
+      const activePlayer =
+        ENGINE.getPlayer(this.state, this.ui.setupActivePlayerId) ||
+        this.state.players.find((p) => !p.capitalPos) ||
+        this.state.players[0];
+      if (activePlayer) this.ui.setupActivePlayerId = activePlayer.id;
+      const activeFac = activePlayer ? DATA.FACTIONS[activePlayer.factionId] : null;
+
+      const instrEl = document.getElementById('bs-instruction');
+      if (instrEl) {
+        instrEl.textContent = allPlaced
+          ? 'All Capitals placed! Click any faction pill to reposition, or Start Battle.'
+          : `Click any tile to place ${activeFac ? activeFac.emblem + ' ' : ''}${activePlayer.name}'s Capital (overwrites terrain/caves)`;
+      }
+
+      const progEl = document.getElementById('bs-progress');
+      if (progEl) progEl.textContent = `${placedCount} / ${totalCount} Placed`;
+
+      const terrainSel = document.getElementById('bs-terrain-select');
+      if (terrainSel) {
+        terrainSel.value = this.state.terrainPref || 'balanced';
+      }
+
+      const fogBtn = document.getElementById('btn-bs-fog');
+      if (fogBtn) {
+        fogBtn.textContent = this.ui.setupNoFog ? '👁️ No Fog' : '🌫️ Fog: ON';
+        fogBtn.classList.toggle('btn-gold', Boolean(this.ui.setupNoFog));
+        fogBtn.classList.toggle('btn-secondary', !this.ui.setupNoFog);
+      }
+
+      const undoBtn = document.getElementById('btn-bs-undo');
+      if (undoBtn) undoBtn.disabled = placedCount === 0;
+
+      const startBtn = document.getElementById('btn-bs-start');
+      if (startBtn) {
+        startBtn.disabled = !allPlaced;
+        startBtn.classList.toggle('glow-gold', allPlaced);
+      }
+
+      const pillsBox = document.getElementById('bs-faction-pills');
+      if (pillsBox) {
+        pillsBox.innerHTML = this.state.players
+          .map((p) => {
+            const fac = DATA.FACTIONS[p.factionId];
+            const isActive = p.id === this.ui.setupActivePlayerId;
+            const isPlaced = Boolean(p.capitalPos);
+            const coords = isPlaced ? `✅ (${p.capitalPos.x}, ${p.capitalPos.y})` : '📍 Place';
+            return `<button type="button" class="bs-pill${isActive ? ' active' : ''}${isPlaced ? ' placed' : ''}" data-pid="${p.id}">
+              <span class="sp-swatch" style="background:${fac.color}"></span>
+              <span>${fac.emblem} ${this.escapeHtml(p.name)}</span>
+              <span class="bs-pill-coords">${coords}</span>
+            </button>`;
+          })
+          .join('');
+        pillsBox.querySelectorAll('.bs-pill').forEach((btn) => {
+          btn.onclick = () => {
+            this.ui.setupActivePlayerId = btn.dataset.pid;
+            const p = ENGINE.getPlayer(this.state, btn.dataset.pid);
+            if (p && p.capitalPos) {
+              this.renderer.centerOnTile(p.capitalPos.x, p.capitalPos.y, true);
+            }
+            this.updateBattleSetupBar();
+          };
+        });
+      }
+    },
+
+    // ======================== HUD & INSPECTOR ========================
+    updateAllHUD() {
+      if (!this.state) return;
+      const isSetup = this.state.setupPhase === 'placing_capitals';
+      const curr = ENGINE.getCurrentPlayer(this.state);
+      const viewer = ENGINE.getPlayer(this.state, this.ui.viewerPlayerId) || curr;
+      const currFac = DATA.FACTIONS[curr.factionId];
+      const viewerIncome = ENGINE.computePlayerIncome(this.state, viewer.id);
+      const isSpec = Boolean(this.ui.spectatorMode);
+
+      document.getElementById('hud-turn').textContent = isSetup
+        ? 'Battle Setup'
+        : this.state.winCondition === 'score'
+        ? `Turn ${this.state.turn} / ${this.state.maxTurns}`
+        : `Turn ${this.state.turn}`;
+
+      const chunksCount = Object.keys(this.state.chunks).length;
+      const noFogTag = !isSetup && this.state.noFog ? ' · 👁️ No Fog' : '';
+      document.getElementById('hud-chunks').textContent =
+        this.state.mapMode === 'expanding' ? `🗺️ ${chunksCount} Chunks` : `${this.state.mapMode.toUpperCase()} Map${noFogTag}`;
+
+      const activeBadge = document.getElementById('hud-active-player');
+      activeBadge.innerHTML = isSetup
+        ? `🎯 <strong>Placing Capitals</strong>`
+        : isSpec
+        ? `👁️ <strong>SPECTATING</strong> · <span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} ${this.escapeHtml(curr.name)}`
+        : `<span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} <strong>${this.escapeHtml(curr.name)}</strong>${curr.isBot ? ' (Bot...)' : ''}`;
+
+      document.getElementById('hud-gold').textContent = isSetup
+        ? `🗺️ Pick Starting Sites`
+        : isSpec
+        ? `👁️ All Fog Removed`
+        : `💰 ${viewer.gold}g (+${viewerIncome}/t)`;
+
+      const canAct = !isSetup && !isSpec && this.isMyTurnToControl();
+      document.getElementById('btn-enlist').disabled = !canAct;
+      const endTurnBtn = document.getElementById('btn-end-turn');
+      endTurnBtn.disabled = !canAct;
+      endTurnBtn.classList.toggle('hidden', isSpec || isSetup);
+
+      const endSpecBtn = document.getElementById('btn-end-spectator');
+      if (endSpecBtn) endSpecBtn.classList.toggle('hidden', !isSpec);
+
+      const resignBtn = document.getElementById('btn-resign');
+      if (resignBtn) {
+        const resignTarget = this.getResignTargetPlayer();
+        const canResign = !isSetup && !isSpec && !this.state.winnerId && !this.state.allHumansDefeated && Boolean(resignTarget);
+        resignBtn.classList.toggle('hidden', !canResign);
+      }
+
+      const replayBtn = document.getElementById('btn-replay-recap');
+      if (replayBtn) {
+        const hasEvents = (this.lastReplayEventsByPlayer[viewer.id] || []).length > 0;
+        replayBtn.disabled = isSetup || isSpec || !hasEvents || this.recap.active;
+      }
+
+      const genBtn = document.getElementById('btn-general');
+      const aliveGeneral = !isSetup && Boolean(ENGINE.getPlayerGeneral(this.state, viewer.id));
+      const genCd = !isSetup ? (viewer.generalCooldown || 0) : 0;
+      if (isSetup) {
+        genBtn.textContent = '👑 General (0/3)';
+        genBtn.disabled = true;
+        genBtn.classList.remove('glow-gold');
+      } else if (aliveGeneral) {
+        genBtn.textContent = '👑 General Active';
+        genBtn.disabled = true;
+        genBtn.classList.remove('glow-gold');
+      } else if (genCd > 0) {
+        genBtn.textContent = `⏳ New General (${genCd}t)`;
+        genBtn.disabled = true;
+        genBtn.classList.remove('glow-gold');
+      } else if (viewer.platoonsBuilt >= DATA.GENERAL_UNLOCK_PLATOONS) {
+        genBtn.textContent = `👑 Craft General (${DATA.GENERAL_COST}g)`;
+        genBtn.disabled = !canAct || viewer.gold < DATA.GENERAL_COST;
+        genBtn.classList.toggle('glow-gold', canAct && viewer.gold >= DATA.GENERAL_COST);
+      } else {
+        genBtn.textContent = `👑 General (${viewer.platoonsBuilt}/${DATA.GENERAL_UNLOCK_PLATOONS})`;
+        genBtn.disabled = true;
+        genBtn.classList.remove('glow-gold');
+      }
+
+      // Online room pill
+      const roomPill = document.getElementById('hud-room-pill');
+      if (this.isOnlineMatch && this.network.roomCode) {
+        roomPill.classList.remove('hidden');
+        roomPill.textContent = `🔗 Room: ${this.network.roomCode} (Copy Link)`;
+      } else {
+        roomPill.classList.add('hidden');
+      }
+
+      this.updateBattleSetupBar();
+      this.updateUnderworldBanner();
+      this.updateInspector();
+      this.updateLogAndScores();
+    },
+
+    updateInspector() {
+      const box = document.getElementById('inspector-content');
+      if (!this.state) return;
+
+      const viewerId = this.ui.viewerPlayerId;
+      const isSpec = Boolean(this.ui.spectatorMode);
+      const wid = this.ui.activeWorldId || 'overworld';
+      const unit = this.ui.selectedUnitId ? ENGINE.getUnit(this.state, this.ui.selectedUnitId) : null;
+
+      if (unit) {
+        const owner = ENGINE.getPlayer(this.state, unit.ownerId);
+        const fac = DATA.FACTIONS[owner.factionId];
+        const isFriendly = unit.ownerId === viewerId;
+        const isRevealed = isSpec || isFriendly || Boolean(unit.revealedTo[viewerId]) || Boolean(unit.alwaysRevealed) || Boolean(unit.isGiant);
+
+        if (!isRevealed) {
+          box.innerHTML = `
+            <div class="insp-header">
+              <span class="insp-icon">❓</span>
+              <div>
+                <div class="insp-title">Unknown ${fac.name} Platoon</div>
+                <div class="insp-sub">Stratego Mystery Banner · Owned by ${this.escapeHtml(owner.name)}</div>
+              </div>
+            </div>
+            <p class="insp-note">
+              Class, Officer, and exact stats are <strong>hidden</strong>! Move adjacent, engage in combat, use <strong>Spy Recon</strong>, or cast <strong>Apollo's Solar Flare</strong> to unmask this platoon.
+            </p>
+          `;
+          return;
+        }
+
+        const uWorld = ENGINE.getUnitWorldId ? ENGINE.getUnitWorldId(unit) : 'overworld';
+        const cls = DATA.CLASSES[unit.classId];
+        const stats = ENGINE.getUnitStats(this.state, unit);
+        const tile = ENGINE.getTile(this.state, unit.x, unit.y, uWorld);
+        const terrain = tile ? DATA.TERRAINS[tile.terrain] : null;
+        const canControl = !isSpec && this.isMyTurnToControl() && unit.ownerId === ENGINE.getCurrentPlayer(this.state).id;
+
+        const genPower = ENGINE.getGeneralPower(unit);
+        const trialPower = ENGINE.getUnitTrialPower ? ENGINE.getUnitTrialPower(unit) : null;
+        const specText = unit.isGiant
+          ? `🗿 Autonomous Guardian Giant — Cannot be manually moved. Patrols near its assigned Capital or Village like an iron golem, crushing enemies who get close. Reassign it to another settlement anytime (marches ${DATA.GIANT_REASSIGN_SPEED || 3} tiles/turn).`
+          : unit.isKing
+          ? '🤴 Royal Sovereign — Protect him! If captured by an enemy, he is locked in their Capital Jail until you conquer that Capital.'
+          : genPower
+          ? `${genPower.icon} <strong>${genPower.name}</strong> (${genPower.generalDesc})`
+          : unit.isGeneral && unit.commandBuff
+          ? `${DATA.OFFICER_BUFFS[unit.commandBuff].icon} Army Buff: ${DATA.OFFICER_BUFFS[unit.commandBuff].desc}`
+          : unit.officerBuff
+          ? `${DATA.OFFICER_BUFFS[unit.officerBuff].icon} ${DATA.OFFICER_BUFFS[unit.officerBuff].name} (${DATA.OFFICER_BUFFS[unit.officerBuff].desc})`
+          : 'Standard Officer';
+
+        let actionsHtml = '';
+        if (canControl && unit.isGiant) {
+          const sites = ENGINE.getPlayerOwnedObjectives(this.state, unit.ownerId).filter(
+            (t) => t.objective === 'capital' || t.objective === 'village'
+          );
+          if (sites.length > 0) {
+            const optsHtml = sites
+              .map((t) => {
+                const k = tileKey(t.x, t.y);
+                const icon = DATA.OBJECTIVES[t.objective].icon;
+                const sName = t.siteName || DATA.OBJECTIVES[t.objective].name;
+                const sel = k === unit.assignedSiteKey ? ' selected' : '';
+                return `<option value="${k}"${sel}>${icon} ${this.escapeHtml(sName)} (${t.x}, ${t.y})</option>`;
+              })
+              .join('');
+            actionsHtml = `
+              <div class="insp-spec" style="margin-top:8px;">
+                <label for="giant-reassign-select" style="display:block;font-size:12px;font-weight:700;color:#fde68a;margin-bottom:6px;">📍 Reassign Guardian Post (${DATA.GIANT_REASSIGN_SPEED || 3} tiles/turn)</label>
+                <select id="giant-reassign-select" class="input-select" style="width:100%;margin-bottom:8px;">${optsHtml}</select>
+                <button class="btn btn-sm btn-gold" id="act-giant-reassign" style="width:100%;">🗿 Reassign Giant to Site</button>
+                ${sites.length < 2 ? `<div style="font-size:11px;color:#94a3b8;margin-top:6px;">Capture a Village or enemy Capital to reassign this Giant elsewhere.</div>` : ''}
+              </div>
+            `;
+          }
+        } else if (canControl) {
+          const canRecover = ENGINE.canRecover(this.state, unit);
+          const onOwnedBase = uWorld === 'overworld' && tile && tile.ownerId === unit.ownerId && (tile.objective === 'capital' || tile.objective === 'village');
+          const recAmt = Math.max(0, unit.maxHp - unit.hp);
+          const canEmbark = ENGINE.canEmbarkShip(this.state, unit);
+          const shipCost = ENGINE.getShipCostForUnit(this.state, unit);
+          const adjOceanCount = !unit.inShip && uWorld === 'overworld' ? ENGINE.getAdjacentOceanTiles(this.state, unit).length : 0;
+          const sabTargets = ENGINE.getSabotageTargets(this.state, unit);
+          const healTargets = ENGINE.getHealTargets(this.state, unit);
+          const canGod = ENGINE.canUseGodPower(this.state, unit);
+          const canTrial = ENGINE.canUseTrialPower ? ENGINE.canUseTrialPower(this.state, unit) : false;
+          const canSurface = ENGINE.canExitUnderworld ? ENGINE.canExitUnderworld(this.state, unit) : false;
+
+          actionsHtml = `<div class="action-grid">`;
+          if (canSurface) {
+            actionsHtml += `<button class="btn btn-sm btn-gold" id="act-exit-underworld" title="Ascend back to the Overworld mountain gate">☀️ Surface to Overworld</button>`;
+          }
+          if (canRecover) {
+            actionsHtml += `<button class="btn btn-sm btn-primary" id="act-recover" title="Forfeit all movement and attacks this turn to restore full HP">⛺ Recover Full HP (+${recAmt} HP)</button>`;
+          }
+          if (onOwnedBase) {
+            const siteLabel = tile.objective === 'capital' ? 'Capital' : 'Village';
+            actionsHtml += `<button class="btn btn-sm btn-gold" id="act-enlist-here" title="Enlist a new platoon at this ${siteLabel}">🛡️ Enlist at ${siteLabel}</button>`;
+            const hasAliveGen = Boolean(ENGINE.getPlayerGeneral(this.state, owner.id));
+            const genCd = owner.generalCooldown || 0;
+            const genUnlocked = !hasAliveGen && (owner.platoonsBuilt || 0) >= DATA.GENERAL_UNLOCK_PLATOONS;
+            if (genUnlocked) {
+              const canGen = ENGINE.canCraftGeneral(this.state, owner.id);
+              const genLbl = genCd > 0 ? `⏳ New General (${genCd}t)` : `👑 Craft General (${DATA.GENERAL_COST}g)`;
+              actionsHtml += `<button class="btn btn-sm btn-gold${canGen ? ' glow-gold' : ''}" id="act-general-here" ${!canGen ? 'disabled' : ''} title="Craft your Supreme General at this ${siteLabel}">${genLbl}</button>`;
+            }
+          }
+          if (ENGINE.canEnterCave && ENGINE.canEnterCave(this.state, unit)) {
+            actionsHtml += `<button class="btn btn-sm btn-gold" id="act-enter-cave" title="Enter the Gold Cave to mine for Gold (D6/turn)">⛏️ Enter Gold Cave</button>`;
+          } else if (uWorld === 'overworld' && tile && tile.objective === 'cave' && !unit.inShip && (unit.isKing || unit.isGeneral)) {
+            actionsHtml += `<button class="btn btn-sm btn-secondary" disabled title="Kings and Supreme Generals cannot work in the mines">⛏️ Kings &amp; Generals Don't Mine</button>`;
+          }
+          if (!unit.inShip && !unit.hasActed) {
+            actionsHtml += `<button class="btn btn-sm btn-secondary" id="act-spy">🕵️ Spy Recon (r${1 + stats.infiltration})</button>`;
+          }
+          if (sabTargets.length > 0) {
+            actionsHtml += `<button class="btn btn-sm ${this.ui.actionMode === 'sabotage' ? 'btn-accent' : 'btn-secondary'}" id="act-sabotage">💣 Sabotage (${sabTargets.length})</button>`;
+          }
+          if (healTargets.length > 0) {
+            actionsHtml += `<button class="btn btn-sm ${this.ui.actionMode === 'heal' ? 'btn-accent' : 'btn-secondary'}" id="act-heal">➕ Heal Ally (+6)</button>`;
+          }
+          if (trialPower && trialPower.active) {
+            const tcd = unit.trialCooldown || 0;
+            actionsHtml += `<button class="btn btn-sm ${this.ui.actionMode === 'trial_power' ? 'btn-accent' : 'btn-gold'}" id="act-trial-power" ${!canTrial ? 'disabled' : ''}>${trialPower.icon} ${trialPower.activeName}${tcd > 0 ? ` (${tcd}t)` : ''}</button>`;
+          }
+          if (unit.hadesPower) {
+            const uses = unit.hadesPower.usesLeft || 0;
+            const canHades = ENGINE.canUseHadesPower ? ENGINE.canUseHadesPower(this.state, unit) : false;
+            actionsHtml += `<button class="btn btn-sm ${this.ui.actionMode === 'hades_drain' ? 'btn-accent' : 'btn-gold'}" id="act-hades-power" ${!canHades ? 'disabled' : ''} title="Single-use 4×4 AoE HP Drain (8 dmg to every enemy in 4×4 zone, heals caster)">💀 Stygian Drain 4×4${uses > 0 ? ' (1 Use)' : ' (Spent)'}</button>`;
+          }
+          if (genPower && genPower.active) {
+            const cd = unit.abilityCooldown || 0;
+            const actLabel = genPower.activeName || (genPower.active === 'thunderbolt' ? 'Strike' : 'Reveal');
+            actionsHtml += `<button class="btn btn-sm ${this.ui.actionMode === 'god_power' ? 'btn-accent' : 'btn-gold'}" id="act-god" ${!canGod ? 'disabled' : ''}>${genPower.icon} ${actLabel}${cd > 0 ? ` (${cd}t)` : ''}</button>`;
+          }
+          actionsHtml += `</div>`;
+          if (canEmbark) {
+            actionsHtml += `<div class="insp-tile-mini" style="margin-top:6px;color:#7dd3fc;">⛵ Click any highlighted water tile to embark (${shipCost === 0 ? 'Free!' : shipCost + 'g'} · ends turn)</div>`;
+          } else if (adjOceanCount > 0 && unit.movesLeft > 0 && owner.gold < shipCost) {
+            actionsHtml += `<div class="insp-tile-mini" style="margin-top:6px;color:#94a3b8;">⛵ Need ${shipCost}g to embark onto adjacent water</div>`;
+          }
+        }
+
+        const relicsHtml = unit.supernaturalBuffs && unit.supernaturalBuffs.length > 0
+          ? `<div class="relic-tag-row">${unit.supernaturalBuffs.map((rb) => {
+              const info = rb.desc || rb.buffSummary || '';
+              const timer = typeof rb.turnsRemaining === 'number' && rb.turnsRemaining > 0 ? ` · ${rb.turnsRemaining}t left` : '';
+              return `<span class="relic-badge${rb.isNegative ? ' is-negative' : ''}" title="${this.escapeHtml(info)}">${rb.icon} ${this.escapeHtml(rb.name)}${info ? ` (${this.escapeHtml(info)}${timer})` : timer}</span>`;
+            }).join('')}</div>`
+          : '';
+        const giantPostHtml = unit.isGiant
+          ? (() => {
+              const dist = unit.assignedPos ? ENGINE.chebyshev(unit.x, unit.y, unit.assignedPos.x, unit.assignedPos.y) : 0;
+              const isMarching = dist > (DATA.GIANT_PATROL_RADIUS || 3);
+              return `<div class="relic-tag-row">
+                <span class="relic-badge">🗿 Autonomous Super Unit</span>
+                <span class="relic-badge">${isMarching ? `🚶 Marching to ${this.escapeHtml(unit.assignedSiteName || 'Post')} (${dist} tiles)` : `📍 Guarding ${this.escapeHtml(unit.assignedSiteName || 'Capital')}`}</span>
+              </div>`;
+            })()
+          : '';
+
+        box.innerHTML = `
+          <div class="insp-header">
+            <span class="insp-icon" style="background:${fac.color}">${cls.icon}</span>
+            <div>
+              <div class="insp-title">${this.escapeHtml(unit.name)} ${unit.isGiant ? '🗿' : unit.isKing ? '🤴' : unit.isGeneral ? '👑' : ''}</div>
+              <div class="insp-sub">${cls.name} · ${fac.emblem} ${this.escapeHtml(owner.name)}${unit.inShip ? ' · ⛵ At Sea (No Combat)' : ''}${uWorld !== 'overworld' ? ' · 🕳️ Underworld' : ''}</div>
+            </div>
+          </div>
+          <div class="hp-row">
+            <span>HP ${unit.hp} / ${unit.maxHp}</span>
+            <span>${unit.isGiant ? `Auto-March: ${DATA.GIANT_REASSIGN_SPEED || 3} tiles/turn` : `Moves: ${Math.round(unit.movesLeft * 10) / 10} / ${stats.speed}`}</span>
+          </div>
+          <div class="hp-track"><div class="hp-fill" style="width:${(unit.hp / unit.maxHp) * 100}%"></div></div>
+          ${giantPostHtml}
+          ${relicsHtml}
+          ${tile && tile.objective === 'capital' ? `<div class="relic-tag-row"><span class="relic-badge">🏰 Capital Fortification (+${DATA.OBJECTIVES.capital.defense} DEF)</span></div>` : ''}
+          ${unit.needsUnderwearChange ? `<div class="status-warn">💩 Pooped Pants! March to any Village or Capital to change underwear before attacking!</div>` : ''}
+          ${unit.isDrunkThisTurn ? `<div class="status-warn">🍺 Hungover! Lost this turn — sobers up next turn!</div>` : ''}
+          ${unit.sabotagedTurns > 0 ? `<div class="status-warn">💣 Sabotaged (${unit.sabotagedTurns}t): -2 DEF, -1 SPD</div>` : ''}
+          <div class="stat-pills">
+            <div><label>ATK</label><strong>${stats.attack}</strong></div>
+            <div><label>DEF</label><strong>${stats.defense}${tile && tile.objective === 'capital' ? `<span style="color:#60a5fa;font-size:0.74em;"> +${DATA.OBJECTIVES.capital.defense}</span>` : ''}</strong></div>
+            <div><label>SPD</label><strong>${stats.speed}</strong></div>
+            <div><label>SIGHT</label><strong>${stats.sight}</strong></div>
+            <div><label>RNG</label><strong>${stats.range}</strong></div>
+            <div><label>INFIL</label><strong>${stats.infiltration}</strong></div>
+          </div>
+          <div class="insp-spec">${specText}</div>
+          ${terrain ? `<div class="insp-tile-mini">Standing on: <strong>${tile.objective && DATA.OBJECTIVES[tile.objective] ? `${DATA.OBJECTIVES[tile.objective].icon} ${this.escapeHtml(tile.siteName || DATA.OBJECTIVES[tile.objective].name)} · ` : ''}${terrain.name}</strong> (Def ${ENGINE.getTerrainDefenseBonus(this.state, unit, tile) >= 0 ? '+' : ''}${ENGINE.getTerrainDefenseBonus(this.state, unit, tile)})</div>` : ''}
+          ${actionsHtml}
+        `;
+
+        const bind = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+        bind('act-exit-underworld', async () => {
+          const res = ENGINE.exitUnderworld(this.state, unit.id);
+          if (res.ok) {
+            this.playSfx('god_power');
+            this.switchWorldView('overworld', res.x, res.y);
+            this.showToast(`☀️ ${unit.name} surfaced at ${res.siteName}!`, 'success');
+            this.selectUnit(unit);
+            await this.afterPlayerAction();
+          } else {
+            this.playSfx('error');
+            this.showToast(res.error, 'error');
+          }
+        });
+        bind('act-giant-reassign', async () => {
+          const sel = document.getElementById('giant-reassign-select');
+          if (!sel || !sel.value) return;
+          const res = ENGINE.reassignGiant(this.state, unit.id, sel.value);
+          if (res.ok) {
+            this.playSfx('horn');
+            this.showToast(`🗿 ${unit.name} reassigned to ${res.siteName}! It will march ${DATA.GIANT_REASSIGN_SPEED || 3} tiles/turn.`, 'success');
+            this.selectUnit(unit);
+            await this.afterPlayerAction();
+          } else {
+            this.playSfx('error');
+            this.showToast(res.error, 'error');
+          }
+        });
+        bind('act-recover', async () => {
+          const res = ENGINE.recoverUnit(this.state, unit.id);
+          if (res.ok) {
+            this.playSfx('heal');
+            this.showToast(`⛺ ${unit.name} rested for the turn and restored full health (+${res.healed} HP)!`, 'success');
+            this.selectUnit(unit);
+            await this.afterPlayerAction();
+          } else {
+            this.playSfx('error');
+            this.showToast(res.error, 'error');
+          }
+        });
+        bind('act-enlist-here', () => { this.playSfx('select'); this.openEnlistModal(tileKey(unit.x, unit.y)); });
+        bind('act-general-here', () => { this.playSfx('select'); this.openGeneralModal(tileKey(unit.x, unit.y)); });
+        bind('act-enter-cave', () => { this.playSfx('select'); this.openCaveEntryModal(unit, () => this.afterPlayerAction()); });
+        bind('act-spy', async () => {
+          const res = ENGINE.spyAction(this.state, unit.id);
+          if (res.ok) {
+            this.playSfx('spy');
+            this.showToast(`🕵️ Spy Recon complete (${res.revealedCount} hidden unit${res.revealedCount === 1 ? '' : 's'} unmasked)!`, 'success');
+            this.selectUnit(unit);
+            await this.afterPlayerAction();
+          }
+        });
+        bind('act-sabotage', () => { this.playSfx('select'); this.setActionMode('sabotage'); });
+        bind('act-heal', () => { this.playSfx('select'); this.setActionMode('heal'); });
+        bind('act-trial-power', () => { this.playSfx('select'); this.setActionMode('trial_power'); });
+        bind('act-hades-power', () => { this.playSfx('select'); this.setActionMode('hades_drain'); });
+        bind('act-god', () => { this.playSfx('select'); this.setActionMode('god_power'); });
+        return;
+      }
+
+      // Tile inspector
+      if (this.ui.selectedTile) {
+        const { x, y } = this.ui.selectedTile;
+        const tile = ENGINE.getTile(this.state, x, y, wid);
+        const exp = ENGINE.getWorldExplored ? ENGINE.getWorldExplored(this.state, viewerId, wid) : (this.state.explored[viewerId] || {});
+        if (!tile || (!isSpec && !exp[tileKey(x, y)])) {
+          box.innerHTML = `<div class="insp-note">Unexplored Fog (${x}, ${y}). Send scouts or Outriders to uncover this frontier!</div>`;
+          return;
+        }
+        const terrain = DATA.TERRAINS[tile.terrain];
+        const obj = tile.objective ? DATA.OBJECTIVES[tile.objective] : null;
+        const owner = tile.ownerId ? ENGINE.getPlayer(this.state, tile.ownerId) : null;
+        const prisoners = wid === 'overworld' && tile.objective === 'capital' ? ENGINE.getJailedKingsAt(this.state, x, y) : [];
+        const canEnlistHere =
+          wid === 'overworld' &&
+          !isSpec &&
+          this.isMyTurnToControl() &&
+          tile.ownerId === ENGINE.getCurrentPlayer(this.state).id &&
+          (tile.objective === 'capital' || tile.objective === 'village');
+        const hasAliveGenHere = owner ? Boolean(ENGINE.getPlayerGeneral(this.state, owner.id)) : false;
+        const genCdHere = owner ? (owner.generalCooldown || 0) : 0;
+        const genUnlockedHere =
+          canEnlistHere && owner && !hasAliveGenHere && (owner.platoonsBuilt || 0) >= DATA.GENERAL_UNLOCK_PLATOONS;
+        const canCraftGeneralHere = genUnlockedHere && ENGINE.canCraftGeneral(this.state, owner.id);
+        const genHereLabel = genCdHere > 0 ? `⏳ New General (${genCdHere}t)` : `👑 Craft General Here (${DATA.GENERAL_COST}g)`;
+        const jailHtml = prisoners.length > 0
+          ? `<div class="status-warn" style="color:#fef08a; background:rgba(180,83,9,0.28); border-color:rgba(250,204,21,0.55); margin-top:8px;">⛓️ <strong>Capital Jail:</strong> Holding ${prisoners.map((k) => {
+              const ko = ENGINE.getPlayer(this.state, k.ownerId);
+              return `${this.escapeHtml(k.name)} (${ko ? this.escapeHtml(ko.name) : 'Rival'})`;
+            }).join(', ')} — Capture this Capital to free or claim!</div>`
+          : '';
+        const caveMinersHtml = wid === 'overworld' && tile.objective === 'cave' ? this.renderCaveMinersHtml(x, y) : '';
+        const isNeutralSpecial = tile.objective === 'cave' || tile.objective === 'tunnel_cave' || tile.objective === 'tunnel_exit' || tile.objective === 'olympus_peak' || tile.objective === 'whirlpool';
+        box.innerHTML = `
+          <div class="insp-header">
+            <span class="insp-icon">${obj ? obj.icon : '🗺️'}</span>
+            <div>
+              <div class="insp-title">${terrain.name} (${x}, ${y})</div>
+              <div class="insp-sub">Move Cost: ${terrain.moveCost >= 99 ? 'Impassable' : terrain.moveCost} · Base Def: ${terrain.defense >= 0 ? '+' : ''}${terrain.defense}</div>
+            </div>
+          </div>
+          <p class="insp-note">${terrain.description}</p>
+          ${obj ? `<div class="insp-spec"><strong>${obj.icon} ${this.escapeHtml(tile.siteName || obj.name)}</strong>${tile.siteName ? ` (${obj.name})` : ''}${isNeutralSpecial ? ' · Open to All Factions' : owner ? ` · Owned by ${this.escapeHtml(owner.name)}` : ' · Neutral — move onto it to capture!'}<br/>${obj.desc}</div>` : ''}
+          ${caveMinersHtml ? `<div class="insp-spec" style="margin-top:8px;">${caveMinersHtml}</div>` : ''}
+          ${wid === 'overworld' && tile.objective === 'cave' ? `<div class="action-grid" style="margin-top:10px;"><button class="btn btn-sm btn-gold" id="act-tile-cave-info">⛏️ Cave Overview</button></div>` : ''}
+          ${canEnlistHere ? `<div class="action-grid" style="margin-top:10px;"><button class="btn btn-sm btn-gold" id="act-tile-enlist">🛡️ Enlist Platoon Here</button>${genUnlockedHere ? `<button class="btn btn-sm btn-gold${canCraftGeneralHere ? ' glow-gold' : ''}" id="act-tile-general" ${!canCraftGeneralHere ? 'disabled' : ''}>${genHereLabel}</button>` : ''}</div>` : ''}
+          ${jailHtml}
+        `;
+        const tileEnlistBtn = document.getElementById('act-tile-enlist');
+        if (tileEnlistBtn) tileEnlistBtn.onclick = () => this.openEnlistModal(tileKey(x, y));
+        const tileGeneralBtn = document.getElementById('act-tile-general');
+        if (tileGeneralBtn) tileGeneralBtn.onclick = () => this.openGeneralModal(tileKey(x, y));
+        const tileCaveBtn = document.getElementById('act-tile-cave-info');
+        if (tileCaveBtn) tileCaveBtn.onclick = () => this.openCaveOverviewModal(x, y);
+        return;
+      }
+
+      box.innerHTML = isSpec
+        ? `<p class="insp-note">👁️ <strong>Spectator Mode:</strong> All fog of war is removed! Pan around to watch the bots battle, inspect any platoon or Capital Jail, and click <strong>⏹️ End Game</strong> anytime.</p>`
+        : `<p class="insp-note">Tap or click any of your platoons to move, attack, recover health, spy, or embark on a Ship. Protect your Royal King!</p>`;
+    },
+
+    updateLogAndScores() {
+      const logBox = document.getElementById('log-content');
+      logBox.innerHTML = this.state.logs
+        .slice(0, 35)
+        .map((l) => `<div class="log-entry log-${l.kind}"><span class="log-turn">T${l.turn}</span> ${this.escapeHtml(l.text)}</div>`)
+        .join('');
+
+      const scoreBox = document.getElementById('scores-content');
+      const ranked = ENGINE.getRankings(this.state);
+      const giantStep = DATA.GIANT_VICTORIES_THRESHOLD || 10;
+      scoreBox.innerHTML = ranked
+        .map((r, i) => {
+          const p = r.player;
+          const fac = DATA.FACTIONS[p.factionId];
+          const objs = ENGINE.getPlayerOwnedObjectives(this.state, p.id).length;
+          const jailNote = r.kingJailed ? ` · ⛓️ King in ${this.escapeHtml(r.kingJailerName || 'Enemy')} Jail` : '';
+          const kills = p.kills || 0;
+          const livingGiants = this.state.units.filter((u) => u.hp > 0 && u.ownerId === p.id && u.isGiant).length;
+          const giantNote = ` · 🗿 ${livingGiants > 0 ? `${livingGiants} Giant${livingGiants > 1 ? 's' : ''}, ` : ''}${kills % giantStep}/${giantStep} wins`;
+          return `
+            <div class="score-row ${p.eliminated ? 'eliminated' : ''}">
+              <span class="sp-swatch" style="background:${fac.color}"></span>
+              <div class="score-info">
+                <strong>#${i + 1} ${fac.emblem} ${this.escapeHtml(p.name)}</strong>
+                <small>${fac.name} · ${r.livingUnits} Units · ${objs} Sites${giantNote}${jailNote}</small>
+              </div>
+              <div class="score-pts">${p.eliminated ? (p.resigned ? 'RESIGNED' : 'OUT') : r.score + ' pts'}</div>
+            </div>
+          `;
+        })
+        .join('');
+    },
+
+    updateCombatPreview(tx, ty) {
+      const bar = document.getElementById('combat-preview-bar');
+      const unit = this.ui.selectedUnitId ? ENGINE.getUnit(this.state, this.ui.selectedUnitId) : null;
+      if (!unit || !this.isMyTurnToControl()) {
+        bar.classList.add('hidden');
+        return;
+      }
+      const wid = this.ui.activeWorldId || 'overworld';
+      const target = ENGINE.getUnitAt(this.state, tx, ty, wid);
+      if (!target || !this.ui.attackableUnitIds.includes(target.id)) {
+        bar.classList.add('hidden');
+        return;
+      }
+      const p = ENGINE.previewCombat(this.state, unit.id, target.id);
+      if (!p) {
+        bar.classList.add('hidden');
+        return;
+      }
+      const tags = [];
+      if (p.ambush) tags.push('🗡️ AMBUSH');
+      if (p.siegeBonus) tags.push('🪨 SIEGE');
+      if (p.aresBonus) tags.push('🔥 ARES');
+      if (p.capitalDef) tags.push(`🏰 CAPITAL (+${DATA.OBJECTIVES.capital.defense} DEF)`);
+      if (p.killsDefender) tags.push(target.isKing ? '⛓️ CAPTURES KING (+20g)' : '💀 DESTROYS TARGET');
+
+      bar.innerHTML = `
+        <strong>Attack Preview:</strong> Deal <span class="dmg-deal">${p.damage} dmg</span>
+        ${p.canCounter ? `· Take <span class="dmg-take">${p.counterDamage} counter</span>` : '· <span class="dmg-safe">No counter-attack!</span>'}
+        ${tags.length ? `· <em>${tags.join(' ')}</em>` : ''}
+      `;
+      bar.classList.remove('hidden');
+    },
+
+    centerOnNextReadyUnit() {
+      const viewerId = this.ui.viewerPlayerId;
+      const ready = this.state.units.filter(
+        (u) => u.hp > 0 && u.ownerId === viewerId && !u.autonomous && !u.isGiant && !u.inCave && (u.movesLeft > 0 || !u.hasActed)
+      );
+      if (ready.length === 0) {
+        this.showToast('All your platoons have acted this turn! Click End Turn.', 'info');
+        return;
+      }
+      const currIdx = ready.findIndex((u) => u.id === this.ui.selectedUnitId);
+      const next = ready[(currIdx + 1) % ready.length];
+      const nextWorld = ENGINE.getUnitWorldId ? ENGINE.getUnitWorldId(next) : 'overworld';
+      if (this.ui.activeWorldId !== nextWorld) {
+        this.ui.activeWorldId = nextWorld;
+        this.updateUnderworldBanner();
+      }
+      this.renderer.centerOnTile(next.x, next.y);
+      this.selectUnit(next);
+    },
+
+    showVictoryModal() {
+      if (this.checkPendingGeneralDeaths(() => this.showVictoryModal())) return;
+      const modal = document.getElementById('victory-modal');
+      const winner = ENGINE.getPlayer(this.state, this.state.winnerId);
+      const fac = winner ? DATA.FACTIONS[winner.factionId] : null;
+      const ranked = ENGINE.getRankings(this.state);
+      const medals = ['🥇', '🥈', '🥉'];
+      const humans = this.state.players.filter((p) => !p.isBot);
+      const allResigned = humans.length > 0 && humans.every((p) => p.resigned);
+      const isDefeat = Boolean((this.state.allHumansDefeated && !this.state.spectatorMode) || allResigned);
+      this.playSfx(isDefeat ? 'defeat' : 'victory');
+
+      document.getElementById('victory-title').textContent = this.state.allHumansDefeated && !this.state.spectatorMode
+        ? (allResigned ? '🏳️ Match Ended — Final Rankings' : '💀 Empire Fallen — Final Rankings')
+        : winner
+        ? `🏆 ${fac.emblem} ${winner.name} Wins!`
+        : '🏆 Final Rankings';
+      document.getElementById('victory-reason').textContent = this.state.winReason;
+
+      const rankBox = document.getElementById('victory-rankings');
+      if (rankBox) {
+        rankBox.innerHTML = ranked
+          .map((r, idx) => {
+            const p = r.player;
+            const pf = DATA.FACTIONS[p.factionId];
+            const status = p.eliminated
+              ? `${p.resigned ? 'Resigned' : 'Fallen'} (T${p.eliminatedTurn || this.state.turn})`
+              : `${r.capitals} Cap · ${r.livingUnits} Units`;
+            const jailBadge = r.kingJailed ? ' · ⛓️ King Jailed' : '';
+            return `
+              <div class="rank-row ${idx === 0 ? 'rank-1' : ''} ${p.eliminated ? 'rank-eliminated' : ''}">
+                <div class="rank-num">${medals[idx] || `#${idx + 1}`}</div>
+                <span class="sp-swatch" style="background:${pf.color}"></span>
+                <div class="rank-info">
+                  <strong>${pf.emblem} ${this.escapeHtml(p.name)} ${p.isBot ? '' : '(You)'}</strong>
+                  <small>${pf.name} · ${status} · ${r.kills} Kills${jailBadge}</small>
+                </div>
+                <div class="rank-score">${r.score} pts</div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      const aliveBots = this.state.players.filter((p) => p.isBot && !p.eliminated).length;
+      const watchBtn = document.getElementById('btn-watch-bots');
+      if (watchBtn) {
+        const canWatch = Boolean(this.state.allHumansDefeated) && aliveBots >= 2;
+        watchBtn.classList.toggle('hidden', !canWatch);
+      }
+
+      modal.classList.remove('hidden');
+    },
+
+    getResignTargetPlayer() {
+      if (!this.state) return null;
+      if (this.isOnlineMatch) {
+        const me = this.onlineMyPlayerId ? ENGINE.getPlayer(this.state, this.onlineMyPlayerId) : null;
+        return me && !me.isBot && !me.eliminated ? me : null;
+      }
+      const viewer = ENGINE.getPlayer(this.state, this.ui.viewerPlayerId);
+      if (viewer && !viewer.isBot && !viewer.eliminated) return viewer;
+      const firstHuman = this.state.players.find((p) => !p.isBot && !p.eliminated);
+      return firstHuman || null;
+    },
+
+    openResignModal() {
+      const target = this.getResignTargetPlayer();
+      if (!target) return;
+      const otherAliveHumans = this.state.players.filter((p) => !p.isBot && !p.eliminated && p.id !== target.id);
+      const aliveBots = this.state.players.filter((p) => p.isBot && !p.eliminated).length;
+      const msgEl = document.getElementById('resign-modal-msg');
+      if (msgEl) {
+        if (otherAliveHumans.length > 0) {
+          msgEl.textContent = `Resign as ${target.name}? Your armies will stand down, your territory will turn neutral, and the remaining commanders will continue the battle.`;
+        } else if (aliveBots >= 2) {
+          msgEl.textContent = `Resign as ${target.name}? Your empire will surrender and final rankings will be declared (you'll still be able to watch the remaining bots battle with no fog).`;
+        } else {
+          msgEl.textContent = `Resign as ${target.name}? Your empire will surrender and the match will end immediately.`;
+        }
+      }
+      document.getElementById('resign-modal').classList.remove('hidden');
+    },
+
+    async confirmResign() {
+      const target = this.getResignTargetPlayer();
+      document.getElementById('resign-modal').classList.add('hidden');
+      if (!target || !this.state) return;
+
+      clearTimeout(this.botTimer);
+      this.clearSelection();
+      const res = ENGINE.resignPlayer(this.state, target.id);
+      if (!res.ok) {
+        this.showToast(res.error || 'Could not resign.', 'error');
+        return;
+      }
+
+      if (this.isOnlineMatch) {
+        try {
+          await this.network.pushState(this.state);
+        } catch (err) {
+          this.showToast(`Sync error: ${err.message}`, 'error');
+        }
+      }
+
+      if (this.state.winnerId || this.state.allHumansDefeated) {
+        this.updateAllHUD();
+        this.showVictoryModal();
+        return;
+      }
+
+      this.showToast(`🏳️ ${target.name} resigned from the match.`, 'info');
+      const next = ENGINE.getCurrentPlayer(this.state);
+      const aliveHumans = this.state.players.filter((p) => !p.isBot && !p.eliminated);
+      if (!this.isOnlineMatch && aliveHumans.length >= 1 && next && !next.isBot) {
+        this.showPassCurtain(next);
+      } else {
+        this.syncViewerPlayer();
+        this.updateAllHUD();
+        this.maybeRunBotTurn();
+      }
+    },
+
+    enterSpectatorMode() {
+      if (!this.state) return;
+      document.getElementById('victory-modal').classList.add('hidden');
+      ENGINE.enableSpectatorMode(this.state);
+      this.ui.spectatorMode = true;
+      this.clearSelection();
+      this.updateAllHUD();
+      this.showToast('👁️ Fog removed! Watching bots battle — click End Game anytime.', 'success');
+      this.maybeRunBotTurn();
+    },
+
+    endSpectatorGame() {
+      if (!this.state) return;
+      clearTimeout(this.botTimer);
+      this.ui.spectatorMode = false;
+      this.state.spectatorMode = false;
+      const ranked = ENGINE.getRankings(this.state);
+      const leader = ranked[0];
+      this.state.winnerId = leader ? leader.player.id : null;
+      this.state.winReason = leader
+        ? `Match ended on Turn ${this.state.turn}. ${leader.player.name} leads with ${leader.score} pts!`
+        : `Match ended on Turn ${this.state.turn}.`;
+      this.updateAllHUD();
+      this.showVictoryModal();
+    },
+
+    // ======================== EVENTS ========================
+    bindCanvasEvents() {
+      const c = this.canvas;
+      const getPos = (e) => {
+        const rect = c.getBoundingClientRect();
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      };
+
+      c.addEventListener('pointerdown', (e) => {
+        c.setPointerCapture(e.pointerId);
+        this.renderer.cancelSmoothPan();
+        const p = getPos(e);
+        this.drag = {
+          active: true,
+          moved: false,
+          startX: p.x,
+          startY: p.y,
+          camStartX: this.renderer.camX,
+          camStartY: this.renderer.camY,
+        };
+      });
+
+      c.addEventListener('pointermove', (e) => {
+        const p = getPos(e);
+        if (this.drag.active) {
+          const dx = p.x - this.drag.startX;
+          const dy = p.y - this.drag.startY;
+          if (Math.hypot(dx, dy) > 6) this.drag.moved = true;
+          if (this.drag.moved) {
+            this.renderer.camX = this.drag.camStartX - dx / this.renderer.zoom;
+            this.renderer.camY = this.drag.camStartY - dy / this.renderer.zoom;
+          }
+        } else if (this.state) {
+          const tile = this.renderer.screenToTile(p.x, p.y);
+          this.ui.hoverTile = tile;
+          this.updateCombatPreview(tile.x, tile.y);
+        }
+      });
+
+      c.addEventListener('pointerup', (e) => {
+        const p = getPos(e);
+        const wasMoved = this.drag.moved;
+        this.drag.active = false;
+        if (!wasMoved && this.state) {
+          const tile = this.renderer.screenToTile(p.x, p.y);
+          this.handleTileClick(tile.x, tile.y);
+        }
+      });
+
+      c.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.12 : 0.89;
+        this.renderer.zoom = Math.max(0.45, Math.min(2.0, this.renderer.zoom * factor));
+      }, { passive: false });
+    },
+
+    bindUIEvents() {
+      // Splash screen & 4.2s AI video intro controls
+      const splashEl = document.getElementById('splash-screen');
+      const splashEnterBtn = document.getElementById('btn-splash-enter');
+      const backSplashBtn = document.getElementById('btn-back-splash');
+      const splashNameOverlay = document.getElementById('splash-name-overlay');
+      const splashNameForm = document.getElementById('splash-name-form');
+      const splashNameBackBtn = document.getElementById('btn-splash-name-back');
+
+      if (splashEnterBtn) {
+        splashEnterBtn.onclick = (e) => {
+          e.stopPropagation();
+          this.playSfx('select');
+          this.openSplashNamePrompt();
+        };
+      }
+      if (splashEl) {
+        splashEl.onclick = (e) => {
+          if (!this.splashState.active) return;
+          if (this.splashState.namePromptOpen) return;
+          if (e.target && e.target.closest && e.target.closest('#splash-name-overlay')) return;
+          if (!this.splashState.introDone) this.finishSplashIntro();
+          else {
+            this.playSfx('select');
+            this.openSplashNamePrompt();
+          }
+        };
+      }
+      if (splashNameOverlay) {
+        splashNameOverlay.onclick = (e) => {
+          e.stopPropagation();
+        };
+      }
+      if (splashNameForm) {
+        splashNameForm.onsubmit = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.submitSplashName();
+        };
+      }
+      if (splashNameBackBtn) {
+        splashNameBackBtn.onclick = (e) => {
+          e.stopPropagation();
+          this.playSfx('tile');
+          this.closeSplashNamePrompt();
+        };
+      }
+      if (backSplashBtn) {
+        backSplashBtn.onclick = () => {
+          this.playSfx('tile');
+          this.playSplashIntro(true);
+        };
+      }
+
+      // Stylized War Council plaques: Game Mode (Standard vs Battle Setup) & Fog of War
+      const syncGameModeUI = (mode) => {
+        const isBS = mode === 'battle_setup';
+        const gmInput = document.getElementById('setup-game-mode');
+        if (gmInput) gmInput.value = mode;
+        const fogBlock = document.getElementById('setup-fog-block');
+        if (fogBlock) fogBlock.classList.toggle('hidden', !isBS);
+        // Keep Terrain Realm panel in place as an inactive locked box in Battle Setup so layout stays consistent
+        const terrainBlock = document.getElementById('setup-terrain-block');
+        if (terrainBlock) terrainBlock.classList.toggle('is-terrain-locked', isBS);
+
+        const expBtn = document.querySelector('#setup-map-cards .wr-plaque[data-map="expanding"]');
+        const medBtn = document.querySelector('#setup-map-cards .wr-plaque[data-map="medium"]');
+        const mapInput = document.getElementById('setup-map-mode');
+        if (expBtn) {
+          expBtn.classList.toggle('is-disabled', isBS);
+          expBtn.disabled = isBS;
+          expBtn.title = isBS ? 'Battle Setup is available for fixed-size maps only' : '';
+        }
+        if (isBS && mapInput && mapInput.value === 'expanding' && medBtn) {
+          document.querySelectorAll('#setup-map-cards .wr-plaque').forEach((b) => b.classList.remove('active'));
+          medBtn.classList.add('active');
+          mapInput.value = 'medium';
+        }
+        const launchBtnSpan = document.querySelector('#btn-start-local span:last-child');
+        if (launchBtnSpan) launchBtnSpan.textContent = isBS ? 'Enter Battle Setup Map' : 'Launch Campaign';
+        this.updateSetupSummary();
+      };
+
+      document.querySelectorAll('#setup-gamemode-cards .wr-plaque').forEach((btn) => {
+        btn.onclick = () => {
+          this.playSfx('select');
+          document.querySelectorAll('#setup-gamemode-cards .wr-plaque').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          syncGameModeUI(btn.dataset.gamemode);
+        };
+      });
+
+      document.querySelectorAll('#setup-fog-cards .wr-plaque').forEach((btn) => {
+        btn.onclick = () => {
+          this.playSfx('select');
+          document.querySelectorAll('#setup-fog-cards .wr-plaque').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          const noFogInput = document.getElementById('setup-no-fog');
+          if (noFogInput) noFogInput.value = btn.dataset.fog === 'nofog' ? 'true' : 'false';
+        };
+      });
+
+      document.querySelectorAll('#setup-map-cards .wr-plaque').forEach((btn) => {
+        btn.onclick = () => {
+          if (btn.disabled || btn.classList.contains('is-disabled')) return;
+          this.playSfx('select');
+          document.querySelectorAll('#setup-map-cards .wr-plaque').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById('setup-map-mode').value = btn.dataset.map;
+          this.updateSetupSummary();
+        };
+      });
+
+      const bsTerrainSel = document.getElementById('bs-terrain-select');
+      if (bsTerrainSel) bsTerrainSel.onchange = (e) => this.regenerateBattleSetupMap(e.target.value);
+      const bsFogBtn = document.getElementById('btn-bs-fog');
+      if (bsFogBtn) bsFogBtn.onclick = () => this.toggleBattleSetupFog();
+      const bsRegenBtn = document.getElementById('btn-bs-regen');
+      if (bsRegenBtn) bsRegenBtn.onclick = () => this.regenerateBattleSetupMap();
+      const bsUndoBtn = document.getElementById('btn-bs-undo');
+      if (bsUndoBtn) bsUndoBtn.onclick = () => this.undoBattleSetupPlacement();
+      const bsStartBtn = document.getElementById('btn-bs-start');
+      if (bsStartBtn) bsStartBtn.onclick = () => this.finalizeBattleSetupAndPlay();
+      document.querySelectorAll('#setup-terrain-cards .wr-plaque').forEach((btn) => {
+        btn.onclick = () => {
+          if ((document.getElementById('setup-game-mode') || {}).value === 'battle_setup') return;
+          this.playSfx('select');
+          document.querySelectorAll('#setup-terrain-cards .wr-plaque').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById('setup-terrain-pref').value = btn.dataset.terrain;
+          this.updateSetupSummary();
+        };
+      });
+      document.querySelectorAll('#setup-win-cards .wr-plaque').forEach((btn) => {
+        btn.onclick = () => {
+          this.playSfx('select');
+          document.querySelectorAll('#setup-win-cards .wr-plaque').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById('setup-win-cond').value = btn.dataset.win;
+          this.updateSetupSummary();
+        };
+      });
+
+      const staticAddBtn = document.getElementById('btn-add-player');
+      if (staticAddBtn) staticAddBtn.onclick = () => this.addSetupPlayer();
+      document.getElementById('btn-start-local').onclick = () => this.startMatch(false);
+      document.getElementById('btn-host-online').onclick = () => this.startMatch(true);
+      document.getElementById('btn-join-online').onclick = async () => {
+        const code = document.getElementById('join-room-input').value;
+        if (!code.trim()) return;
+        try {
+          await this.joinOnlineRoom(code);
+        } catch (err) {
+          this.showToast(err.message, 'error');
+        }
+      };
+
+      const toggleSideBtn = document.getElementById('btn-toggle-sidebar');
+      if (toggleSideBtn) toggleSideBtn.onclick = () => this.toggleSidebar();
+
+      document.getElementById('btn-enlist').onclick = () => this.openEnlistModal();
+      document.getElementById('btn-general').onclick = () => this.openGeneralModal();
+      document.getElementById('btn-skip-recap').onclick = () => this.stopRecap(false);
+      document.getElementById('btn-end-turn').onclick = () => this.handleEndTurn();
+      document.getElementById('btn-end-spectator').onclick = () => this.endSpectatorGame();
+      document.getElementById('btn-resign').onclick = () => this.openResignModal();
+      document.getElementById('btn-confirm-resign').onclick = () => this.confirmResign();
+      document.getElementById('btn-rules').onclick = () => document.getElementById('rules-modal').classList.remove('hidden');
+
+      document.getElementById('btn-zoom-in').onclick = () => { this.renderer.zoom = Math.min(2.0, this.renderer.zoom * 1.18); };
+      document.getElementById('btn-zoom-out').onclick = () => { this.renderer.zoom = Math.max(0.45, this.renderer.zoom * 0.85); };
+      document.getElementById('btn-center-cap').onclick = () => this.centerOnPlayerCapital(this.ui.viewerPlayerId, true);
+      document.getElementById('btn-next-unit').onclick = () => this.centerOnNextReadyUnit();
+
+      const hordeContBtn = document.getElementById('btn-horde-continue');
+      if (hordeContBtn) hordeContBtn.onclick = () => this.closeHordeRaidModal();
+
+      document.getElementById('btn-pass-ready').onclick = () => this.dismissPassCurtain();
+      document.getElementById('btn-watch-bots').onclick = () => this.enterSpectatorMode();
+      document.getElementById('btn-victory-new').onclick = () => {
+        clearTimeout(this.botTimer);
+        this.ui.spectatorMode = false;
+        document.getElementById('victory-modal').classList.add('hidden');
+        this.openSetupModal();
+      };
+
+      document.getElementById('hud-room-pill').onclick = () => {
+        const url = this.network.getShareUrl();
+        if (navigator.clipboard && url) {
+          navigator.clipboard.writeText(url);
+          this.showToast(`Copied invite link: ${url}`, 'success');
+        }
+      };
+
+      document.querySelectorAll('.modal-close').forEach((btn) => {
+        btn.onclick = () => btn.closest('.modal-backdrop').classList.add('hidden');
+      });
+
+      document.querySelectorAll('.side-tab').forEach((tab) => {
+        tab.onclick = () => {
+          document.querySelectorAll('.side-tab').forEach((t) => t.classList.remove('active'));
+          tab.classList.add('active');
+          const target = tab.dataset.tab;
+          document.querySelectorAll('.side-pane').forEach((p) => p.classList.add('hidden'));
+          document.getElementById(`pane-${target}`).classList.remove('hidden');
+        };
+      });
+
+      const worldToggleBtn = document.getElementById('btn-world-toggle');
+      if (worldToggleBtn) {
+        worldToggleBtn.onclick = () => {
+          this.playSfx('select');
+          if (this.ui.activeWorldId && this.ui.activeWorldId !== 'overworld') {
+            this.switchWorldView('overworld');
+          } else {
+            const uwUnits = this.state
+              ? this.state.units.filter((u) => u.hp > 0 && u.ownerId === this.ui.viewerPlayerId && ENGINE.getUnitWorldId(u) !== 'overworld')
+              : [];
+            if (uwUnits.length > 0) {
+              this.switchWorldView(ENGINE.getUnitWorldId(uwUnits[0]), uwUnits[0].x, uwUnits[0].y);
+              this.selectUnit(uwUnits[0]);
+            }
+          }
+        };
+      }
+
+      const btStrikeBtn = document.getElementById('btn-bt-strike');
+      if (btStrikeBtn) btStrikeBtn.onclick = () => this.handleBossTrialStrike();
+      const btContBtn = document.getElementById('btn-bt-continue');
+      if (btContBtn) btContBtn.onclick = () => this.closeBossTrialModal();
+
+      // Mountain Cave Dungeon Crawler controls
+      const cdResetBtn = document.getElementById('btn-cd-reset');
+      if (cdResetBtn) cdResetBtn.onclick = () => this.resetCaveDungeonPuzzle();
+      const cdInteractBtn = document.getElementById('btn-cd-interact');
+      if (cdInteractBtn) cdInteractBtn.onclick = () => this.triggerCaveDungeonInteract();
+      const cdActionBtn = document.getElementById('btn-cd-action');
+      if (cdActionBtn) cdActionBtn.onclick = () => this.triggerCaveDungeonInteract();
+      const cdShrineCancel = document.getElementById('btn-cd-shrine-cancel');
+      if (cdShrineCancel) cdShrineCancel.onclick = () => this.closeCaveShrinePrompt();
+      const cdShrineEnter = document.getElementById('btn-cd-shrine-enter');
+      if (cdShrineEnter) cdShrineEnter.onclick = () => this.startHadesTrialFromCave();
+      const cdDeathReturn = document.getElementById('btn-cd-death-return');
+      if (cdDeathReturn) cdDeathReturn.onclick = () => this.closeCaveDungeonAfterDeath();
+      document.querySelectorAll('#cave-dungeon-modal .cd-dir-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const d = btn.dataset.dir;
+          if (d === 'up') this.moveCaveDungeonPlayer(0, -1);
+          else if (d === 'down') this.moveCaveDungeonPlayer(0, 1);
+          else if (d === 'left') this.moveCaveDungeonPlayer(-1, 0);
+          else if (d === 'right') this.moveCaveDungeonPlayer(1, 0);
+        };
+      });
+      const cdCanvas = document.getElementById('cd-canvas');
+      if (cdCanvas) {
+        cdCanvas.onclick = (e) => this.handleCaveDungeonCanvasClick(e);
+        cdCanvas.onmousemove = (e) => this.handleCaveDungeonCanvasHover(e);
+        cdCanvas.onmouseleave = () => {
+          if (this.caveDungeonState) this.caveDungeonState.hoverTile = null;
+        };
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (this.bossTrialState && this.bossTrialState.active) {
+          if (e.code === 'Space' || e.key === ' ') {
+            e.preventDefault();
+            if (!e.repeat) {
+              if (this.bossTrialState.finished) this.closeBossTrialModal();
+              else this.handleBossTrialStrike();
+            }
+          } else if (e.key === 'Enter' && this.bossTrialState.finished) {
+            e.preventDefault();
+            this.closeBossTrialModal();
+          }
+          return;
+        }
+        if (this.caveDungeonState && this.caveDungeonState.active) {
+          const cd = this.caveDungeonState;
+          if (cd.dead) {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              this.closeCaveDungeonAfterDeath();
+            }
+            return;
+          }
+          if (cd.shrineModalOpen) {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              this.closeCaveShrinePrompt();
+            } else if (e.key === 'Enter') {
+              e.preventDefault();
+              this.startHadesTrialFromCave();
+            }
+            return;
+          }
+          if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+            e.preventDefault();
+            this.moveCaveDungeonPlayer(0, -1);
+          } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+            e.preventDefault();
+            this.moveCaveDungeonPlayer(0, 1);
+          } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+            e.preventDefault();
+            this.moveCaveDungeonPlayer(-1, 0);
+          } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+            e.preventDefault();
+            this.moveCaveDungeonPlayer(1, 0);
+          } else if (e.key === 'e' || e.key === 'E' || e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            this.triggerCaveDungeonInteract();
+          } else if (e.key === 'r' || e.key === 'R') {
+            e.preventDefault();
+            this.resetCaveDungeonPuzzle();
+          }
+          return;
+        }
+        if (this.splashState.active) {
+          if (this.splashState.namePromptOpen) {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              this.closeSplashNamePrompt();
+            }
+            return;
+          }
+          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+            e.preventDefault();
+            if (!this.splashState.introDone) this.finishSplashIntro();
+            else {
+              this.playSfx('select');
+              this.openSplashNamePrompt();
+            }
+            return;
+          }
+        }
+        if ((this.cutsceneActive || this.capitalCutsceneActive || this.kingCutsceneActive || this.supernaturalActive || this.generalDeathActive) && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) {
+          e.preventDefault();
+          if (this.supernaturalActive) this.closeSupernaturalModal();
+          else if (this.generalDeathActive) this.closeGeneralDeathCutscene();
+          else if (this.kingCutsceneActive) this.closeKingCutscene();
+          else if (this.capitalCutsceneActive) this.closeCapitalCutscene();
+          else this.closeBattleCutscene();
+        }
+      });
+    },
+
+    // ======================== UNDERWORLD SUB-WORLD NAVIGATION ========================
+    switchWorldView(worldId, focusX, focusY) {
+      if (!this.state) return;
+      const targetWorld = worldId || 'overworld';
+      if (targetWorld !== 'overworld' && !(this.state.underworlds && this.state.underworlds[targetWorld])) {
+        return;
+      }
+      this.ui.activeWorldId = targetWorld;
+      this.ui.actionMode = null;
+      this.ui.embarkTiles = [];
+      this.ui.specialTargets = [];
+
+      if (focusX !== undefined && focusY !== undefined) {
+        this.renderer.centerOnTile(focusX, focusY, false);
+      } else if (targetWorld === 'overworld') {
+        const p = ENGINE.getPlayer(this.state, this.ui.viewerPlayerId);
+        if (p && p.capitalPos) this.renderer.centerOnTile(p.capitalPos.x, p.capitalPos.y, false);
+      } else {
+        const uw = this.state.underworlds[targetWorld];
+        const cx = uw.centerPos ? uw.centerPos.x : Math.floor(uw.width / 2);
+        const cy = uw.centerPos ? uw.centerPos.y : Math.floor(uw.height / 2);
+        this.renderer.centerOnTile(cx, cy, false);
+      }
+      this.updateUnderworldBanner();
+      this.updateInspector();
+    },
+
+    updateUnderworldBanner() {
+      const banner = document.getElementById('underworld-banner');
+      if (!banner || !this.state) return;
+      const wid = this.ui.activeWorldId || 'overworld';
+      const badge = document.getElementById('uw-badge');
+      const title = document.getElementById('uw-title');
+      const hint = document.getElementById('uw-hint');
+      const btn = document.getElementById('btn-world-toggle');
+
+      if (wid !== 'overworld') {
+        const uw = this.state.underworlds && this.state.underworlds[wid];
+        banner.classList.remove('hidden', 'compact-pill');
+        if (badge) badge.textContent = '🕳️ UNDERWORLD CAVERN';
+        if (title) title.textContent = uw ? uw.name : 'Subterranean Tunnel';
+        if (hint) hint.textContent = 'Battle foes underground or step onto Gate A / Gate B to emerge on the other side!';
+        if (btn) btn.textContent = '🌍 Return to Overworld';
+        return;
+      }
+
+      // On Overworld: show compact pill if viewer has units emerging from a Mountain Cave next turn
+      const myEmerging = this.state.units.filter(
+        (u) => u.hp > 0 && u.ownerId === this.ui.viewerPlayerId && u.caveEmerging
+      );
+      if (myEmerging.length > 0) {
+        banner.classList.remove('hidden');
+        banner.classList.add('compact-pill');
+        if (badge) badge.textContent = `🕳️ ${myEmerging.length} UNIT${myEmerging.length > 1 ? 'S' : ''} EMERGING FROM CAVE NEXT TURN`;
+        if (title) title.textContent = '';
+        if (hint) hint.textContent = '';
+        if (btn) btn.classList.add('hidden');
+      } else {
+        banner.classList.add('hidden');
+        if (btn) btn.classList.add('hidden');
+      }
+    },
+
+    // ======================== MOUNT OLYMPUS (TITAN), WHIRLPOOL (KRAKEN) & UNDERWORLD (HADES) MINI-GAMES ========================
+    openBossTrialModal(trial, onDone) {
+      if (!trial || !this.state) {
+        if (onDone) onDone();
+        return;
+      }
+      const isTitan = trial.type === 'titan';
+      const isHades = trial.type === 'hades';
+      const modal = document.getElementById('boss-trial-modal');
+      const card = document.getElementById('boss-trial-card');
+      const badge = document.getElementById('bt-badge');
+      const title = document.getElementById('bt-title');
+      const sub = document.getElementById('bt-sub');
+      const bossName = document.getElementById('bt-boss-name');
+      const heroName = document.getElementById('bt-hero-name');
+      const strikeBtn = document.getElementById('btn-bt-strike');
+      const meterWrap = document.getElementById('bt-meter-wrap');
+      const resPanel = document.getElementById('bt-result-panel');
+
+      if (!modal || !card) {
+        ENGINE.resolveBossTrial(this.state, trial.unitId, trial.type, true, trial.x, trial.y, { tunnelRangeId: trial.tunnelRangeId });
+        if (onDone) onDone();
+        return;
+      }
+
+      card.className = `modal-card boss-trial-card ${isTitan ? 'theme-titan' : isHades ? 'theme-hades' : 'theme-kraken'}`;
+      badge.textContent = isTitan
+        ? '⚡ MOUNT OLYMPUS · TITAN TRIAL'
+        : isHades
+        ? '💀 UNDERWORLD · TRIAL OF HADES'
+        : '🌀 ABYSSAL WHIRLPOOL · KRAKEN TRIAL';
+      title.textContent = isTitan
+        ? 'Ascended Mount Olympus — Battle the Titan!'
+        : isHades
+        ? 'Pulled Into the Underworld — Battle Hades!'
+        : 'Pulled Into the Maelstrom — Slay the Kraken!';
+      sub.textContent = isTitan
+        ? 'Hit SPACE in the golden zone to stagger the Titan, then MASH SPACE in Fury Window!'
+        : isHades
+        ? 'Hit SPACE in the amethyst sweet spot to shatter Hades’ Bident, then MASH SPACE in Fury Window — defeat costs -8 HP (lethal if HP hits 0)!'
+        : 'Hit SPACE in the cyan sweet spot to harpoon the Kraken, then MASH SPACE in Fury Window to sink the beast!';
+      bossName.textContent = isTitan ? '🔥 OLYMPIAN TITAN' : isHades ? '💀 HADES · LORD OF THE DEAD' : '🐙 ABYSSAL KRAKEN';
+      heroName.textContent = `🛡️ ${trial.unitName || 'YOUR PLATOON'}`;
+      strikeBtn.textContent = isTitan ? '⚡ LIGHTNING STRIKE! [SPACE]' : isHades ? '💀 STYGIAN STRIKE! [SPACE]' : '🔱 HARPOON VOLLEY! [SPACE]';
+
+      meterWrap.classList.remove('hidden');
+      resPanel.classList.add('hidden');
+      modal.classList.remove('hidden');
+
+      const now = performance.now();
+      this.bossTrialState = {
+        active: true,
+        finished: false,
+        won: false,
+        trial,
+        isTitan,
+        isHades,
+        onDone,
+        bossHp: 100,
+        bossMaxHp: 100,
+        heroHp: 100,
+        heroMaxHp: 100,
+        timeLeft: isHades ? 17.0 : 18.0,
+        needlePos: 0.5, // 0..1
+        needleDir: 1,
+        needleSpeed: isHades ? 1.12 : 1.05,
+        sweetMin: 0.37,
+        sweetMax: 0.63,
+        furyTimer: 0, // >0 means rapid-mash Fury Window!
+        combo: 0,
+        flashTimer: 0,
+        shakeTimer: 0,
+        bossHitAnim: 0,
+        heroHitAnim: 0,
+        callout: isTitan ? 'TIME YOUR SPACEBAR STRIKE!' : isHades ? 'DEFY THE LORD OF THE UNDERWORLD!' : 'TIME YOUR HARPOON STRIKE!',
+        lastTick: now,
+        rafId: null,
+        particles: [],
+      };
+
+      this.playSfx('horn');
+      this.syncBossTrialDOM();
+      const tick = (ts) => {
+        if (!this.bossTrialState || !this.bossTrialState.active) return;
+        const dt = Math.min(0.05, Math.max(0.001, (ts - this.bossTrialState.lastTick) / 1000));
+        this.bossTrialState.lastTick = ts;
+        this.stepBossTrial(dt);
+        this.drawBossTrialArena();
+        if (this.bossTrialState && this.bossTrialState.active) {
+          this.bossTrialState.rafId = requestAnimationFrame(tick);
+        }
+      };
+      this.bossTrialState.rafId = requestAnimationFrame(tick);
+    },
+
+    stepBossTrial(dt) {
+      const bt = this.bossTrialState;
+      if (!bt || bt.finished) return;
+
+      bt.timeLeft = Math.max(0, bt.timeLeft - dt);
+      if (bt.flashTimer > 0) bt.flashTimer = Math.max(0, bt.flashTimer - dt);
+      if (bt.shakeTimer > 0) bt.shakeTimer = Math.max(0, bt.shakeTimer - dt);
+      if (bt.bossHitAnim > 0) bt.bossHitAnim = Math.max(0, bt.bossHitAnim - dt);
+      if (bt.heroHitAnim > 0) bt.heroHitAnim = Math.max(0, bt.heroHitAnim - dt);
+
+      if (bt.furyTimer > 0) {
+        bt.furyTimer = Math.max(0, bt.furyTimer - dt);
+        bt.needlePos = 0.5;
+        if (bt.furyTimer === 0) {
+          bt.callout = bt.isTitan ? 'TITAN RECOVERED! TIME YOUR STRIKE!' : 'KRAKEN DIVING! TIME YOUR HARPOON!';
+        }
+      } else {
+        bt.needlePos += bt.needleDir * bt.needleSpeed * dt;
+        if (bt.needlePos >= 0.98) { bt.needlePos = 0.98; bt.needleDir = -1; }
+        if (bt.needlePos <= 0.02) { bt.needlePos = 0.02; bt.needleDir = 1; }
+      }
+
+      // Update sparks/splashes
+      for (let i = bt.particles.length - 1; i >= 0; i--) {
+        const p = bt.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 260 * dt;
+        p.life -= dt;
+        if (p.life <= 0) bt.particles.splice(i, 1);
+      }
+
+      if (bt.timeLeft <= 0 && !bt.finished) {
+        this.finishBossTrial(false);
+        return;
+      }
+      this.syncBossTrialDOM();
+    },
+
+    handleBossTrialStrike() {
+      const bt = this.bossTrialState;
+      if (!bt || !bt.active || bt.finished) return;
+
+      const spawnSparks = (x, y, color, count) => {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 80 + Math.random() * 210;
+          bt.particles.push({
+            x,
+            y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp - 90,
+            color,
+            size: 2.5 + Math.random() * 4,
+            life: 0.45 + Math.random() * 0.35,
+          });
+        }
+      };
+
+      if (bt.furyTimer > 0) {
+        // FURY MASH MODE: Every Spacebar press hammers rapid damage!
+        bt.combo += 1;
+        const dmg = 5 + Math.min(4, Math.floor(bt.combo / 4));
+        bt.bossHp = Math.max(0, bt.bossHp - dmg);
+        bt.bossHitAnim = 0.16;
+        bt.shakeTimer = 0.14;
+        bt.flashTimer = 0.10;
+        bt.callout = bt.isTitan ? `⚡ FURY MASH! -${dmg} TITAN HP (×${bt.combo})` : `🔱 CANNON FURY! -${dmg} KRAKEN HP (×${bt.combo})`;
+        this.playSfx('hit');
+        spawnSparks(430, 105, bt.isTitan ? '#fde047' : '#22d3ee', 9);
+      } else if (bt.needlePos >= bt.sweetMin && bt.needlePos <= bt.sweetMax) {
+        // PERFECT TIMING STRIKE -> Heavy hit + trigger 3.0s FURY MASH WINDOW!
+        bt.combo += 1;
+        const perfectCenter = Math.abs(bt.needlePos - 0.5) <= 0.05;
+        const dmg = perfectCenter ? 22 : 16;
+        bt.bossHp = Math.max(0, bt.bossHp - dmg);
+        bt.furyTimer = 2.8;
+        bt.needleSpeed = Math.min(1.65, bt.needleSpeed + 0.12);
+        bt.bossHitAnim = 0.32;
+        bt.shakeTimer = 0.28;
+        bt.flashTimer = 0.25;
+        bt.callout = perfectCenter
+          ? `💥 PERFECT CRITICAL! -${dmg} · MASH SPACE NOW!!`
+          : `⚡ STAGGERED! -${dmg} · MASH SPACE NOW!!`;
+        this.playSfx('god_power');
+        spawnSparks(430, 105, bt.isTitan ? '#fef08a' : '#67e8f9', 22);
+      } else {
+        // MISSED TIMING -> Light glancing blow + Boss counter-attack!
+        bt.combo = 0;
+        bt.bossHp = Math.max(1, bt.bossHp - 3);
+        const bossDmg = 18;
+        bt.heroHp = Math.max(0, bt.heroHp - bossDmg);
+        bt.heroHitAnim = 0.32;
+        bt.shakeTimer = 0.22;
+        bt.callout = bt.isTitan ? `🔥 MISSED! TITAN SLAMMED YOU (-${bossDmg} SHIELD)` : `🐙 MISSED! TENTACLE CRUSH (-${bossDmg} HULL)`;
+        this.playSfx('error');
+        spawnSparks(155, 130, '#f87171', 14);
+      }
+
+      if (bt.bossHp <= 0) {
+        this.finishBossTrial(true);
+      } else if (bt.heroHp <= 0) {
+        this.finishBossTrial(false);
+      } else {
+        this.syncBossTrialDOM();
+      }
+    },
+
+    syncBossTrialDOM() {
+      const bt = this.bossTrialState;
+      if (!bt) return;
+      document.getElementById('bt-timer').textContent = `${bt.timeLeft.toFixed(1)}s`;
+      document.getElementById('bt-boss-hp-text').textContent = `${Math.ceil(bt.bossHp)} / ${bt.bossMaxHp}`;
+      document.getElementById('bt-hero-hp-text').textContent = `${Math.ceil(bt.heroHp)} / ${bt.heroMaxHp}`;
+      document.getElementById('bt-boss-hp-fill').style.width = `${Math.max(0, (bt.bossHp / bt.bossMaxHp) * 100)}%`;
+      document.getElementById('bt-hero-hp-fill').style.width = `${Math.max(0, (bt.heroHp / bt.heroMaxHp) * 100)}%`;
+      document.getElementById('bt-callout').textContent = bt.callout;
+      document.getElementById('bt-combo').textContent = `Combo ×${bt.combo}`;
+
+      const needle = document.getElementById('bt-needle');
+      if (needle) needle.style.left = `${(bt.needlePos * 100).toFixed(1)}%`;
+
+      const track = document.querySelector('.bt-meter-track');
+      const pill = document.getElementById('bt-phase-pill');
+      const strikeBtn = document.getElementById('btn-bt-strike');
+      if (bt.furyTimer > 0) {
+        if (track) track.classList.add('fury-mode');
+        if (pill) {
+          pill.classList.add('fury');
+          pill.textContent = `🔥 MASH SPACE! (${bt.furyTimer.toFixed(1)}s)`;
+        }
+        if (strikeBtn) strikeBtn.textContent = '🔥 MASH SPACE!! [RAPID STRIKE]';
+      } else {
+        if (track) track.classList.remove('fury-mode');
+        if (pill) {
+          pill.classList.remove('fury');
+          pill.textContent = '🎯 TIMING STRIKE';
+        }
+        if (strikeBtn) {
+          strikeBtn.textContent = bt.isTitan
+            ? '⚡ LIGHTNING STRIKE! [SPACE]'
+            : bt.isHades
+            ? '💀 STYGIAN STRIKE! [SPACE]'
+            : '🔱 HARPOON VOLLEY! [SPACE]';
+        }
+      }
+    },
+
+    drawBossTrialArena() {
+      const bt = this.bossTrialState;
+      if (!bt) return;
+      const canvas = document.getElementById('boss-arena-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const t = performance.now() * 0.001;
+
+      ctx.save();
+      if (bt.shakeTimer > 0) {
+        const mag = bt.shakeTimer * 24;
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
+
+      if (bt.isTitan) {
+        // MOUNT OLYMPUS SKY & GOLDEN MARBLE TEMPLE ARENA
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, '#0f172a');
+        sky.addColorStop(0.5, '#1e3a5f');
+        sky.addColorStop(1, '#78350f');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+
+        // Glowing sun-aura behind Olympus clouds
+        const sun = ctx.createRadialGradient(w * 0.5, h * 0.25, 10, w * 0.5, h * 0.25, 220);
+        sun.addColorStop(0, 'rgba(254, 240, 138, 0.42)');
+        sun.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        ctx.fillStyle = sun;
+        ctx.fillRect(0, 0, w, h);
+
+        // Greek marble temple pillars silhouette
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.16)';
+        for (const px of [44, 96, 494, 546]) {
+          ctx.fillRect(px, 34, 18, 145);
+          ctx.fillRect(px - 4, 28, 26, 8);
+        }
+
+        // Golden marble cloud floor
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(0, h - 42, w, 42);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(0, h - 32, w, 32);
+
+        // Hero Platoon champion on left
+        const hx = 148 + (bt.heroHitAnim > 0 ? -12 : bt.bossHitAnim > 0 ? 18 : 0);
+        const hy = h - 42;
+        ctx.fillStyle = '#1d4ed8';
+        ctx.beginPath();
+        ctx.roundRect(hx - 18, hy - 54, 36, 42, 8);
+        ctx.fill();
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(hx, hy - 66, 13, 0, Math.PI * 2);
+        ctx.fill();
+        // Glowing golden Zeus spear/shield
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(hx + 16, hy - 44);
+        ctx.lineTo(hx + 46, hy - 74);
+        ctx.stroke();
+
+        // Towering Molten-Bronze Olympian Titan on right
+        const bx = 438 + (bt.bossHitAnim > 0 ? 10 : 0);
+        const by = h - 42 + Math.sin(t * 3.5) * 4;
+        ctx.fillStyle = bt.bossHitAnim > 0 ? '#fef08a' : '#7c2d12';
+        ctx.beginPath();
+        ctx.roundRect(bx - 52, by - 122, 104, 118, 20);
+        ctx.fill();
+        // Molten glowing chest veins
+        ctx.strokeStyle = bt.furyTimer > 0 ? '#38bdf8' : '#fb923c';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(bx - 26, by - 96);
+        ctx.lineTo(bx, by - 64);
+        ctx.lineTo(bx + 26, by - 96);
+        ctx.stroke();
+        // Titan horned head & glowing eyes
+        ctx.fillStyle = bt.bossHitAnim > 0 ? '#fffbeb' : '#9a3412';
+        ctx.beginPath();
+        ctx.arc(bx, by - 134, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = bt.furyTimer > 0 ? '#7dd3fc' : '#fef08a';
+        ctx.beginPath();
+        ctx.arc(bx - 8, by - 137, 4.5, 0, Math.PI * 2);
+        ctx.arc(bx + 8, by - 137, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Lightning bolt arc when hitting Titan!
+        if (bt.bossHitAnim > 0) {
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(hx + 44, hy - 72);
+          ctx.lineTo((hx + bx) * 0.5, 48 + Math.random() * 40);
+          ctx.lineTo(bx, by - 105);
+          ctx.stroke();
+        }
+      } else if (bt.isHades) {
+        // UNDERWORLD RIVER STYX & OBSIDIAN THRONE ROOM ARENA
+        const styxSky = ctx.createLinearGradient(0, 0, 0, h);
+        styxSky.addColorStop(0, '#07040e');
+        styxSky.addColorStop(0.55, '#1e0b36');
+        styxSky.addColorStop(1, '#3b0764');
+        ctx.fillStyle = styxSky;
+        ctx.fillRect(0, 0, w, h);
+
+        // Glowing Stygian violet portal aura behind Hades
+        const aura = ctx.createRadialGradient(w * 0.68, h * 0.42, 12, w * 0.68, h * 0.42, 185);
+        aura.addColorStop(0, 'rgba(192, 132, 252, 0.42)');
+        aura.addColorStop(0.55, 'rgba(126, 34, 206, 0.18)');
+        aura.addColorStop(1, 'rgba(88, 28, 135, 0)');
+        ctx.fillStyle = aura;
+        ctx.fillRect(0, 0, w, h);
+
+        // Jagged obsidian stalactites & basalt pillars
+        ctx.fillStyle = 'rgba(12, 8, 22, 0.85)';
+        for (const px of [38, 102, 488, 550]) {
+          ctx.fillRect(px, 20, 20, 160);
+        }
+        // Cerberus 3 pairs of glowing crimson-violet eyes lurking in the shadows behind Hades
+        const cPulse = 0.65 + Math.sin(t * 4) * 0.25;
+        ctx.fillStyle = `rgba(244, 63, 94, ${cPulse.toFixed(2)})`;
+        for (const [ex, ey] of [[498, 122], [508, 122], [524, 114], [534, 114], [546, 126], [556, 126]]) {
+          ctx.beginPath();
+          ctx.arc(ex, ey, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Drifting ghostly Styx soul wisps
+        for (let sIdx = 0; sIdx < 14; sIdx++) {
+          const sx = ((sIdx * 47 + t * 28) % (w + 20)) - 10;
+          const sy = h - 38 - ((sIdx * 19 + t * 22) % 110) + Math.sin(t * 2 + sIdx) * 8;
+          ctx.fillStyle = 'rgba(216, 180, 254, 0.35)';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2.2 + (sIdx % 3), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Basalt bridge over the glowing River Styx
+        ctx.fillStyle = '#1e1b2e';
+        ctx.fillRect(0, h - 42, w, 42);
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.45)';
+        ctx.fillRect(0, h - 14, w, 14);
+
+        // Hero platoon silhouette on left
+        const hx = 148 + (bt.bossHitAnim > 0 ? 18 : 0) - (bt.heroHitAnim > 0 ? 16 : 0);
+        const hy = h - 42;
+        const fac = DATA.FACTIONS[bt.trial.factionId] || DATA.FACTIONS.denmark;
+        ctx.fillStyle = fac.color;
+        ctx.beginPath();
+        ctx.roundRect(hx - 18, hy - 66, 36, 52, 8);
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(hx, hy - 78, 13, 0, Math.PI * 2);
+        ctx.fill();
+        // Glowing blade
+        ctx.strokeStyle = bt.furyTimer > 0 ? '#f0abfc' : '#e2e8f0';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(hx + 16, hy - 48);
+        ctx.lineTo(hx + 44, hy - 74);
+        ctx.stroke();
+
+        // HADES, LORD OF THE UNDERWORLD (right)
+        const bx = 432 + (bt.bossHitAnim > 0 ? 16 : 0) - (bt.heroHitAnim > 0 ? 18 : 0);
+        const by = h - 42 + Math.sin(t * 2.6) * 4;
+        // Swirling dark obsidian cloak
+        ctx.fillStyle = bt.bossHitAnim > 0 ? '#f5d0fe' : '#140c24';
+        ctx.strokeStyle = '#a855f7';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(bx - 42, by);
+        ctx.lineTo(bx - 30, by - 108);
+        ctx.lineTo(bx + 30, by - 108);
+        ctx.lineTo(bx + 46, by);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Hooded skull visage & blazing amethyst eyes
+        ctx.fillStyle = '#090612';
+        ctx.beginPath();
+        ctx.arc(bx, by - 118, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#c084fc';
+        ctx.stroke();
+        ctx.fillStyle = bt.furyTimer > 0 ? '#fef08a' : '#e879f9';
+        ctx.beginPath();
+        ctx.arc(bx - 8, by - 120, 4.5, 0, Math.PI * 2);
+        ctx.arc(bx + 8, by - 120, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Flaming violet crown spikes
+        ctx.fillStyle = '#c084fc';
+        for (const ox of [-14, -5, 5, 14]) {
+          ctx.beginPath();
+          ctx.moveTo(bx + ox - 4, by - 135);
+          ctx.lineTo(bx + ox, by - 154 - Math.sin(t * 8 + ox) * 4);
+          ctx.lineTo(bx + ox + 4, by - 135);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Hades' Twin-Pronged Bident
+        ctx.strokeStyle = '#d8b4fe';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(bx - 36, by - 8);
+        ctx.lineTo(bx - 52, by - 126);
+        // Two curved prongs
+        ctx.moveTo(bx - 52, by - 126);
+        ctx.lineTo(bx - 64, by - 154);
+        ctx.moveTo(bx - 52, by - 126);
+        ctx.lineTo(bx - 42, by - 156);
+        ctx.stroke();
+
+        // Stygian slash arc when hitting Hades
+        if (bt.bossHitAnim > 0) {
+          ctx.strokeStyle = '#f0abfc';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(hx + 44, hy - 72);
+          ctx.lineTo((hx + bx) * 0.5, 54 + Math.random() * 34);
+          ctx.lineTo(bx, by - 102);
+          ctx.stroke();
+        }
+      } else {
+        // ABYSSAL WHIRLPOOL & KRAKEN STORM SEA ARENA
+        const seaSky = ctx.createLinearGradient(0, 0, 0, h);
+        seaSky.addColorStop(0, '#020617');
+        seaSky.addColorStop(0.55, '#0c233a');
+        seaSky.addColorStop(1, '#083344');
+        ctx.fillStyle = seaSky;
+        ctx.fillRect(0, 0, w, h);
+
+        // Slanted storm rain streaks
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.22)';
+        ctx.lineWidth = 1.3;
+        for (let r = 0; r < 22; r++) {
+          const rx = ((r * 37 + t * 180) % (w + 40)) - 20;
+          const ry = ((r * 29 + t * 280) % h);
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 8, ry + 18);
+          ctx.stroke();
+        }
+
+        // Churning whirlpool waves at bottom
+        ctx.fillStyle = '#0e4a6b';
+        ctx.fillRect(0, h - 54, w, 54);
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+        ctx.lineWidth = 2.5;
+        for (let ring = 0; ring < 3; ring++) {
+          ctx.beginPath();
+          ctx.ellipse(w * 0.5, h - 22, 120 + ring * 70, 14 + ring * 5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Player Warship tossing on waves (left)
+        const sx = 142 + (bt.heroHitAnim > 0 ? -12 : bt.bossHitAnim > 0 ? 14 : 0);
+        const sy = h - 50 + Math.sin(t * 4.2) * 5;
+        ctx.fillStyle = '#78350f';
+        ctx.beginPath();
+        ctx.moveTo(sx - 44, sy - 8);
+        ctx.lineTo(sx + 44, sy - 8);
+        ctx.lineTo(sx + 28, sy + 14);
+        ctx.lineTo(sx - 28, sy + 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 64);
+        ctx.lineTo(sx + 30, sy - 16);
+        ctx.lineTo(sx - 18, sy - 16);
+        ctx.closePath();
+        ctx.fill();
+
+        // Giant Abyssal Kraken dome & writhing tentacles (right)
+        const kx = 438 + (bt.bossHitAnim > 0 ? 10 : 0);
+        const ky = h - 52 + Math.sin(t * 3.0) * 6;
+        // 5 writhing tentacles
+        ctx.strokeStyle = bt.bossHitAnim > 0 ? '#67e8f9' : '#6b21a8';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 5; i++) {
+          const offset = (i - 2) * 32;
+          const sway = Math.sin(t * 4.8 + i * 1.4) * 22;
+          ctx.beginPath();
+          ctx.moveTo(kx + offset * 0.6, ky + 6);
+          ctx.quadraticCurveTo(kx + offset + sway, ky - 56, kx + offset * 1.15 - sway * 0.7, ky - 102 - (i % 2) * 24);
+          ctx.stroke();
+        }
+        // Kraken mantle head & glowing abyssal eyes
+        ctx.fillStyle = bt.bossHitAnim > 0 ? '#cffafe' : '#581c87';
+        ctx.beginPath();
+        ctx.ellipse(kx, ky - 52, 46, 54, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = bt.furyTimer > 0 ? '#fde047' : '#22d3ee';
+        ctx.beginPath();
+        ctx.arc(kx - 16, ky - 38, 6.5, 0, Math.PI * 2);
+        ctx.arc(kx + 16, ky - 38, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Harpoon / tidal lightning arc when hitting Kraken!
+        if (bt.bossHitAnim > 0) {
+          ctx.strokeStyle = '#67e8f9';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(sx + 36, sy - 22);
+          ctx.lineTo(kx - 14, ky - 48);
+          ctx.stroke();
+        }
+      }
+
+      // Draw hit particles
+      for (const p of bt.particles) {
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.8));
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      if (bt.flashTimer > 0) {
+        ctx.fillStyle = bt.isTitan
+          ? `rgba(254, 240, 138, ${(bt.flashTimer * 1.4).toFixed(2)})`
+          : bt.isHades
+          ? `rgba(232, 121, 249, ${(bt.flashTimer * 1.4).toFixed(2)})`
+          : `rgba(103, 232, 249, ${(bt.flashTimer * 1.4).toFixed(2)})`;
+        ctx.fillRect(0, 0, w, h);
+      }
+      ctx.restore();
+    },
+
+    finishBossTrial(won) {
+      const bt = this.bossTrialState;
+      if (!bt || bt.finished) return;
+      bt.finished = true;
+      bt.won = won;
+      bt.furyTimer = 0;
+
+      const res = ENGINE.resolveBossTrial(
+        this.state,
+        bt.trial.unitId,
+        bt.trial.type,
+        won,
+        bt.trial.x,
+        bt.trial.y,
+        { tunnelRangeId: bt.trial.tunnelRangeId }
+      );
+      bt.resolveResult = res;
+      this.syncBossTrialDOM();
+
+      document.getElementById('bt-meter-wrap').classList.add('hidden');
+      const panel = document.getElementById('bt-result-panel');
+      const rTitle = document.getElementById('bt-result-title');
+      const rDesc = document.getElementById('bt-result-desc');
+      const cBtn = document.getElementById('btn-bt-continue');
+
+      if (won && res && res.power) {
+        this.playSfx('victory');
+        rTitle.textContent = bt.isTitan
+          ? `⚡ TITAN VANQUISHED! Claimed ${res.power.name}!`
+          : bt.isHades
+          ? `💀 HADES DEFEATED! Claimed ${res.power.name}!`
+          : `🔱 KRAKEN SLAIN! Claimed ${res.power.name}!`;
+        rDesc.textContent = `${bt.trial.unitName} earned ${res.power.buffSummary}, +${res.goldGain} Gold, and a Full Heal!`;
+        cBtn.textContent = bt.isHades ? '💀 Claim Power & Return to Cavern ▶' : `${res.power.icon} Claim Power & Return ▶`;
+      } else {
+        this.playSfx('defeat');
+        if (bt.isHades && res && res.died) {
+          rTitle.textContent = '💀 CLAIMED BY HADES!';
+          rDesc.textContent = `${bt.trial.unitName} fell to the Lord of the Underworld (-${res.damage} HP) and is lost forever.`;
+          cBtn.textContent = 'Return to Overworld ▶';
+        } else if (bt.isHades) {
+          rTitle.textContent = '💀 Battered by Hades’ Bident!';
+          rDesc.textContent = `${bt.trial.unitName} took -${(res && res.damage) || 8} HP and staggered back into the mountain cave!`;
+          cBtn.textContent = 'Return to Cavern ▶';
+        } else {
+          rTitle.textContent = bt.isTitan ? '🔥 Repelled From Mount Olympus!' : '🐙 Battered by the Abyssal Kraken!';
+          rDesc.textContent = `${bt.trial.unitName} took -${(res && res.damage) || 5} HP and retreated to regroup. Recover and challenge again!`;
+          cBtn.textContent = 'Retreat to Map ▶';
+        }
+      }
+      panel.classList.remove('hidden');
+    },
+
+    closeBossTrialModal() {
+      const bt = this.bossTrialState;
+      if (!bt) return;
+      if (bt.rafId) cancelAnimationFrame(bt.rafId);
+      const onDone = bt.onDone;
+      const res = bt.resolveResult || null;
+      const unitId = bt.trial ? bt.trial.unitId : null;
+      const isHades = bt.isHades;
+      this.bossTrialState = null;
+      const modal = document.getElementById('boss-trial-modal');
+      if (modal) modal.classList.add('hidden');
+      if (!isHades && unitId) {
+        const u = ENGINE.getUnit(this.state, unitId);
+        if (u) this.selectUnit(u);
+      }
+      this.updateAllHUD();
+      if (onDone) onDone(res);
+    },
+
+    // ======================== MOUNTAIN CAVE DUNGEON CRAWLER (FULL-SCREEN ISOMETRIC 3D) ========================
+    openCaveDungeon(unitId, enterInfo, onDone) {
+      const unit = ENGINE.getUnit(this.state, unitId);
+      const rangeId = enterInfo && (enterInfo.tunnelRangeId || enterInfo.worldId);
+      const uw = rangeId && this.state && this.state.underworlds ? this.state.underworlds[rangeId] : null;
+      if (!unit || !uw || !uw.dungeon) {
+        if (onDone) onDone();
+        return;
+      }
+
+      if (this.caveDungeonState && this.caveDungeonState.rafId) {
+        cancelAnimationFrame(this.caveDungeonState.rafId);
+      }
+
+      const d = uw.dungeon;
+      const fromSide = enterInfo.fromSide === 'B' ? 'B' : 'A';
+      const startPortal = fromSide === 'B' ? d.portalB : d.portalA;
+      const player = ENGINE.getPlayer(this.state, unit.ownerId);
+      const faction = DATA.FACTIONS[player ? player.factionId : 'denmark'] || DATA.FACTIONS.denmark;
+
+      const cloneBoulders = () =>
+        (d.boulders || []).map((b) => ({
+          id: b.id,
+          x: b.homeX,
+          y: b.homeY,
+          visX: b.homeX,
+          visY: b.homeY,
+          homeX: b.homeX,
+          homeY: b.homeY,
+        }));
+      const cloneBats = () => (d.bats || []).map((b) => ({ ...b, hitCd: 0 }));
+      const cloneBlobs = () =>
+        (d.blobs || d.traps || []).map((bl, idx) => ({
+          id: bl.id || `blob_${idx}`,
+          x: bl.homeX !== undefined ? bl.homeX : bl.x,
+          y: bl.homeY !== undefined ? bl.homeY : bl.y,
+          homeX: bl.homeX !== undefined ? bl.homeX : bl.x,
+          homeY: bl.homeY !== undefined ? bl.homeY : bl.y,
+          fromX: bl.homeX !== undefined ? bl.homeX : bl.x,
+          fromY: bl.homeY !== undefined ? bl.homeY : bl.y,
+          toX: bl.homeX !== undefined ? bl.homeX : bl.x,
+          toY: bl.homeY !== undefined ? bl.homeY : bl.y,
+          visX: bl.homeX !== undefined ? bl.homeX : bl.x,
+          visY: bl.homeY !== undefined ? bl.homeY : bl.y,
+          jumpZ: 0,
+          state: 'idle', // 'idle' | 'windup' | 'jump'
+          timer: 0.7 + ((idx * 0.53) % 1.15),
+          splash: 0,
+          hitCd: 0,
+        }));
+
+      this.caveDungeonState = {
+        active: true,
+        paused: false,
+        dead: false,
+        shrineModalOpen: false,
+        unitId: unit.id,
+        unitName: unit.name,
+        classId: unit.classId,
+        faction,
+        rangeId,
+        caveName: uw.name || 'Mountain Cavern',
+        themeName: d.themeName || 'Cavern Labyrinth',
+        entranceAName: (uw.entranceA && uw.entranceA.gateLabel) || 'West Gate',
+        entranceBName: (uw.entranceB && uw.entranceB.gateLabel) || 'East Gate',
+        dungeon: d,
+        width: d.width,
+        height: d.height,
+        fromSide,
+        spawnX: startPortal.x,
+        spawnY: startPortal.y,
+        px: startPortal.x,
+        py: startPortal.y,
+        visX: startPortal.x,
+        visY: startPortal.y,
+        hp: unit.hp,
+        maxHp: unit.maxHp,
+        invulnTimer: 0.45,
+        shakeTimer: 0,
+        damageFlash: 0,
+        standingCrackedKey: null,
+        collapsed: new Set(),
+        explored: new Set(),
+        boulders: cloneBoulders(),
+        bats: cloneBats(),
+        blobs: cloneBlobs(),
+        gatesSolved: Boolean(d.gatesSolved),
+        vaultSolved: Boolean(d.vaultSolved),
+        vaultClaimed: Boolean(d.vaultClaimed || (d.vaultGold && d.vaultGold.claimed)),
+        shrineDiscovered: Boolean(d.shrine && d.shrine.discovered),
+        hadesDefeated: Boolean(d.hadesDefeated),
+        hoverTile: null,
+        isoMetrics: null,
+        floatingTexts: [],
+        time: 0,
+        lastTick: performance.now(),
+        rafId: null,
+        onDone,
+      };
+
+      const cd = this.caveDungeonState;
+      this.revealCaveTorchlight(cd.px, cd.py);
+
+      const titleEl = document.getElementById('cd-title');
+      if (titleEl) titleEl.textContent = `${cd.caveName} — ${cd.themeName}`;
+      const subEl = document.getElementById('cd-sub');
+      if (subEl) {
+        subEl.textContent = `Entered via ${fromSide === 'B' ? cd.entranceBName : cd.entranceAName} · Push a boulder onto the Cyan Plate to unlock the Main Gate`;
+      }
+
+      document.getElementById('cd-shrine-modal')?.classList.add('hidden');
+      document.getElementById('cd-death-overlay')?.classList.add('hidden');
+      const resetBtn = document.getElementById('btn-cd-reset');
+      if (resetBtn) resetBtn.disabled = false;
+
+      document.getElementById('cave-dungeon-modal')?.classList.remove('hidden');
+      this.playSfx('tile');
+      this.syncCaveDungeonDOM();
+
+      const tick = (ts) => {
+        if (!this.caveDungeonState || !this.caveDungeonState.active) return;
+        const dt = Math.min(0.05, Math.max(0.001, (ts - this.caveDungeonState.lastTick) / 1000));
+        this.caveDungeonState.lastTick = ts;
+        if (!this.caveDungeonState.paused && !this.caveDungeonState.dead && !this.caveDungeonState.shrineModalOpen) {
+          this.stepCaveDungeon(dt);
+        }
+        this.drawCaveDungeonCanvas();
+        if (this.caveDungeonState && this.caveDungeonState.active) {
+          this.caveDungeonState.rafId = requestAnimationFrame(tick);
+        }
+      };
+      cd.rafId = requestAnimationFrame(tick);
+    },
+
+    isCaveGateClosedAt(cd, x, y) {
+      const d = cd.dungeon;
+      const g = (d.gates || []).find((gt) => gt.x === x && gt.y === y);
+      if (!g) return false;
+      if (g.kind === 'vault') return !cd.vaultSolved;
+      return !cd.gatesSolved;
+    },
+
+    revealCaveTorchlight(cx, cy) {
+      const cd = this.caveDungeonState;
+      if (!cd) return;
+      for (let dy = -5; dy <= 5; dy++) {
+        for (let dx = -5; dx <= 5; dx++) {
+          if (dx * dx + dy * dy <= 24) {
+            const nx = cx + dx;
+            const ny = cy + dy;
+            if (nx >= 0 && ny >= 0 && nx < cd.width && ny < cd.height) {
+              cd.explored.add(`${nx},${ny}`);
+            }
+          }
+        }
+      }
+      if (cd.dungeon.shrine && Math.hypot(cd.dungeon.shrine.x - cx, cd.dungeon.shrine.y - cy) <= 3.5) {
+        cd.shrineDiscovered = true;
+      }
+    },
+
+    addCaveFloatText(x, y, text, color) {
+      const cd = this.caveDungeonState;
+      if (!cd) return;
+      cd.floatingTexts.push({ x, y, lift: 0, text, color: color || '#fde68a', life: 1.5 });
+    },
+
+    getCaveInteractionContext() {
+      const cd = this.caveDungeonState;
+      if (!cd || cd.dead) return null;
+      const d = cd.dungeon;
+      if (cd.px === d.portalA.x && cd.py === d.portalA.y) {
+        return {
+          kind: 'exit',
+          side: 'A',
+          label: `Exit to Overworld (${cd.entranceAName})`,
+          text: `☀️ Standing on ${cd.entranceAName} — exit now (ends unit's turn; pops out next turn)`,
+        };
+      }
+      if (cd.px === d.portalB.x && cd.py === d.portalB.y) {
+        return {
+          kind: 'exit',
+          side: 'B',
+          label: `Exit to Overworld (${cd.entranceBName})`,
+          text: `☀️ Standing on ${cd.entranceBName} — exit now (ends unit's turn; pops out next turn)`,
+        };
+      }
+      if (d.shrine) {
+        const dist = Math.abs(cd.px - d.shrine.x) + Math.abs(cd.py - d.shrine.y);
+        if (dist === 1) {
+          if (cd.hadesDefeated) {
+            return {
+              kind: 'shrine_done',
+              label: 'Inspect Stele [E]',
+              text: '🪨 The cracked Obsidian Stele lies silent — Hades has already been bested in this cavern.',
+            };
+          }
+          return {
+            kind: 'shrine',
+            label: '✨ Interact [E]',
+            text: '👁️ Faint cold mist rises from a cracked Obsidian Stele etched with Greek runes...',
+          };
+        }
+      }
+      return null;
+    },
+
+    syncCaveDungeonDOM() {
+      const cd = this.caveDungeonState;
+      if (!cd) return;
+      const nameEl = document.getElementById('cd-unit-name');
+      const hpText = document.getElementById('cd-hp-text');
+      const hpFill = document.getElementById('cd-hp-fill');
+      const resetBtn = document.getElementById('btn-cd-reset');
+      const mainPill = document.getElementById('cd-pill-main-gate');
+      const vaultPill = document.getElementById('cd-pill-vault');
+
+      if (nameEl) nameEl.textContent = cd.unitName;
+      const pct = Math.max(0, Math.min(100, (cd.hp / Math.max(1, cd.maxHp)) * 100));
+      const isLow = pct <= 40;
+      if (hpText) {
+        hpText.textContent = `${cd.hp} / ${cd.maxHp} HP`;
+        hpText.classList.toggle('is-low', isLow);
+      }
+      if (hpFill) {
+        hpFill.style.width = `${pct.toFixed(1)}%`;
+        hpFill.classList.toggle('is-low', isLow);
+      }
+      if (resetBtn) resetBtn.disabled = cd.dead;
+
+      if (mainPill) {
+        mainPill.textContent = cd.gatesSolved ? '🔓 Main Gate: Open' : '⛓️ Main Gate: Locked';
+        mainPill.className = `cd-pill ${cd.gatesSolved ? 'is-open' : 'is-locked'}`;
+      }
+      if (vaultPill) {
+        const amt = (cd.dungeon.vaultGold && cd.dungeon.vaultGold.amount) || 6;
+        if (cd.vaultClaimed) {
+          vaultPill.textContent = `💰 Gold Vault: +${amt}g Claimed`;
+          vaultPill.className = 'cd-pill is-claimed';
+        } else if (cd.vaultSolved) {
+          vaultPill.textContent = `💰 Gold Vault: Open (+${amt}g!)`;
+          vaultPill.className = 'cd-pill is-open';
+        } else {
+          vaultPill.textContent = `💰 Gold Vault: Sealed (+${amt}g)`;
+          vaultPill.className = 'cd-pill is-vault';
+        }
+      }
+
+      const ctx = this.getCaveInteractionContext();
+      const promptBar = document.getElementById('cd-prompt-bar');
+      const promptText = document.getElementById('cd-prompt-text');
+      const interactBtn = document.getElementById('btn-cd-interact');
+      const actionBtn = document.getElementById('btn-cd-action');
+      if (ctx) {
+        if (promptBar) {
+          promptBar.classList.remove('hidden');
+          promptBar.classList.toggle('is-exit', ctx.kind === 'exit');
+        }
+        if (promptText) promptText.textContent = ctx.text;
+        if (interactBtn) interactBtn.textContent = ctx.kind === 'exit' ? '☀️ Exit Cave [E]' : ctx.label;
+        if (actionBtn) {
+          actionBtn.disabled = false;
+          actionBtn.textContent = ctx.kind === 'exit' ? '☀️ Exit [E]' : '✨ Interact [E]';
+        }
+      } else {
+        if (promptBar) promptBar.classList.add('hidden');
+        if (actionBtn) {
+          actionBtn.disabled = true;
+          actionBtn.textContent = 'Interact [E]';
+        }
+      }
+    },
+
+    resetCaveDungeonPuzzle() {
+      const cd = this.caveDungeonState;
+      if (!cd || !cd.active || cd.dead || cd.paused) return;
+      // Resets boulders, collapsed floors, blobs, and position to entry portal — NEVER restores HP!
+      cd.boulders = (cd.dungeon.boulders || []).map((b) => ({
+        id: b.id,
+        x: b.homeX,
+        y: b.homeY,
+        visX: b.homeX,
+        visY: b.homeY,
+        homeX: b.homeX,
+        homeY: b.homeY,
+      }));
+      for (const bl of cd.blobs) {
+        bl.x = bl.homeX;
+        bl.y = bl.homeY;
+        bl.fromX = bl.homeX;
+        bl.fromY = bl.homeY;
+        bl.toX = bl.homeX;
+        bl.toY = bl.homeY;
+        bl.visX = bl.homeX;
+        bl.visY = bl.homeY;
+        bl.jumpZ = 0;
+        bl.state = 'idle';
+        bl.timer = 1.1;
+      }
+      cd.collapsed.clear();
+      cd.standingCrackedKey = null;
+      cd.px = cd.spawnX;
+      cd.py = cd.spawnY;
+      cd.visX = cd.spawnX;
+      cd.visY = cd.spawnY;
+      this.playSfx('tile');
+      this.addCaveFloatText(cd.px, cd.py, '🔄 Puzzle Reset', '#fde68a');
+      this.syncCaveDungeonDOM();
+    },
+
+    caveScreenToGrid(clientX, clientY) {
+      const cd = this.caveDungeonState;
+      if (!cd || !cd.isoMetrics) return null;
+      const canvas = document.getElementById('cd-canvas');
+      if (!canvas) return null;
+      const rect = canvas.getBoundingClientRect();
+      const mx = clientX - rect.left;
+      const my = clientY - rect.top;
+      const { originX, originY, hw, hh } = cd.isoMetrics;
+      const rx = (mx - originX) / hw;
+      const ry = (my - originY) / hh;
+      const gx = Math.floor((rx + ry) / 2);
+      const gy = Math.floor((ry - rx) / 2);
+      if (gx < 0 || gy < 0 || gx >= cd.width || gy >= cd.height) return null;
+      return { x: gx, y: gy };
+    },
+
+    handleCaveDungeonCanvasHover(e) {
+      const cd = this.caveDungeonState;
+      if (!cd || !cd.active) return;
+      cd.hoverTile = this.caveScreenToGrid(e.clientX, e.clientY);
+    },
+
+    handleCaveDungeonCanvasClick(e) {
+      const cd = this.caveDungeonState;
+      if (!cd || !cd.active || cd.dead || cd.paused || cd.shrineModalOpen) return;
+      const picked = this.caveScreenToGrid(e.clientX, e.clientY);
+      if (!picked) return;
+      const tx = picked.x;
+      const ty = picked.y;
+
+      // Clicking the portal you're standing on, or clicking the adjacent shrine, interacts immediately!
+      const ctx = this.getCaveInteractionContext();
+      if (ctx && ctx.kind === 'exit' && tx === cd.px && ty === cd.py) {
+        this.triggerCaveDungeonInteract();
+        return;
+      }
+      if (ctx && (ctx.kind === 'shrine' || ctx.kind === 'shrine_done') && cd.dungeon.shrine && tx === cd.dungeon.shrine.x && ty === cd.dungeon.shrine.y) {
+        this.triggerCaveDungeonInteract();
+        return;
+      }
+
+      const dx = tx - cd.px;
+      const dy = ty - cd.py;
+      if (dx === 0 && dy === 0) return;
+
+      // Direct orthogonal neighbor -> step or push immediately
+      if (Math.abs(dx) + Math.abs(dy) === 1) {
+        this.moveCaveDungeonPlayer(dx, dy);
+        return;
+      }
+
+      // Otherwise take 1 smart BFS step along the shortest open path toward the clicked tile!
+      const d = cd.dungeon;
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const q = [{ x: cd.px, y: cd.py, first: null }];
+      const seen = new Set([`${cd.px},${cd.py}`]);
+      let stepDir = null;
+      while (q.length > 0) {
+        const cur = q.shift();
+        if (cur.x === tx && cur.y === ty) {
+          stepDir = cur.first;
+          break;
+        }
+        for (const [ox, oy] of dirs) {
+          const nx = cur.x + ox;
+          const ny = cur.y + oy;
+          if (nx < 0 || ny < 0 || nx >= cd.width || ny >= cd.height) continue;
+          const nk = `${nx},${ny}`;
+          if (seen.has(nk)) continue;
+          if (d.grid[ny][nx] === 'wall') continue;
+          if (this.isCaveGateClosedAt(cd, nx, ny)) continue;
+          if (cd.collapsed.has(nk)) continue;
+          if (d.shrine && nx === d.shrine.x && ny === d.shrine.y && !(nx === tx && ny === ty)) continue;
+          if (cd.boulders.some((b) => b.x === nx && b.y === ny) && !(nx === tx && ny === ty)) continue;
+          seen.add(nk);
+          q.push({ x: nx, y: ny, first: cur.first || [ox, oy] });
+        }
+      }
+      if (stepDir) {
+        this.moveCaveDungeonPlayer(stepDir[0], stepDir[1]);
+      } else if (Math.abs(dx) >= Math.abs(dy)) {
+        this.moveCaveDungeonPlayer(Math.sign(dx), 0);
+      } else {
+        this.moveCaveDungeonPlayer(0, Math.sign(dy));
+      }
+    },
+
+    moveCaveDungeonPlayer(dx, dy) {
+      const cd = this.caveDungeonState;
+      if (!cd || !cd.active || cd.dead || cd.paused || cd.shrineModalOpen) return;
+      const d = cd.dungeon;
+      const nx = cd.px + dx;
+      const ny = cd.py + dy;
+      if (nx < 0 || ny < 0 || nx >= cd.width || ny >= cd.height) return;
+      if (d.grid[ny][nx] === 'wall') return;
+
+      // Cannot walk onto the Obsidian Stele directly — interact adjacent!
+      if (d.shrine && nx === d.shrine.x && ny === d.shrine.y) {
+        this.triggerCaveDungeonInteract();
+        return;
+      }
+
+      // Closed Main Gate or Vault Gate blocks movement
+      const gateHere = (d.gates || []).find((g) => g.x === nx && g.y === ny);
+      if (gateHere) {
+        const isVault = gateHere.kind === 'vault';
+        if ((isVault && !cd.vaultSolved) || (!isVault && !cd.gatesSolved)) {
+          this.playSfx('error');
+          this.addCaveFloatText(
+            nx,
+            ny,
+            isVault ? '🔒 Push 🪨 onto Gold Plate!' : '⛓️ Push 🪨 onto Cyan Plate!',
+            isVault ? '#fde047' : '#67e8f9'
+          );
+          return;
+        }
+      }
+
+      // Check for pushable boulder at (nx, ny)
+      const boulder = cd.boulders.find((b) => b.x === nx && b.y === ny);
+      if (boulder) {
+        const bx = nx + dx;
+        const by = ny + dy;
+        const blockedByWall = bx < 0 || by < 0 || bx >= cd.width || by >= cd.height || d.grid[by][bx] === 'wall';
+        const blockedByGate = this.isCaveGateClosedAt(cd, bx, by);
+        const blockedByBoulder = cd.boulders.some((b) => b.x === bx && b.y === by);
+        const blockedByShrine = d.shrine && bx === d.shrine.x && by === d.shrine.y;
+        const blockedByGold = d.vaultGold && !cd.vaultClaimed && bx === d.vaultGold.x && by === d.vaultGold.y;
+        const blockedByPortal = (bx === d.portalA.x && by === d.portalA.y) || (bx === d.portalB.x && by === d.portalB.y);
+        const blockedByChasm = cd.collapsed.has(`${bx},${by}`);
+        if (blockedByWall || blockedByGate || blockedByBoulder || blockedByShrine || blockedByGold || blockedByPortal || blockedByChasm) {
+          this.playSfx('error');
+          return;
+        }
+        boulder.x = bx;
+        boulder.y = by;
+        this.playSfx('move');
+
+        // Check if boulder activated a Cyan Main Plate or a Golden Vault Plate!
+        const plate = (d.plates || []).find((p) => p.x === bx && p.y === by);
+        if (plate) {
+          if (plate.kind === 'vault' && !cd.vaultSolved) {
+            cd.vaultSolved = true;
+            this.playSfx('capture');
+            cd.shakeTimer = 0.35;
+            this.addCaveFloatText(bx, by, '💰 GOLD VAULT UNLOCKED!', '#fde047');
+          } else if (plate.kind !== 'vault' && !cd.gatesSolved) {
+            cd.gatesSolved = true;
+            this.playSfx('capture');
+            cd.shakeTimer = 0.38;
+            this.addCaveFloatText(bx, by, '🔓 MAIN GATE OPENED!', '#67e8f9');
+          }
+        }
+      }
+
+      // If stepping OFF a cracked floor tile, it collapses into an abyss!
+      if (cd.standingCrackedKey) {
+        cd.collapsed.add(cd.standingCrackedKey);
+        cd.standingCrackedKey = null;
+      }
+
+      cd.px = nx;
+      cd.py = ny;
+      this.revealCaveTorchlight(nx, ny);
+      if (!boulder) this.playSfx('tile');
+
+      // Claim Vault Gold Hoard!
+      if (d.vaultGold && !cd.vaultClaimed && nx === d.vaultGold.x && ny === d.vaultGold.y) {
+        cd.vaultClaimed = true;
+        const amt = d.vaultGold.amount || 6;
+        this.playSfx('gold');
+        this.addCaveFloatText(nx, ny, `💰 +${amt} GOLD HOARD!`, '#fde047');
+      }
+
+      // Stepping into a collapsed chasm -> fall, take -3 HP, respawn at entry ledge!
+      if (cd.collapsed.has(`${nx},${ny}`)) {
+        this.damageCaveDungeonPlayer(3, 'fell into a crumbling chasm', true);
+        return;
+      }
+
+      // Stepping onto an intact cracked floor -> starts shaking!
+      if (d.cracked.some((c) => c.x === nx && c.y === ny)) {
+        cd.standingCrackedKey = `${nx},${ny}`;
+        this.addCaveFloatText(nx, ny, '⚠️ Cracking...', '#fbbf24');
+      }
+
+      this.syncCaveDungeonDOM();
+    },
+
+    damageCaveDungeonPlayer(amount, cause, fellInChasm) {
+      const cd = this.caveDungeonState;
+      if (!cd || cd.dead) return;
+      if (!fellInChasm && cd.invulnTimer > 0) return;
+
+      cd.hp = Math.max(0, cd.hp - amount);
+      cd.invulnTimer = 0.95;
+      cd.shakeTimer = 0.32;
+      cd.damageFlash = 0.4;
+      this.playSfx('attack');
+      this.addCaveFloatText(cd.px, cd.py, `-${amount} HP`, '#f87171');
+
+      const unit = ENGINE.getUnit(this.state, cd.unitId);
+      if (unit) unit.hp = cd.hp;
+
+      if (cd.hp <= 0) {
+        this.triggerCaveDungeonDeath(cause);
+        return;
+      }
+
+      if (fellInChasm) {
+        cd.standingCrackedKey = null;
+        cd.px = cd.spawnX;
+        cd.py = cd.spawnY;
+        cd.visX = cd.spawnX;
+        cd.visY = cd.spawnY;
+        this.addCaveFloatText(cd.px, cd.py, '🕳️ Fell! -3 HP', '#fca5a5');
+      }
+      this.syncCaveDungeonDOM();
+    },
+
+    triggerCaveDungeonInteract() {
+      const cd = this.caveDungeonState;
+      if (!cd || !cd.active || cd.dead || cd.paused) return;
+      const ctx = this.getCaveInteractionContext();
+      if (!ctx) return;
+
+      if (ctx.kind === 'exit') {
+        this.finishCaveDungeonExit(ctx.side);
+      } else if (ctx.kind === 'shrine') {
+        this.openCaveShrinePrompt();
+      } else if (ctx.kind === 'shrine_done') {
+        this.playSfx('tile');
+        this.addCaveFloatText(cd.px, cd.py, 'Stele is silent...', '#c084fc');
+      }
+    },
+
+    openCaveShrinePrompt() {
+      const cd = this.caveDungeonState;
+      if (!cd || cd.dead) return;
+      cd.shrineModalOpen = true;
+      cd.shrineDiscovered = true;
+      this.playSfx('god_power');
+      document.getElementById('cd-shrine-modal')?.classList.remove('hidden');
+    },
+
+    closeCaveShrinePrompt() {
+      const cd = this.caveDungeonState;
+      if (!cd) return;
+      cd.shrineModalOpen = false;
+      document.getElementById('cd-shrine-modal')?.classList.add('hidden');
+    },
+
+    startHadesTrialFromCave() {
+      const cd = this.caveDungeonState;
+      if (!cd || cd.dead) return;
+      this.closeCaveShrinePrompt();
+      cd.paused = true;
+
+      const unit = ENGINE.getUnit(this.state, cd.unitId);
+      if (unit) unit.hp = cd.hp;
+
+      const trial = {
+        type: 'hades',
+        unitId: cd.unitId,
+        unitName: cd.unitName,
+        factionId: cd.faction.id,
+        tunnelRangeId: cd.rangeId,
+        x: unit ? unit.x : 0,
+        y: unit ? unit.y : 0,
+        siteName: 'Underworld — River Styx',
+      };
+
+      this.openBossTrialModal(trial, (res) => {
+        if (!this.caveDungeonState) return;
+        this.caveDungeonState.paused = false;
+        this.caveDungeonState.lastTick = performance.now();
+
+        if (res && res.won) {
+          this.caveDungeonState.hadesDefeated = true;
+          const uNow = ENGINE.getUnit(this.state, this.caveDungeonState.unitId);
+          this.caveDungeonState.hp = uNow ? uNow.hp : this.caveDungeonState.maxHp;
+          this.addCaveFloatText(this.caveDungeonState.px, this.caveDungeonState.py, '💀 HADES VANQUISHED!', '#f0abfc');
+          this.syncCaveDungeonDOM();
+        } else if (res && res.died) {
+          this.caveDungeonState.hp = 0;
+          this.caveDungeonState.dead = true;
+          this.closeCaveDungeonAfterDeath(res.generalDeaths || []);
+        } else {
+          const uNow = ENGINE.getUnit(this.state, this.caveDungeonState.unitId);
+          this.caveDungeonState.hp = uNow ? uNow.hp : Math.max(1, this.caveDungeonState.hp - 8);
+          this.caveDungeonState.invulnTimer = 1.2;
+          this.addCaveFloatText(this.caveDungeonState.px, this.caveDungeonState.py, `-${(res && res.damage) || 8} HP`, '#f87171');
+          this.syncCaveDungeonDOM();
+        }
+      });
+    },
+
+    pickCaveBlobDestination(cd, blob) {
+      const d = cd.dungeon;
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const cands = [];
+      for (const [dx, dy] of dirs) {
+        const nx = blob.x + dx;
+        const ny = blob.y + dy;
+        if (nx < 1 || ny < 1 || nx >= cd.width - 1 || ny >= cd.height - 1) continue;
+        if (d.grid[ny][nx] === 'wall') continue;
+        if (this.isCaveGateClosedAt(cd, nx, ny)) continue;
+        if (cd.collapsed.has(`${nx},${ny}`)) continue;
+        if ((nx === d.portalA.x && ny === d.portalA.y) || (nx === d.portalB.x && ny === d.portalB.y)) continue;
+        if (d.shrine && nx === d.shrine.x && ny === d.shrine.y) continue;
+        if (d.vaultGold && nx === d.vaultGold.x && ny === d.vaultGold.y) continue;
+        if (cd.boulders.some((b) => b.x === nx && b.y === ny)) continue;
+        if (cd.blobs.some((o) => o !== blob && ((o.x === nx && o.y === ny) || (o.toX === nx && o.toY === ny)))) continue;
+        cands.push({ x: nx, y: ny });
+      }
+      if (cands.length === 0) return { x: blob.x, y: blob.y };
+      return cands[Math.floor(Math.random() * cands.length)];
+    },
+
+    stepCaveDungeon(dt) {
+      const cd = this.caveDungeonState;
+      if (!cd) return;
+      cd.time += dt;
+      if (cd.invulnTimer > 0) cd.invulnTimer = Math.max(0, cd.invulnTimer - dt);
+      if (cd.shakeTimer > 0) cd.shakeTimer = Math.max(0, cd.shakeTimer - dt);
+      if (cd.damageFlash > 0) cd.damageFlash = Math.max(0, cd.damageFlash - dt);
+
+      // Smooth visual interpolation for player & pushed boulders
+      const lerp = Math.min(1, dt * 16);
+      cd.visX += (cd.px - cd.visX) * lerp;
+      cd.visY += (cd.py - cd.visY) * lerp;
+      for (const b of cd.boulders) {
+        b.visX += (b.x - b.visX) * lerp;
+        b.visY += (b.y - b.visY) * lerp;
+      }
+
+      // Floating callouts
+      for (const f of cd.floatingTexts) {
+        f.life -= dt;
+        f.lift += dt * 36;
+      }
+      cd.floatingTexts = cd.floatingTexts.filter((f) => f.life > 0);
+
+      // Update Jumping Magma Blobs (randomly hop every ~2.0 seconds!)
+      const WINDUP_DUR = 0.42;
+      const JUMP_DUR = 0.40;
+      for (const bl of cd.blobs) {
+        if (bl.hitCd > 0) bl.hitCd = Math.max(0, bl.hitCd - dt);
+        if (bl.splash > 0) bl.splash = Math.max(0, bl.splash - dt * 2.5);
+        bl.timer -= dt;
+
+        if (bl.state === 'idle') {
+          bl.visX = bl.x;
+          bl.visY = bl.y;
+          bl.jumpZ = 0;
+          if (bl.timer <= 0) {
+            const dest = this.pickCaveBlobDestination(cd, bl);
+            bl.fromX = bl.x;
+            bl.fromY = bl.y;
+            bl.toX = dest.x;
+            bl.toY = dest.y;
+            bl.state = 'windup';
+            bl.timer = WINDUP_DUR;
+          }
+        } else if (bl.state === 'windup') {
+          bl.visX = bl.x;
+          bl.visY = bl.y;
+          bl.jumpZ = 0;
+          if (bl.timer <= 0) {
+            // Re-verify destination wasn't blocked by a pushed boulder during windup
+            if (cd.boulders.some((b) => b.x === bl.toX && b.y === bl.toY) || cd.collapsed.has(`${bl.toX},${bl.toY}`)) {
+              bl.toX = bl.x;
+              bl.toY = bl.y;
+            }
+            bl.state = 'jump';
+            bl.timer = JUMP_DUR;
+          }
+        } else if (bl.state === 'jump') {
+          const p = Math.max(0, Math.min(1, 1 - bl.timer / JUMP_DUR));
+          bl.visX = bl.fromX + (bl.toX - bl.fromX) * p;
+          bl.visY = bl.fromY + (bl.toY - bl.fromY) * p;
+          bl.jumpZ = Math.sin(p * Math.PI);
+          if (bl.timer <= 0) {
+            bl.x = bl.toX;
+            bl.y = bl.toY;
+            bl.visX = bl.x;
+            bl.visY = bl.y;
+            bl.jumpZ = 0;
+            bl.splash = 1;
+            bl.state = 'idle';
+            // Total cycle = ~1.18 + 0.42 + 0.40 = ~2.0 seconds!
+            bl.timer = 1.05 + Math.random() * 0.28;
+          }
+        }
+
+        // Collision when blob is on the ground (or landing) on player's tile!
+        if (bl.hitCd <= 0 && bl.jumpZ < 0.35 && Math.hypot(bl.visX - cd.visX, bl.visY - cd.visY) < 0.52) {
+          bl.hitCd = 1.05;
+          this.damageCaveDungeonPlayer(3, 'scorched by a leaping magma blob', false);
+          if (cd.dead) return;
+        }
+      }
+
+      // Update patrolling bats & check collision
+      for (const b of cd.bats) {
+        if (b.hitCd > 0) b.hitCd = Math.max(0, b.hitCd - dt);
+        if (b.axis === 'x') {
+          b.x += b.dir * b.speed * dt;
+          if (b.x <= b.min) { b.x = b.min; b.dir = 1; }
+          if (b.x >= b.max) { b.x = b.max; b.dir = -1; }
+        } else {
+          b.y += b.dir * b.speed * dt;
+          if (b.y <= b.min) { b.y = b.min; b.dir = 1; }
+          if (b.y >= b.max) { b.y = b.max; b.dir = -1; }
+        }
+        if (b.hitCd <= 0 && Math.hypot(b.x - cd.visX, b.y - cd.visY) < 0.52) {
+          b.dir *= -1;
+          b.hitCd = 1.1;
+          this.damageCaveDungeonPlayer(2, 'mauled by cavern bats', false);
+          if (cd.dead) return;
+        }
+      }
+    },
+
+    drawCaveDungeonCanvas() {
+      const cd = this.caveDungeonState;
+      if (!cd) return;
+      const canvas = document.getElementById('cd-canvas');
+      const wrap = document.getElementById('cd-stage-wrap');
+      if (!canvas || !wrap) return;
+
+      const cssW = Math.max(320, wrap.clientWidth);
+      const cssH = Math.max(240, wrap.clientHeight);
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const targetW = Math.round(cssW * dpr);
+      const targetH = Math.round(cssH * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const d = cd.dungeon;
+      const t = cd.time;
+      const cols = cd.width;
+      const rows = cd.height;
+
+      // Exact 2:1 Isometric projection matching the Overworld, auto-fitted to full screen!
+      const hh = Math.max(11, Math.min((cssW - 44) / ((cols + rows) * 2), (cssH - 56) / (cols + rows + 2.4)));
+      const hw = hh * 2;
+      const wallH = hh * 1.55;
+      const originX = cssW / 2 - ((cols - rows) * hw) / 2;
+      const originY = (cssH - (cols + rows) * hh) / 2 + hh * 0.65;
+      cd.isoMetrics = { originX, originY, hw, hh, wallH, dpr };
+
+      const isoPt = (gx, gy) => ({
+        x: originX + (gx - gy) * hw,
+        y: originY + (gx + gy + 1) * hh,
+      });
+
+      const traceDiamond = (cx, cy, rhw, rhh) => {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - rhh);
+        ctx.lineTo(cx + rhw, cy);
+        ctx.lineTo(cx, cy + rhh);
+        ctx.lineTo(cx - rhw, cy);
+        ctx.closePath();
+      };
+
+      // Helper to draw an extruded 3D isometric block (used for high-contrast basalt walls & stone gates)
+      const drawIsoBlock = (cx, cy, h, topCol, leftCol, rightCol, rimCol, detailFn) => {
+        // Left face
+        ctx.beginPath();
+        ctx.moveTo(cx - hw, cy - h);
+        ctx.lineTo(cx, cy + hh - h);
+        ctx.lineTo(cx, cy + hh);
+        ctx.lineTo(cx - hw, cy);
+        ctx.closePath();
+        ctx.fillStyle = leftCol;
+        ctx.fill();
+
+        // Right face
+        ctx.beginPath();
+        ctx.moveTo(cx + hw, cy - h);
+        ctx.lineTo(cx, cy + hh - h);
+        ctx.lineTo(cx, cy + hh);
+        ctx.lineTo(cx + hw, cy);
+        ctx.closePath();
+        ctx.fillStyle = rightCol;
+        ctx.fill();
+
+        // Top cap diamond
+        traceDiamond(cx, cy - h, hw, hh);
+        ctx.fillStyle = topCol;
+        ctx.fill();
+        ctx.strokeStyle = rimCol;
+        ctx.lineWidth = Math.max(1.2, hh * 0.07);
+        ctx.stroke();
+
+        // Crisp front center vertical corner edge
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + hh - h);
+        ctx.lineTo(cx, cy + hh);
+        ctx.stroke();
+
+        if (detailFn) detailFn(cx, cy, h);
+      };
+
+      if (cd.shakeTimer > 0) {
+        const mag = cd.shakeTimer * 16;
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
+
+      // Deep subterranean backdrop
+      const bgGrad = ctx.createRadialGradient(cssW / 2, cssH * 0.45, 40, cssW / 2, cssH * 0.5, Math.max(cssW, cssH) * 0.72);
+      bgGrad.addColorStop(0, '#141222');
+      bgGrad.addColorStop(1, '#05050a');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      const flicker = 1 + Math.sin(t * 11) * 0.03;
+
+      // ==================== PASS 1: FLAT FLOOR PLANE (HIGH-CONTRAST WARM FLAGSTONES) ====================
+      for (let sum = 0; sum <= cols + rows - 2; sum++) {
+        for (let x = 0; x < cols; x++) {
+          const y = sum - x;
+          if (y < 0 || y >= rows) continue;
+          const cell = d.grid[y][x];
+          if (cell === 'wall') continue;
+
+          const p = isoPt(x, y);
+          const k = `${x},${y}`;
+          const dist = Math.hypot(x - cd.visX, y - cd.visY);
+          const lit = Math.max(0.32, Math.min(1, 1.15 - dist * 0.13 * (1 / flicker)));
+
+          // Collapsed chasm pit
+          if (cd.collapsed.has(k)) {
+            traceDiamond(p.x, p.y, hw, hh);
+            ctx.fillStyle = '#030207';
+            ctx.fill();
+            // Inner chasm cliff drop shadow
+            ctx.beginPath();
+            ctx.moveTo(p.x - hw * 0.92, p.y);
+            ctx.lineTo(p.x, p.y - hh * 0.92);
+            ctx.lineTo(p.x + hw * 0.92, p.y);
+            ctx.lineTo(p.x + hw * 0.72, p.y + hh * 0.22);
+            ctx.lineTo(p.x, p.y - hh * 0.52);
+            ctx.lineTo(p.x - hw * 0.72, p.y + hh * 0.22);
+            ctx.closePath();
+            ctx.fillStyle = '#1e1b29';
+            ctx.fill();
+            traceDiamond(p.x, p.y, hw * 0.96, hh * 0.96);
+            ctx.strokeStyle = 'rgba(248, 113, 113, 0.35)';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+            continue;
+          }
+
+          // Bright, unmistakable carved sandstone-slate cavern floor tile!
+          const isEven = (x + y) % 2 === 0;
+          const rBase = isEven ? 104 : 92;
+          const gBase = isEven ? 110 : 98;
+          const bBase = isEven ? 124 : 112;
+          const warm = Math.max(0, 1 - dist / 4.2) * 28;
+          const cr = Math.round(Math.min(220, rBase * lit + warm));
+          const cg = Math.round(Math.min(210, gBase * lit + warm * 0.65));
+          const cb = Math.round(Math.min(200, bBase * lit + warm * 0.15));
+
+          traceDiamond(p.x, p.y, hw, hh);
+          ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+          ctx.fill();
+
+          // Subtle inner stone bevel & crisp mortar seams
+          ctx.strokeStyle = `rgba(226, 232, 240, ${(0.22 * lit).toFixed(2)})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          // Soft ambient drop shadow cast from adjacent North-West / North-East walls onto floor
+          const wallNW = y > 0 && d.grid[y - 1][x] === 'wall';
+          const wallNE = x > 0 && d.grid[y][x - 1] === 'wall';
+          if (wallNW || wallNE) {
+            ctx.fillStyle = 'rgba(4, 4, 12, 0.28)';
+            if (wallNW) {
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y - hh);
+              ctx.lineTo(p.x + hw, p.y);
+              ctx.lineTo(p.x + hw * 0.68, p.y + hh * 0.16);
+              ctx.lineTo(p.x - hw * 0.32, p.y - hh * 0.84);
+              ctx.closePath();
+              ctx.fill();
+            }
+            if (wallNE) {
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y - hh);
+              ctx.lineTo(p.x - hw, p.y);
+              ctx.lineTo(p.x - hw * 0.68, p.y + hh * 0.16);
+              ctx.lineTo(p.x + hw * 0.32, p.y - hh * 0.84);
+              ctx.closePath();
+              ctx.fill();
+            }
+          }
+
+          // Cracked / Falling Floor Slab (distinct warm amber-terracotta with dark fissures!)
+          if (d.cracked.some((c) => c.x === x && c.y === y)) {
+            const shaking = cd.standingCrackedKey === k;
+            const wob = shaking ? Math.sin(t * 45) * 2.2 : 0;
+            traceDiamond(p.x + wob, p.y, hw * 0.90, hh * 0.90);
+            ctx.fillStyle = shaking ? '#c2410c' : '#85583a';
+            ctx.fill();
+            ctx.strokeStyle = shaking ? '#fde047' : '#291a10';
+            ctx.lineWidth = shaking ? 2 : 1.5;
+            ctx.stroke();
+            // Jagged fracture lines
+            ctx.strokeStyle = shaking ? '#fef08a' : '#1a110a';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(p.x - hw * 0.45 + wob, p.y - hh * 0.15);
+            ctx.lineTo(p.x + wob, p.y + hh * 0.05);
+            ctx.lineTo(p.x + hw * 0.48 + wob, p.y - hh * 0.12);
+            ctx.moveTo(p.x + wob, p.y + hh * 0.05);
+            ctx.lineTo(p.x - hw * 0.12 + wob, p.y + hh * 0.52);
+            ctx.moveTo(p.x + wob, p.y + hh * 0.05);
+            ctx.lineTo(p.x + hw * 0.25 + wob, p.y + hh * 0.44);
+            ctx.stroke();
+          }
+
+          // Rune Pressure Plates (Cyan = Main Gate, Gold = Vault Gate)
+          const plate = (d.plates || []).find((pl) => pl.x === x && pl.y === y);
+          if (plate) {
+            const isVault = plate.kind === 'vault';
+            const solved = isVault ? cd.vaultSolved : cd.gatesSolved;
+            const col = isVault ? '#facc15' : '#22d3ee';
+            const fillCol = isVault
+              ? (solved ? 'rgba(250, 204, 21, 0.42)' : 'rgba(250, 204, 21, 0.22)')
+              : (solved ? 'rgba(34, 211, 238, 0.42)' : 'rgba(34, 211, 238, 0.22)');
+            traceDiamond(p.x, p.y, hw * 0.80, hh * 0.80);
+            ctx.fillStyle = fillCol;
+            ctx.fill();
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+
+            // Glowing concentric rune ring
+            const pulseR = solved ? 0.42 : (0.34 + Math.sin(t * 4.5) * 0.08);
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y, hw * pulseR, hh * pulseR, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Open Gate Recessed Threshold
+          const gate = (d.gates || []).find((g) => g.x === x && g.y === y);
+          if (gate && !this.isCaveGateClosedAt(cd, x, y)) {
+            const col = gate.kind === 'vault' ? 'rgba(250, 204, 21, 0.55)' : 'rgba(34, 211, 238, 0.55)';
+            traceDiamond(p.x, p.y, hw * 0.86, hh * 0.86);
+            ctx.fillStyle = gate.kind === 'vault' ? 'rgba(250, 204, 21, 0.14)' : 'rgba(34, 211, 238, 0.14)';
+            ctx.fill();
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          // Glowing Exit Portal A & Exit Portal B
+          const isPA = x === d.portalA.x && y === d.portalA.y;
+          const isPB = x === d.portalB.x && y === d.portalB.y;
+          if (isPA || isPB) {
+            const pCol = isPA ? '#facc15' : '#34d399';
+            const pg = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, hw * 0.95);
+            pg.addColorStop(0, isPA ? 'rgba(254, 240, 138, 0.92)' : 'rgba(167, 243, 208, 0.92)');
+            pg.addColorStop(0.65, isPA ? 'rgba(234, 179, 8, 0.35)' : 'rgba(16, 185, 129, 0.35)');
+            pg.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = pg;
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y, hw * 0.95, hh * 0.95, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = pCol;
+            ctx.lineWidth = 2.4;
+            const ringScale = 0.62 + Math.sin(t * 4) * 0.07;
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y, hw * ringScale, hh * ringScale, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.font = `800 ${Math.max(9, Math.round(hh * 0.42))}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#09090b';
+            ctx.fillText(isPA ? 'EXIT A' : 'EXIT B', p.x + 1, p.y + hh * 0.18 + 1);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(isPA ? 'EXIT A' : 'EXIT B', p.x, p.y + hh * 0.18);
+          }
+
+          // Hover diamond highlight
+          if (cd.hoverTile && cd.hoverTile.x === x && cd.hoverTile.y === y) {
+            traceDiamond(p.x, p.y, hw * 0.92, hh * 0.92);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Draw Magma Blob jump landing target rings on floor plane!
+      for (const bl of cd.blobs) {
+        if ((bl.state === 'windup' || bl.state === 'jump') && (bl.toX !== bl.fromX || bl.toY !== bl.fromY)) {
+          const tp = isoPt(bl.toX, bl.toY);
+          const pulse = 0.55 + Math.sin(t * 22) * 0.35;
+          traceDiamond(tp.x, tp.y, hw * 0.78, hh * 0.78);
+          ctx.fillStyle = `rgba(249, 115, 22, ${(pulse * 0.28).toFixed(2)})`;
+          ctx.fill();
+          ctx.strokeStyle = `rgba(251, 146, 60, ${pulse.toFixed(2)})`;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+        }
+      }
+
+      // ==================== PASS 2: 3D ELEVATED OBJECTS SORTED BACK-TO-FRONT (PAINTER'S ALGORITHM) ====================
+      const drawList = [];
+
+      // 2a. Tall 3D Isometric Basalt Walls
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          if (d.grid[y][x] === 'wall') {
+            drawList.push({ depth: x + y, kind: 'wall', x, y });
+          }
+        }
+      }
+
+      // 2b. Closed Stone Gates (Main Cyan & Vault Gold)
+      for (const g of (d.gates || [])) {
+        if (this.isCaveGateClosedAt(cd, g.x, g.y)) {
+          drawList.push({ depth: g.x + g.y + 0.05, kind: 'gate', gate: g, x: g.x, y: g.y });
+        }
+      }
+
+      // 2c. Subtle Cracked Obsidian Stele (Hades Entrance)
+      if (d.shrine) {
+        drawList.push({ depth: d.shrine.x + d.shrine.y + 0.15, kind: 'shrine', x: d.shrine.x, y: d.shrine.y });
+      }
+
+      // 2d. Vault Gold Chest Hoard
+      if (d.vaultGold && !cd.vaultClaimed) {
+        drawList.push({ depth: d.vaultGold.x + d.vaultGold.y + 0.14, kind: 'gold', x: d.vaultGold.x, y: d.vaultGold.y, amount: d.vaultGold.amount || 6 });
+      }
+
+      // 2e. Pushable 3D Boulders
+      for (const b of cd.boulders) {
+        drawList.push({ depth: b.visX + b.visY + 0.18, kind: 'boulder', boulder: b });
+      }
+
+      // 2f. Jumping Magma Blobs
+      for (const bl of cd.blobs) {
+        drawList.push({ depth: bl.visX + bl.visY + 0.24, kind: 'blob', blob: bl });
+      }
+
+      // 2g. Patrolling Cave Bats
+      for (const bat of cd.bats) {
+        drawList.push({ depth: bat.x + bat.y + 0.35, kind: 'bat', bat });
+      }
+
+      // 2h. Player's 3D Faction Platoon Sprite
+      drawList.push({ depth: cd.visX + cd.visY + 0.22, kind: 'player' });
+
+      drawList.sort((a, b) => a.depth - b.depth);
+
+      const unitRenderer = canvas._caveRenderer || (canvas._caveRenderer = new RENDERER.BoardRenderer(canvas));
+      unitRenderer.time = t;
+
+      for (const item of drawList) {
+        if (item.kind === 'wall') {
+          const p = isoPt(item.x, item.y);
+          const vary = ((item.x * 17 + item.y * 31) % 5) * (hh * 0.05);
+          const h = wallH + vary;
+          const isOuter = item.x === 0 || item.y === 0 || item.x === cols - 1 || item.y === rows - 1;
+          drawIsoBlock(
+            p.x,
+            p.y,
+            h,
+            isOuter ? '#141220' : '#1b182b',
+            isOuter ? '#201c31' : '#2a2540',
+            isOuter ? '#0e0c18' : '#141122',
+            isOuter ? '#475569' : '#64748b',
+            (cx, cy, bh) => {
+              // Subtle rock strata highlight lines on left face & faceted crack on top
+              ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(cx - hw * 0.85, cy - bh * 0.45);
+              ctx.lineTo(cx - hw * 0.15, cy + hh * 0.55 - bh * 0.45);
+              ctx.stroke();
+              if (!isOuter && (item.x + item.y) % 3 === 0) {
+                // Subtle glowing mineral vein fleck on inner rock pillars
+                ctx.fillStyle = 'rgba(125, 211, 252, 0.25)';
+                ctx.beginPath();
+                ctx.arc(cx - hw * 0.38, cy - bh * 0.65, Math.max(1.4, hh * 0.08), 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          );
+        } else if (item.kind === 'gate') {
+          const p = isoPt(item.x, item.y);
+          const isVault = item.gate.kind === 'vault';
+          const accent = isVault ? '#facc15' : '#22d3ee';
+          drawIsoBlock(
+            p.x,
+            p.y,
+            wallH * 0.96,
+            isVault ? '#422006' : '#083344',
+            isVault ? '#713f12' : '#155e75',
+            isVault ? '#2c1504' : '#0e3a4d',
+            accent,
+            (cx, cy, bh) => {
+              // Heavy iron portcullis bars + glowing rune diamond on front faces
+              ctx.strokeStyle = accent;
+              ctx.lineWidth = Math.max(1.5, hh * 0.08);
+              traceDiamond(cx, cy - bh, hw * 0.45, hh * 0.45);
+              ctx.stroke();
+              ctx.font = `800 ${Math.max(10, Math.round(hh * 0.55))}px Inter, sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.fillStyle = accent;
+              ctx.fillText(isVault ? '💰' : '⛓️', cx, cy - bh + hh * 0.2);
+            }
+          );
+        } else if (item.kind === 'gold') {
+          const p = isoPt(item.x, item.y);
+          const bob = Math.sin(t * 4) * 2;
+          // Golden aura on floor
+          const gg = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, hw * 0.72);
+          gg.addColorStop(0, 'rgba(250, 204, 21, 0.65)');
+          gg.addColorStop(1, 'rgba(250, 204, 21, 0)');
+          ctx.fillStyle = gg;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, hw * 0.72, hh * 0.72, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // 3D Treasure Chest
+          const cw = hw * 0.48;
+          const ch = hh * 0.75;
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y + hh * 0.14, cw * 1.05, hh * 0.35, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#92400e';
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(p.x - cw, p.y - ch + bob, cw * 2, ch * 1.1, 4);
+          ctx.fill();
+          ctx.stroke();
+          // Glowing gold lid band & clasp
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(p.x - cw, p.y - ch * 0.45 + bob, cw * 2, Math.max(2.5, hh * 0.14));
+          ctx.fillRect(p.x - 3, p.y - ch * 0.55 + bob, 6, 7);
+          ctx.font = `800 ${Math.max(10, Math.round(hh * 0.44))}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fef08a';
+          ctx.fillText(`+${item.amount}g`, p.x, p.y - ch - 5 + bob);
+        } else if (item.kind === 'shrine') {
+          const p = isoPt(item.x, item.y);
+          const pulse = cd.hadesDefeated ? 0.12 : (0.35 + Math.sin(t * 3.2) * 0.22);
+          if (!cd.hadesDefeated) {
+            const sg = ctx.createRadialGradient(p.x, p.y - hh * 0.4, 2, p.x, p.y - hh * 0.4, hw * 0.95);
+            sg.addColorStop(0, `rgba(192, 132, 252, ${pulse.toFixed(2)})`);
+            sg.addColorStop(1, 'rgba(88, 28, 135, 0)');
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y - hh * 0.4, hw * 0.95, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Ground shadow
+          ctx.fillStyle = 'rgba(0,0,0,0.5)';
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y + hh * 0.08, hw * 0.48, hh * 0.34, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Sculpted Tall Obsidian Obelisk
+          const obH = wallH * 1.18;
+          const obW = hw * 0.34;
+          ctx.fillStyle = '#120d1f';
+          ctx.strokeStyle = cd.hadesDefeated ? '#475569' : '#a855f7';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y - obH);
+          ctx.lineTo(p.x + obW, p.y - obH * 0.72);
+          ctx.lineTo(p.x + obW * 1.15, p.y + hh * 0.05);
+          ctx.lineTo(p.x, p.y + hh * 0.22);
+          ctx.lineTo(p.x - obW * 1.15, p.y + hh * 0.05);
+          ctx.lineTo(p.x - obW, p.y - obH * 0.72);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Subtle violet Greek fissure & wisp
+          if (!cd.hadesDefeated) {
+            ctx.strokeStyle = `rgba(232, 121, 249, ${(0.58 + Math.sin(t * 5) * 0.35).toFixed(2)})`;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y - obH * 0.78);
+            ctx.lineTo(p.x - obW * 0.22, p.y - obH * 0.44);
+            ctx.lineTo(p.x + obW * 0.18, p.y - obH * 0.16);
+            ctx.stroke();
+            const wispY = p.y - obH * 0.85 - ((t * 14) % 18);
+            ctx.fillStyle = 'rgba(216, 180, 254, 0.75)';
+            ctx.beginPath();
+            ctx.arc(p.x + Math.sin(t * 4) * 4, wispY, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (item.kind === 'boulder') {
+          const b = item.boulder;
+          const p = isoPt(b.visX, b.visY);
+          const onPlate = (d.plates || []).find((pl) => pl.x === b.x && pl.y === b.y);
+          const rad = hh * 0.76;
+          // Shadow
+          ctx.fillStyle = 'rgba(0,0,0,0.48)';
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y + hh * 0.18, rad * 1.12, hh * 0.42, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Sculpted 3D boulder sphere
+          const bg = ctx.createRadialGradient(p.x - rad * 0.35, p.y - rad * 0.78, rad * 0.15, p.x, p.y - rad * 0.35, rad * 1.15);
+          bg.addColorStop(0, onPlate ? (onPlate.kind === 'vault' ? '#fef08a' : '#cffafe') : '#d6d3d1');
+          bg.addColorStop(0.55, '#78716c');
+          bg.addColorStop(1, '#292524');
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y - rad * 0.36, rad, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = onPlate ? (onPlate.kind === 'vault' ? '#facc15' : '#22d3ee') : '#1c1917';
+          ctx.lineWidth = onPlate ? 2.5 : 1.6;
+          ctx.stroke();
+        } else if (item.kind === 'blob') {
+          const bl = item.blob;
+          const p = isoPt(bl.visX, bl.visY);
+          const airLift = bl.jumpZ * hh * 2.15;
+          const rad = hh * 0.62;
+          // Squash & stretch!
+          let sx = 1 + Math.sin(t * 7 + bl.homeX) * 0.07;
+          let sy = 1 - Math.sin(t * 7 + bl.homeX) * 0.07;
+          if (bl.state === 'windup') {
+            sx = 1.32;
+            sy = 0.64;
+          } else if (bl.state === 'jump') {
+            sx = 0.80 + (1 - bl.jumpZ) * 0.15;
+            sy = 1.28 - (1 - bl.jumpZ) * 0.15;
+          } else if (bl.splash > 0) {
+            sx = 1 + bl.splash * 0.32;
+            sy = 1 - bl.splash * 0.25;
+          }
+
+          // Ground shadow (shrinks while jumping high!)
+          const shScale = Math.max(0.45, 1 - bl.jumpZ * 0.45);
+          ctx.fillStyle = 'rgba(0,0,0,0.48)';
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y + hh * 0.16, rad * 1.15 * shScale, hh * 0.4 * shScale, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Warm fiery floor glow beneath blob
+          const fg = ctx.createRadialGradient(p.x, p.y - airLift * 0.2, 2, p.x, p.y, hw * 0.72);
+          fg.addColorStop(0, 'rgba(249, 115, 22, 0.55)');
+          fg.addColorStop(1, 'rgba(239, 68, 68, 0)');
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, hw * 0.72, hh * 0.72, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Molten Lava Blob body
+          ctx.save();
+          ctx.translate(p.x, p.y - airLift - rad * 0.35 * sy);
+          ctx.scale(sx, sy);
+          const mg = ctx.createRadialGradient(-rad * 0.25, -rad * 0.35, rad * 0.1, 0, 0, rad * 1.15);
+          mg.addColorStop(0, bl.state === 'windup' ? '#ffffff' : '#fef08a');
+          mg.addColorStop(0.45, '#f97316');
+          mg.addColorStop(0.85, '#dc2626');
+          mg.addColorStop(1, '#7f1d1d');
+          ctx.fillStyle = mg;
+          ctx.beginPath();
+          ctx.moveTo(-rad, rad * 0.35);
+          ctx.quadraticCurveTo(-rad * 1.05, -rad * 0.78, 0, -rad * 0.95);
+          ctx.quadraticCurveTo(rad * 1.05, -rad * 0.78, rad, rad * 0.35);
+          ctx.quadraticCurveTo(0, rad * 0.78, -rad, rad * 0.35);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          // Glowing fierce ember eyes
+          ctx.fillStyle = '#fffbeb';
+          ctx.beginPath();
+          ctx.arc(-rad * 0.3, -rad * 0.12, Math.max(1.8, rad * 0.16), 0, Math.PI * 2);
+          ctx.arc(rad * 0.3, -rad * 0.12, Math.max(1.8, rad * 0.16), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (item.kind === 'bat') {
+          const bat = item.bat;
+          const p = isoPt(bat.x, bat.y);
+          const flyH = hh * 1.15 + Math.sin(t * 9 + bat.min) * 5;
+          const flap = Math.sin(t * 18 + bat.min * 2) * (hh * 0.34);
+          // Ground shadow directly beneath bat
+          ctx.fillStyle = 'rgba(0,0,0,0.42)';
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y + hh * 0.1, hw * 0.32, hh * 0.22, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Fluttering bat wings
+          const bx = p.x;
+          const by = p.y - flyH;
+          const ws = Math.max(12, hw * 0.42);
+          ctx.fillStyle = '#1e1b2e';
+          ctx.strokeStyle = '#a855f7';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.quadraticCurveTo(bx - ws * 0.6, by - ws * 0.55 + flap, bx - ws, by + 2 + flap * 0.5);
+          ctx.lineTo(bx - ws * 0.35, by + 5);
+          ctx.lineTo(bx, by + 3);
+          ctx.lineTo(bx + ws * 0.35, by + 5);
+          ctx.lineTo(bx + ws, by + 2 + flap * 0.5);
+          ctx.quadraticCurveTo(bx + ws * 0.6, by - ws * 0.55 + flap, bx, by);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath();
+          ctx.arc(bx - 3, by - 1, 1.8, 0, Math.PI * 2);
+          ctx.arc(bx + 3, by - 1, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (item.kind === 'player') {
+          const p = isoPt(cd.visX, cd.visY);
+          // Ground highlight ring under player so position on isometric grid is always crystal clear
+          traceDiamond(p.x, p.y, hw * 0.72, hh * 0.72);
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          const blinkHide = cd.invulnTimer > 0 && Math.floor(t * 16) % 2 === 0;
+          if (!blinkHide) {
+            const spriteScale = Math.max(0.65, Math.min(1.25, hh / 24));
+            unitRenderer.zoom = spriteScale;
+            const ux = p.x;
+            const uy = p.y + hh * 0.16;
+            if (cd.classId === 'vanguard') unitRenderer.drawVanguard3D(ctx, ux, uy, spriteScale, cd.faction);
+            else if (cd.classId === 'elite_vanguard') unitRenderer.drawEliteVanguard3D(ctx, ux, uy, spriteScale, cd.faction);
+            else if (cd.classId === 'shieldwall') unitRenderer.drawShieldwall3D(ctx, ux, uy, spriteScale, cd.faction);
+            else if (cd.classId === 'marksmen') unitRenderer.drawMarksmen3D(ctx, ux, uy, spriteScale, cd.faction);
+            else if (cd.classId === 'outriders') unitRenderer.drawOutrider3D(ctx, ux, uy, spriteScale, cd.faction);
+            else if (cd.classId === 'shadow_corps') unitRenderer.drawShadowCorps3D(ctx, ux, uy, spriteScale, cd.faction);
+            else if (cd.classId === 'siege') unitRenderer.drawSiege3D(ctx, ux, uy, spriteScale, cd.faction);
+            else if (cd.classId === 'medics') unitRenderer.drawMedic3D(ctx, ux, uy, spriteScale, cd.faction);
+            else if (cd.classId === 'wayfarers') unitRenderer.drawWayfarer3D(ctx, ux, uy, spriteScale, cd.faction);
+            else if (cd.classId === 'general') unitRenderer.drawGeneral3D(ctx, ux, uy, spriteScale, cd.faction);
+            else unitRenderer.drawVanguard3D(ctx, ux, uy, spriteScale, cd.faction);
+          }
+        }
+      }
+
+      // ==================== PASS 3: WARM TORCHLIGHT BLOOM & FLOATING CALLOUTS ====================
+      const playerPt = isoPt(cd.visX, cd.visY);
+      const torch = ctx.createRadialGradient(playerPt.x, playerPt.y - hh * 0.5, hw * 0.3, playerPt.x, playerPt.y - hh * 0.5, hw * 4.2 * flicker);
+      torch.addColorStop(0, 'rgba(251, 191, 36, 0.15)');
+      torch.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      ctx.fillStyle = torch;
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      // Subtle violet hint glint if Obsidian Stele is nearby
+      if (d.shrine && !cd.hadesDefeated) {
+        const sDist = Math.hypot(d.shrine.x - cd.visX, d.shrine.y - cd.visY);
+        if (sDist <= 5.5) {
+          const sp = isoPt(d.shrine.x, d.shrine.y);
+          const wisp = 0.28 + Math.sin(t * 3.5) * 0.14;
+          const sg = ctx.createRadialGradient(sp.x, sp.y - hh * 0.6, 2, sp.x, sp.y - hh * 0.6, hw * 1.1);
+          sg.addColorStop(0, `rgba(192, 132, 252, ${wisp.toFixed(2)})`);
+          sg.addColorStop(1, 'rgba(147, 51, 234, 0)');
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y - hh * 0.6, hw * 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Floating puzzle/combat callouts
+      ctx.font = `800 ${Math.max(12, Math.round(hh * 0.54))}px Inter, sans-serif`;
+      ctx.textAlign = 'center';
+      for (const f of cd.floatingTexts) {
+        const fp = isoPt(f.x, f.y);
+        ctx.globalAlpha = Math.max(0, Math.min(1, f.life));
+        ctx.fillStyle = '#000000';
+        ctx.fillText(f.text, fp.x + 1.5, fp.y - hh * 1.3 - f.lift + 1.5);
+        ctx.fillStyle = f.color;
+        ctx.fillText(f.text, fp.x, fp.y - hh * 1.3 - f.lift);
+      }
+      ctx.globalAlpha = 1;
+
+      if (cd.damageFlash > 0) {
+        ctx.fillStyle = `rgba(220, 38, 38, ${(cd.damageFlash * 0.85).toFixed(2)})`;
+        ctx.fillRect(0, 0, cssW, cssH);
+      }
+      ctx.restore();
+    },
+
+    finishCaveDungeonExit(exitSide) {
+      const cd = this.caveDungeonState;
+      if (!cd || cd.dead) return;
+      if (cd.rafId) cancelAnimationFrame(cd.rafId);
+      const onDone = cd.onDone;
+
+      const res = ENGINE.completeCaveDungeon(this.state, cd.unitId, {
+        tunnelRangeId: cd.rangeId,
+        outcome: 'exit',
+        exitSide,
+        finalHp: cd.hp,
+        gatesSolved: cd.gatesSolved,
+        vaultSolved: cd.vaultSolved,
+        vaultClaimed: cd.vaultClaimed,
+        shrineDiscovered: cd.shrineDiscovered,
+        hadesDefeated: cd.hadesDefeated,
+      });
+
+      this.caveDungeonState = null;
+      document.getElementById('cave-dungeon-modal')?.classList.add('hidden');
+      this.playSfx('god_power');
+      this.clearSelection();
+
+      if (res && res.ok) {
+        this.switchWorldView('overworld', res.targetX, res.targetY);
+        const goldMsg = res.vaultGoldAwarded > 0 ? ` (+${res.vaultGoldAwarded}g Vault Gold!)` : '';
+        this.showToast(
+          `🕳️ ${cd.unitName} reached ${res.siteName} (${res.hp} HP)${goldMsg} — turn ended; they will emerge next turn!`,
+          'success'
+        );
+      }
+      this.updateAllHUD();
+      if (onDone) onDone();
+    },
+
+    triggerCaveDungeonDeath(cause) {
+      const cd = this.caveDungeonState;
+      if (!cd || cd.dead) return;
+      cd.dead = true;
+      cd.hp = 0;
+      this.playSfx('defeat');
+
+      const res = ENGINE.completeCaveDungeon(this.state, cd.unitId, {
+        tunnelRangeId: cd.rangeId,
+        outcome: 'died',
+        finalHp: 0,
+        cause,
+        gatesSolved: cd.gatesSolved,
+        vaultSolved: cd.vaultSolved,
+        vaultClaimed: cd.vaultClaimed,
+        shrineDiscovered: cd.shrineDiscovered,
+        hadesDefeated: cd.hadesDefeated,
+      });
+      cd.deathGeneralDeaths = (res && res.generalDeaths) || [];
+      this.syncCaveDungeonDOM();
+
+      const dTitle = document.getElementById('cd-death-title');
+      const dDesc = document.getElementById('cd-death-desc');
+      if (dTitle) dTitle.textContent = `${cd.unitName} Perished!`;
+      if (dDesc) dDesc.textContent = `Lost forever inside ${cd.caveName} (${cause}). No reset is available after death.`;
+      document.getElementById('cd-death-overlay')?.classList.remove('hidden');
+    },
+
+    closeCaveDungeonAfterDeath(extraGeneralDeaths) {
+      const cd = this.caveDungeonState;
+      if (!cd) return;
+      if (cd.rafId) cancelAnimationFrame(cd.rafId);
+      const onDone = cd.onDone;
+      const gDeaths = extraGeneralDeaths || cd.deathGeneralDeaths || [];
+      this.caveDungeonState = null;
+      document.getElementById('cave-dungeon-modal')?.classList.add('hidden');
+      document.getElementById('cd-death-overlay')?.classList.add('hidden');
+      this.clearSelection();
+      this.switchWorldView('overworld');
+      this.updateAllHUD();
+      if (gDeaths.length > 0 || !this.checkPendingGeneralDeaths(onDone)) {
+        if (onDone) onDone();
+      }
+    },
+
+    escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    },
+  };
+
+  root.RoC.APP = App;
+  window.addEventListener('DOMContentLoaded', () => App.init());
+})(window);

@@ -1,0 +1,14 @@
+{
+  "name": "realms-of-command",
+  "version": "1.0.0",
+  "description": "Turn-based tactical strategy game blending Polytopia, Stratego, Chess, and expanding Minecraft-style procedural chunks.",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node server/server.js",
+    "test": "node --test tests/engine.test.js",
+    "build:standalone": "node scripts/build-standalone.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
