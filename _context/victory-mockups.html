@@ -1,0 +1,1962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Realms of Command — Victory Screen Mockups (Options A, B, C)</title>
+  <style>
+    :root {
+      --bg-deep: #0b0f17;
+      --bg-shell: #131823;
+      --bg-card: #1c2430;
+      --bg-row: #232c3a;
+      --bg-row-alt: #1e2734;
+      --border: #364457;
+      --border-soft: rgba(148, 163, 184, 0.2);
+      --text-main: #eef2f6;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --gold: #facc15;
+      --gold-strong: #eab308;
+      --gold-btn: #c58d1e;
+      --accent-blue: #0284c7;
+      --crimson: #ef4444;
+      --emerald: #10b981;
+      --serif: Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background:
+        radial-gradient(circle at 20% 10%, rgba(56, 189, 248, 0.08), transparent 42%),
+        radial-gradient(circle at 82% 20%, rgba(234, 179, 8, 0.09), transparent 45%),
+        var(--bg-deep);
+      color: var(--text-main);
+      font-family: var(--sans);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ================= REVIEW CONTROL BAR ================= */
+    .review-bar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(11, 15, 23, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .review-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .review-brand-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, #ca8a04, #713f12);
+      color: #fef9c3;
+      font-size: 17px;
+      box-shadow: 0 4px 12px rgba(234, 179, 8, 0.28);
+      flex-shrink: 0;
+    }
+
+    .review-brand-text h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 16px;
+      letter-spacing: 0.02em;
+      color: #f8fafc;
+    }
+
+    .review-brand-text p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .review-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ctrl-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 11px;
+      background: #171f2b;
+      border: 1px solid var(--border-soft);
+    }
+
+    .ctrl-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+      padding: 0 8px 0 6px;
+    }
+
+    .ctrl-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--sans);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+    }
+
+    .ctrl-btn:hover {
+      color: #f8fafc;
+      background: rgba(148, 163, 184, 0.12);
+    }
+
+    .ctrl-btn.is-active {
+      background: linear-gradient(180deg, rgba(234, 179, 8, 0.24), rgba(202, 138, 4, 0.16));
+      border-color: rgba(250, 204, 21, 0.52);
+      color: #fef08a;
+      box-shadow: 0 2px 10px rgba(234, 179, 8, 0.15);
+    }
+
+    .ctrl-btn.is-active.is-danger {
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.25), rgba(153, 27, 27, 0.2));
+      border-color: rgba(248, 113, 113, 0.55);
+      color: #fecaca;
+      box-shadow: 0 2px 10px rgba(239, 68, 68, 0.18);
+    }
+
+    /* ================= PAGE CANVAS & OPTION SECTIONS ================= */
+    .preview-canvas {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 18px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 34px;
+    }
+
+    .option-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .option-section.hidden {
+      display: none;
+    }
+
+    .option-meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px 16px;
+      padding: 0 4px;
+    }
+
+    .option-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+
+    .option-tag {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: none;
+      letter-spacing: 0.02em;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .option-desc {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* Simulated blurred tactical board backdrop around each modal stage */
+    .modal-stage {
+      position: relative;
+      border-radius: 20px;
+      padding: 28px 18px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      background:
+        linear-gradient(rgba(8, 12, 18, 0.78), rgba(8, 12, 18, 0.84)),
+        repeating-linear-gradient(60deg, rgba(43, 138, 91, 0.09) 0 28px, rgba(30, 41, 59, 0.18) 28px 56px),
+        repeating-linear-gradient(-60deg, rgba(14, 165, 233, 0.07) 0 28px, rgba(15, 23, 42, 0.25) 28px 56px),
+        #0d141f;
+      box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.65);
+    }
+
+    /* ================= SHARED MODAL PRIMITIVES (ALIGNED WITH styles.css) ================= */
+    .roc-modal {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .roc-modal.is-victory {
+      border-color: rgba(234, 179, 8, 0.48);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.68), 0 0 36px rgba(234, 179, 8, 0.11);
+    }
+
+    .roc-modal.is-eliminated {
+      border-color: rgba(239, 68, 68, 0.45);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 36px rgba(239, 68, 68, 0.12);
+    }
+
+    .btn {
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-family: var(--sans);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: transform 0.08s ease, filter 0.14s ease;
+    }
+
+    .btn:hover { filter: brightness(1.1); }
+    .btn:active { transform: scale(0.98); }
+
+    .btn-gold {
+      background: var(--gold-btn);
+      color: #111827;
+      box-shadow: 0 4px 14px rgba(197, 141, 30, 0.28);
+    }
+
+    .btn-accent {
+      background: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.28);
+    }
+
+    .btn-secondary {
+      background: #283342;
+      color: #f1f5f9;
+      border-color: #3b4a5e;
+    }
+
+    .victory-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      padding: 14px 22px 18px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      background: rgba(15, 21, 31, 0.55);
+    }
+
+    .sp-swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.14);
+    }
+
+    .you-pill {
+      display: inline-flex;
+      align-items: center;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 99px;
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      vertical-align: middle;
+    }
+
+    .jail-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 99px;
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(248, 113, 113, 0.35);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 99px;
+    }
+
+    .status-pill.is-winner {
+      background: rgba(234, 179, 8, 0.18);
+      color: #fde047;
+      border: 1px solid rgba(250, 204, 21, 0.42);
+    }
+
+    .status-pill.is-alive {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.36);
+    }
+
+    .status-pill.is-fallen {
+      background: rgba(100, 116, 139, 0.22);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    /* ================= OPTION A: ROYAL LEDGER & SCORECARD ================= */
+    .opt-a-modal {
+      max-width: 980px;
+    }
+
+    .opt-a-header {
+      padding: 22px 24px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    }
+
+    .is-victory .opt-a-header {
+      background: radial-gradient(circle at 18% 0%, rgba(234, 179, 8, 0.22), rgba(19, 24, 35, 0.92) 68%);
+    }
+
+    .is-eliminated .opt-a-header {
+      background: radial-gradient(circle at 18% 0%, rgba(239, 68, 68, 0.22), rgba(19, 24, 35, 0.94) 68%);
+    }
+
+    .opt-a-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .crest-box {
+      width: 52px;
+      height: 52px;
+      border-radius: 13px;
+      display: grid;
+      place-items: center;
+      font-size: 26px;
+      flex-shrink: 0;
+    }
+
+    .is-victory .crest-box {
+      background: linear-gradient(135deg, rgba(234, 179, 8, 0.32), rgba(113, 63, 18, 0.45));
+      border: 1px solid rgba(250, 204, 21, 0.55);
+      box-shadow: 0 6px 20px rgba(234, 179, 8, 0.24);
+    }
+
+    .is-eliminated .crest-box {
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.3), rgba(69, 10, 10, 0.5));
+      border: 1px solid rgba(248, 113, 113, 0.5);
+      box-shadow: 0 6px 20px rgba(239, 68, 68, 0.22);
+    }
+
+    .opt-a-title-wrap h2 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 800;
+      color: #f8fafc;
+      letter-spacing: 0.01em;
+    }
+
+    .opt-a-reason {
+      margin: 4px 0 0;
+      font-size: 13.5px;
+      color: #cbd5e1;
+    }
+
+    .match-meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .meta-pill {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 99px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      color: #cbd5e1;
+      white-space: nowrap;
+    }
+
+    .ledger-wrap {
+      padding: 16px 20px 14px;
+      overflow-x: auto;
+    }
+
+    .ledger-hint {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    table.ledger-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0 6px;
+      min-width: 820px;
+    }
+
+    table.ledger-table thead th {
+      text-align: right;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      padding: 6px 10px 8px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      transition: color 0.12s ease;
+    }
+
+    table.ledger-table thead th:first-child,
+    table.ledger-table thead th:nth-child(2) {
+      text-align: left;
+    }
+
+    table.ledger-table thead th:hover {
+      color: #f8fafc;
+    }
+
+    table.ledger-table thead th.is-sorted {
+      color: var(--gold);
+    }
+
+    table.ledger-table tbody tr {
+      background: var(--bg-row);
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+
+    table.ledger-table tbody tr:hover {
+      background: #293546;
+    }
+
+    table.ledger-table tbody tr.is-rank-1 {
+      background: linear-gradient(90deg, rgba(234, 179, 8, 0.17), rgba(35, 44, 58, 0.96) 55%);
+    }
+
+    table.ledger-table tbody tr.is-human-eliminated {
+      background: linear-gradient(90deg, rgba(239, 68, 68, 0.16), rgba(35, 44, 58, 0.92) 55%);
+    }
+
+    table.ledger-table tbody tr.is-eliminated-row td {
+      opacity: 0.88;
+    }
+
+    table.ledger-table tbody td {
+      padding: 10px 10px;
+      text-align: right;
+      font-size: 13.5px;
+      font-weight: 700;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    table.ledger-table tbody td:first-child {
+      text-align: center;
+      border-left: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 10px 0 0 10px;
+      width: 44px;
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--gold);
+    }
+
+    table.ledger-table tbody td:nth-child(2) {
+      text-align: left;
+      min-width: 215px;
+    }
+
+    table.ledger-table tbody td:last-child {
+      border-right: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 0 10px 10px 0;
+    }
+
+    table.ledger-table tbody tr.is-rank-1 td {
+      border-top-color: rgba(234, 179, 8, 0.5);
+      border-bottom-color: rgba(234, 179, 8, 0.5);
+    }
+    table.ledger-table tbody tr.is-rank-1 td:first-child { border-left-color: rgba(234, 179, 8, 0.5); }
+    table.ledger-table tbody tr.is-rank-1 td:last-child { border-right-color: rgba(234, 179, 8, 0.5); }
+
+    table.ledger-table tbody tr.is-human-eliminated td {
+      border-top-color: rgba(248, 113, 113, 0.42);
+      border-bottom-color: rgba(248, 113, 113, 0.42);
+    }
+    table.ledger-table tbody tr.is-human-eliminated td:first-child { border-left-color: rgba(248, 113, 113, 0.42); }
+    table.ledger-table tbody tr.is-human-eliminated td:last-child { border-right-color: rgba(248, 113, 113, 0.42); }
+
+    .cmdr-cell {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .cmdr-name {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .cmdr-sub {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .stat-leader {
+      color: #fef08a;
+      position: relative;
+    }
+
+    .stat-leader-dot {
+      display: inline-block;
+      font-size: 10px;
+      margin-left: 3px;
+      vertical-align: top;
+    }
+
+    .sub-num {
+      display: block;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    .honours-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      padding: 0 20px 18px;
+    }
+
+    .honour-pill {
+      background: rgba(19, 25, 36, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px;
+      padding: 9px 11px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .honour-icon {
+      font-size: 19px;
+      flex-shrink: 0;
+    }
+
+    .honour-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .honour-val {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #f8fafc;
+      margin-top: 1px;
+    }
+
+    /* ================= OPTION B: FACTION DUEL / PODIUM CARDS ================= */
+    .opt-b-modal {
+      max-width: 940px;
+    }
+
+    .podium-banner {
+      position: relative;
+      padding: 24px 26px 20px;
+      overflow: hidden;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+      background-color: #141c29;
+    }
+
+    .podium-banner-art {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 28%;
+      opacity: 0.34;
+      filter: saturate(1.1);
+      pointer-events: none;
+    }
+
+    .podium-banner-scrim {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .is-victory .podium-banner-scrim {
+      background:
+        linear-gradient(90deg, rgba(14, 19, 29, 0.95) 0%, rgba(14, 19, 29, 0.72) 55%, rgba(14, 19, 29, 0.92) 100%),
+        radial-gradient(circle at 75% 30%, rgba(234, 179, 8, 0.22), transparent 60%);
+    }
+
+    .is-eliminated .podium-banner-scrim {
+      background:
+        linear-gradient(90deg, rgba(20, 12, 16, 0.96) 0%, rgba(20, 12, 16, 0.78) 55%, rgba(14, 19, 29, 0.94) 100%),
+        radial-gradient(circle at 25% 25%, rgba(239, 68, 68, 0.24), transparent 60%);
+    }
+
+    .podium-banner-inner {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .podium-hero-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      max-width: 540px;
+    }
+
+    .podium-emblem-ring {
+      width: 66px;
+      height: 66px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      font-size: 32px;
+      flex-shrink: 0;
+      background: rgba(15, 23, 42, 0.85);
+      border: 2px solid var(--gold);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+    }
+
+    .is-eliminated .podium-emblem-ring {
+      border-color: rgba(248, 113, 113, 0.7);
+    }
+
+    .podium-kicker {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      margin-bottom: 4px;
+    }
+
+    .is-eliminated .podium-kicker {
+      color: #fca5a5;
+    }
+
+    .podium-hero-left h2 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 24px;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.15;
+    }
+
+    .podium-hero-left p {
+      margin: 5px 0 0;
+      font-size: 13.5px;
+      color: #cbd5e1;
+      line-height: 1.4;
+    }
+
+    .podium-hero-kpis {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(112px, 1fr));
+      gap: 8px;
+    }
+
+    .hero-kpi {
+      background: rgba(15, 22, 34, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 10px;
+      padding: 8px 12px;
+      text-align: left;
+    }
+
+    .hero-kpi-lbl {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .hero-kpi-val {
+      font-size: 17px;
+      font-weight: 800;
+      color: #f8fafc;
+      margin-top: 2px;
+    }
+
+    .podium-cards-grid {
+      padding: 18px 20px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 13px;
+    }
+
+    .cmdr-card {
+      background: #212a38;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-top: 3px solid var(--fac-color, #64748b);
+      border-radius: 13px;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cmdr-card.is-winner-card {
+      background: linear-gradient(160deg, rgba(234, 179, 8, 0.14), rgba(33, 42, 56, 0.98) 52%);
+      border-color: rgba(234, 179, 8, 0.5);
+      border-top-width: 4px;
+    }
+
+    .cmdr-card.is-human-fallen-card {
+      background: linear-gradient(160deg, rgba(239, 68, 68, 0.12), rgba(33, 42, 56, 0.96) 55%);
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+
+    .cmdr-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .cmdr-card-id {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .cmdr-thumb {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      overflow: hidden;
+      position: relative;
+      flex-shrink: 0;
+      background: linear-gradient(135deg, var(--fac-color, #334155), #0f172a);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+    }
+
+    .cmdr-thumb img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.85;
+    }
+
+    .cmdr-thumb-rank {
+      position: relative;
+      z-index: 2;
+      background: rgba(11, 15, 23, 0.72);
+      border-radius: 6px;
+      padding: 1px 5px;
+      font-size: 13px;
+      font-weight: 900;
+    }
+
+    .cmdr-card-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .cmdr-card-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .cmdr-card-score {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .cmdr-card-score strong {
+      display: block;
+      font-size: 17px;
+      font-weight: 900;
+      color: #fef08a;
+    }
+
+    .cmdr-card-score span {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .stat-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .stat-mini-tile {
+      background: rgba(15, 21, 31, 0.68);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 8px;
+      padding: 6px 7px;
+    }
+
+    .stat-mini-tile.is-peak {
+      border-color: rgba(250, 204, 21, 0.36);
+      background: rgba(234, 179, 8, 0.09);
+    }
+
+    .stat-mini-k {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stat-mini-v {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #f8fafc;
+      margin-top: 2px;
+    }
+
+    .stat-mini-tile.is-peak .stat-mini-v {
+      color: #fde047;
+    }
+
+    /* ================= OPTION C: COMPACT WAR CHRONICLE / TABS ================= */
+    .opt-c-modal {
+      max-width: 820px;
+    }
+
+    .opt-c-head {
+      padding: 20px 22px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      text-align: center;
+    }
+
+    .is-victory .opt-c-head {
+      background: radial-gradient(circle at 50% 0%, rgba(234, 179, 8, 0.2), transparent 72%);
+    }
+
+    .is-eliminated .opt-c-head {
+      background: radial-gradient(circle at 50% 0%, rgba(239, 68, 68, 0.2), transparent 72%);
+    }
+
+    .opt-c-head h2 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .opt-c-head p {
+      margin: 5px 0 14px;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+
+    .hud-tabs {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 4px;
+      padding: 4px;
+      background: #121823;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px;
+    }
+
+    .hud-tab-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--sans);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .hud-tab-btn:hover {
+      color: #f8fafc;
+    }
+
+    .hud-tab-btn.is-active {
+      background: #273244;
+      border-color: rgba(250, 204, 21, 0.42);
+      color: #fef08a;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    .opt-c-body {
+      padding: 16px 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .chronicle-row {
+      background: var(--bg-row);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 12px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .chronicle-row.is-rank-1 {
+      border-color: rgba(234, 179, 8, 0.55);
+      background: linear-gradient(90deg, rgba(234, 179, 8, 0.16), rgba(35, 44, 58, 0.96) 58%);
+    }
+
+    .chronicle-row.is-human-fallen {
+      border-color: rgba(248, 113, 113, 0.48);
+      background: linear-gradient(90deg, rgba(239, 68, 68, 0.14), rgba(35, 44, 58, 0.95) 58%);
+    }
+
+    .chronicle-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .chronicle-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .chronicle-rank {
+      width: 28px;
+      text-align: center;
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--gold);
+      flex-shrink: 0;
+    }
+
+    .chronicle-name {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .chronicle-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .chronicle-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .award-chip {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: rgba(234, 179, 8, 0.13);
+      color: #fde68a;
+      border: 1px solid rgba(234, 179, 8, 0.3);
+    }
+
+    .score-chip {
+      font-size: 13.5px;
+      font-weight: 900;
+      color: #fef08a;
+      min-width: 72px;
+      text-align: right;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 99px;
+      background: rgba(15, 23, 42, 0.78);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.25s ease;
+    }
+
+    .metric-bars-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .metric-bar-cell {
+      background: rgba(15, 22, 34, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 8px;
+      padding: 7px 9px;
+    }
+
+    .metric-bar-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+      font-size: 11px;
+      margin-bottom: 5px;
+    }
+
+    .metric-bar-lbl {
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .metric-bar-val {
+      color: #f8fafc;
+      font-weight: 800;
+    }
+
+    .relic-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .relic-tag {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.12);
+      color: #bae6fd;
+      border: 1px solid rgba(56, 189, 248, 0.26);
+    }
+
+    @media (max-width: 820px) {
+      .honours-strip,
+      .podium-cards-grid,
+      .metric-bars-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      .honours-strip,
+      .podium-cards-grid,
+      .metric-bars-grid {
+        grid-template-columns: 1fr;
+      }
+      .stat-mini-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- STICKY MOCKUP REVIEW CONTROL BAR -->
+  <header class="review-bar">
+    <div class="review-brand">
+      <div class="review-brand-badge" aria-hidden="true">👑</div>
+      <div class="review-brand-text">
+        <h1>Victory Screen Mockups — Realms of Command</h1>
+        <p>Toggle match outcome, roster size, or isolate a single layout before rollout</p>
+      </div>
+    </div>
+
+    <div class="review-controls">
+      <div class="ctrl-group" role="group" aria-label="Match Outcome State">
+        <span class="ctrl-label">State</span>
+        <button id="btn-state-victory" class="ctrl-btn is-active" type="button">🏆 Victory</button>
+        <button id="btn-state-eliminated" class="ctrl-btn" type="button">💀 Eliminated / End-of-Match</button>
+      </div>
+
+      <div class="ctrl-group" role="group" aria-label="Layout Filter">
+        <span class="ctrl-label">View</span>
+        <button class="ctrl-btn is-active" data-view="all" type="button">All 3 Stacked</button>
+        <button class="ctrl-btn" data-view="A" type="button">Option A</button>
+        <button class="ctrl-btn" data-view="B" type="button">Option B</button>
+        <button class="ctrl-btn" data-view="C" type="button">Option C</button>
+      </div>
+
+      <div class="ctrl-group" role="group" aria-label="Roster Size">
+        <span class="ctrl-label">Roster</span>
+        <button class="ctrl-btn is-active" data-roster="4" type="button">4 Factions</button>
+        <button class="ctrl-btn" data-roster="6" type="button">6 Factions</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="preview-canvas">
+    <!-- ==================== OPTION A: ROYAL LEDGER & SCORECARD ==================== -->
+    <section id="section-A" class="option-section">
+      <div class="option-meta-bar">
+        <div class="option-kicker">
+          <span>Option A — Royal Ledger &amp; Scorecard</span>
+          <span class="option-tag">Classic War-Council Table · Click Column Headers to Sort</span>
+        </div>
+        <p class="option-desc">Full faction-by-faction comparison table with column-leader highlights and War Council Honours strip.</p>
+      </div>
+      <div class="modal-stage">
+        <div id="mount-A" class="roc-modal opt-a-modal"></div>
+      </div>
+    </section>
+
+    <!-- ==================== OPTION B: FACTION DUEL / PODIUM CARDS ==================== -->
+    <section id="section-B" class="option-section">
+      <div class="option-meta-bar">
+        <div class="option-kicker">
+          <span>Option B — Faction Duel / Podium Cards</span>
+          <span class="option-tag">Key-Art Champion Banner + Commander Cards</span>
+        </div>
+        <p class="option-desc">Hero faction banner upfront paired with compact per-commander stat cards and peak-stat badges.</p>
+      </div>
+      <div class="modal-stage">
+        <div id="mount-B" class="roc-modal opt-b-modal"></div>
+      </div>
+    </section>
+
+    <!-- ==================== OPTION C: COMPACT WAR CHRONICLE / TABS ==================== -->
+    <section id="section-C" class="option-section">
+      <div class="option-meta-bar">
+        <div class="option-kicker">
+          <span>Option C — Compact War Chronicle / Tabs</span>
+          <span class="option-tag">Interactive 3-Tab HUD Switcher</span>
+        </div>
+        <p class="option-desc">Dense, zero-scroll HUD modal switching between Overall Summary, Combat &amp; Conquest, and Movement &amp; Economy.</p>
+      </div>
+      <div class="modal-stage">
+        <div id="mount-C" class="roc-modal opt-c-modal"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const FACTIONS = {
+        denmark: { id: 'denmark', name: 'Kingdom of Denmark', short: 'Denmark', emblem: '🪓', color: '#3b82f6', giant: 'Frost Jotunn', art: '../public/assets/factions/denmark.jpg' },
+        romans:  { id: 'romans',  name: 'Roman Empire',       short: 'Romans',  emblem: '🦅', color: '#ef4444', giant: 'Arena Behemoth', art: '../public/assets/factions/romans.jpg' },
+        greeks:  { id: 'greeks',  name: 'Greek City-States',  short: 'Greeks',  emblem: '⚡', color: '#0ea5e9', giant: 'Olympus Cyclops', art: '../public/assets/factions/greeks.jpg' },
+        druids:  { id: 'druids',  name: 'Emerald Druids',     short: 'Druids',  emblem: '🌿', color: '#10b981', giant: 'Ancient Treant', art: '../public/assets/factions/druids.jpg' },
+        saxons:  { id: 'saxons',  name: 'Saxon Realm',        short: 'Saxons',  emblem: '🏹', color: '#f59e0b', giant: 'Hill Giant', art: '../public/assets/factions/saxons.jpg' },
+        puebloans:{ id: 'puebloans', name: 'Puebloan Confederacy', short: 'Puebloans', emblem: '☀️', color: '#f97316', giant: 'Redrock Giant', art: '../public/assets/factions/puebloans.jpg' }
+      };
+
+      const SCENARIOS = {
+        victory: {
+          mode: 'victory',
+          title: '🏆 🪓 Commander Wins!',
+          reason: 'Commander captured every rival Royal King under the Regicide Decree!',
+          turn: 34,
+          mapScale: 'Kingdom (24×24)',
+          decree: 'Regicide',
+          canWatchBots: false,
+          heroFactionId: 'denmark',
+          heroKicker: 'Supreme Victory · Regicide Decree',
+          heroTitle: 'Commander Claims the Crown',
+          players: [
+            {
+              id: 'p1', name: 'Commander', isYou: true, isBot: false, factionId: 'denmark',
+              eliminated: false, eliminatedTurn: null, kingJailed: false, jailedBy: null,
+              score: 2680, platoonsBuilt: 16, generalCrafted: true, generalsCraftedCount: 1,
+              kills: 24, tilesMoved: 196, tilesExplored: 248,
+              kingsCaptured: 3, capitalsCaptured: 2, villagesCaptured: 6, currentCapitals: 3, livingUnits: 11,
+              goldEarned: 242, relicsClaimed: 3, relicNames: ['Excalibur', 'Chrono-Boots', 'Meteor Shield'], giantsSpawned: 2
+            },
+            {
+              id: 'p2', name: 'Bot Aurelius', isYou: false, isBot: true, factionId: 'romans',
+              eliminated: true, eliminatedTurn: 34, kingJailed: true, jailedBy: 'Commander',
+              score: 1890, platoonsBuilt: 14, generalCrafted: true, generalsCraftedCount: 1,
+              kills: 18, tilesMoved: 172, tilesExplored: 214,
+              kingsCaptured: 1, capitalsCaptured: 1, villagesCaptured: 5, currentCapitals: 0, livingUnits: 4,
+              goldEarned: 205, relicsClaimed: 2, relicNames: ['Starfall Aegis', 'Olympus Spear'], giantsSpawned: 1
+            },
+            {
+              id: 'p3', name: 'Bot Athena', isYou: false, isBot: true, factionId: 'greeks',
+              eliminated: true, eliminatedTurn: 27, kingJailed: true, jailedBy: 'Commander',
+              score: 1420, platoonsBuilt: 11, generalCrafted: true, generalsCraftedCount: 1,
+              kills: 13, tilesMoved: 158, tilesExplored: 186,
+              kingsCaptured: 0, capitalsCaptured: 0, villagesCaptured: 4, currentCapitals: 0, livingUnits: 2,
+              goldEarned: 176, relicsClaimed: 2, relicNames: ['Wrath of Olympus', 'Kraken Heart'], giantsSpawned: 1
+            },
+            {
+              id: 'p4', name: 'Bot Morrigan', isYou: false, isBot: true, factionId: 'druids',
+              eliminated: true, eliminatedTurn: 19, kingJailed: true, jailedBy: 'Bot Aurelius',
+              score: 980, platoonsBuilt: 8, generalCrafted: false, generalsCraftedCount: 0,
+              kills: 7, tilesMoved: 121, tilesExplored: 149,
+              kingsCaptured: 0, capitalsCaptured: 0, villagesCaptured: 3, currentCapitals: 0, livingUnits: 0,
+              goldEarned: 128, relicsClaimed: 1, relicNames: ['Fae Blessing'], giantsSpawned: 0
+            },
+            {
+              id: 'p5', name: 'Bot Aelfred', isYou: false, isBot: true, factionId: 'saxons',
+              eliminated: true, eliminatedTurn: 23, kingJailed: true, jailedBy: 'Commander',
+              score: 1185, platoonsBuilt: 10, generalCrafted: true, generalsCraftedCount: 1,
+              kills: 10, tilesMoved: 144, tilesExplored: 171,
+              kingsCaptured: 0, capitalsCaptured: 0, villagesCaptured: 4, currentCapitals: 0, livingUnits: 1,
+              goldEarned: 154, relicsClaimed: 1, relicNames: ['Runic Longbow'], giantsSpawned: 1
+            },
+            {
+              id: 'p6', name: 'Bot Tawa', isYou: false, isBot: true, factionId: 'puebloans',
+              eliminated: true, eliminatedTurn: 15, kingJailed: true, jailedBy: 'Bot Athena',
+              score: 790, platoonsBuilt: 7, generalCrafted: false, generalsCraftedCount: 0,
+              kills: 5, tilesMoved: 109, tilesExplored: 132,
+              kingsCaptured: 0, capitalsCaptured: 0, villagesCaptured: 2, currentCapitals: 0, livingUnits: 0,
+              goldEarned: 108, relicsClaimed: 0, relicNames: [], giantsSpawned: 0
+            }
+          ]
+        },
+        eliminated: {
+          mode: 'eliminated',
+          title: '💀 Empire Fallen — Final Rankings',
+          reason: 'Your Royal King was captured in Regicide on Turn 21 — 2 rival empires still contest the realm.',
+          turn: 21,
+          mapScale: 'Kingdom (24×24)',
+          decree: 'Regicide',
+          canWatchBots: true,
+          heroFactionId: 'romans',
+          heroKicker: 'Empire Fallen on Turn 21 · Frontrunner: Roman Empire',
+          heroTitle: 'Commander Has Been Defeated',
+          players: [
+            {
+              id: 'p2', name: 'Bot Aurelius', isYou: false, isBot: true, factionId: 'romans',
+              eliminated: false, eliminatedTurn: null, kingJailed: false, jailedBy: null,
+              score: 1840, platoonsBuilt: 12, generalCrafted: true, generalsCraftedCount: 1,
+              kills: 16, tilesMoved: 138, tilesExplored: 192,
+              kingsCaptured: 2, capitalsCaptured: 1, villagesCaptured: 5, currentCapitals: 2, livingUnits: 9,
+              goldEarned: 188, relicsClaimed: 2, relicNames: ['Excalibur', 'Starfall Aegis'], giantsSpawned: 1
+            },
+            {
+              id: 'p3', name: 'Bot Athena', isYou: false, isBot: true, factionId: 'greeks',
+              eliminated: false, eliminatedTurn: null, kingJailed: false, jailedBy: null,
+              score: 1610, platoonsBuilt: 11, generalCrafted: true, generalsCraftedCount: 1,
+              kills: 12, tilesMoved: 129, tilesExplored: 175,
+              kingsCaptured: 1, capitalsCaptured: 1, villagesCaptured: 4, currentCapitals: 1, livingUnits: 8,
+              goldEarned: 164, relicsClaimed: 2, relicNames: ['Wrath of Olympus', 'Chrono-Boots'], giantsSpawned: 1
+            },
+            {
+              id: 'p1', name: 'Commander', isYou: true, isBot: false, factionId: 'denmark',
+              eliminated: true, eliminatedTurn: 21, kingJailed: true, jailedBy: 'Bot Aurelius',
+              score: 1190, platoonsBuilt: 9, generalCrafted: true, generalsCraftedCount: 1,
+              kills: 9, tilesMoved: 114, tilesExplored: 164,
+              kingsCaptured: 0, capitalsCaptured: 0, villagesCaptured: 3, currentCapitals: 0, livingUnits: 3,
+              goldEarned: 132, relicsClaimed: 1, relicNames: ['Meteor Shield'], giantsSpawned: 0
+            },
+            {
+              id: 'p4', name: 'Bot Morrigan', isYou: false, isBot: true, factionId: 'druids',
+              eliminated: true, eliminatedTurn: 16, kingJailed: true, jailedBy: 'Bot Athena',
+              score: 820, platoonsBuilt: 7, generalCrafted: false, generalsCraftedCount: 0,
+              kills: 4, tilesMoved: 88, tilesExplored: 128,
+              kingsCaptured: 0, capitalsCaptured: 0, villagesCaptured: 2, currentCapitals: 0, livingUnits: 0,
+              goldEarned: 96, relicsClaimed: 0, relicNames: [], giantsSpawned: 0
+            },
+            {
+              id: 'p5', name: 'Bot Aelfred', isYou: false, isBot: true, factionId: 'saxons',
+              eliminated: false, eliminatedTurn: null, kingJailed: false, jailedBy: null,
+              score: 1455, platoonsBuilt: 10, generalCrafted: true, generalsCraftedCount: 1,
+              kills: 11, tilesMoved: 124, tilesExplored: 160,
+              kingsCaptured: 0, capitalsCaptured: 0, villagesCaptured: 4, currentCapitals: 1, livingUnits: 6,
+              goldEarned: 149, relicsClaimed: 1, relicNames: ['Fae Blessing'], giantsSpawned: 1
+            },
+            {
+              id: 'p6', name: 'Bot Tawa', isYou: false, isBot: true, factionId: 'puebloans',
+              eliminated: true, eliminatedTurn: 12, kingJailed: true, jailedBy: 'Bot Aurelius',
+              score: 640, platoonsBuilt: 6, generalCrafted: false, generalsCraftedCount: 0,
+              kills: 3, tilesMoved: 74, tilesExplored: 109,
+              kingsCaptured: 0, capitalsCaptured: 0, villagesCaptured: 1, currentCapitals: 0, livingUnits: 0,
+              goldEarned: 81, relicsClaimed: 0, relicNames: [], giantsSpawned: 0
+            }
+          ]
+        }
+      };
+
+      const state = {
+        outcome: 'victory',     // 'victory' | 'eliminated'
+        view: 'all',            // 'all' | 'A' | 'B' | 'C'
+        rosterSize: 4,          // 4 | 6
+        sortKey: 'rank',        // Option A sort key
+        sortDir: 'asc',
+        tabC: 'overall'         // 'overall' | 'combat' | 'economy'
+      };
+
+      const MEDALS = ['🥇', '🥈', '🥉'];
+
+      function esc(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function getRankedPlayers(scenario) {
+        const subset = scenario.players.slice(0, state.rosterSize).map((p) => ({ ...p }));
+        subset.sort((a, b) => {
+          if (scenario.mode === 'victory') {
+            if (a.isYou !== b.isYou) return a.isYou ? -1 : 1;
+          }
+          if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
+          if (a.eliminated && b.eliminated) {
+            const dt = (b.eliminatedTurn || 0) - (a.eliminatedTurn || 0);
+            if (dt !== 0) return dt;
+          }
+          return b.score - a.score;
+        });
+        subset.forEach((p, idx) => { p.rank = idx + 1; });
+        return subset;
+      }
+
+      function computePeaks(players) {
+        const maxOf = (fn) => Math.max(...players.map(fn));
+        return {
+          score: maxOf((p) => p.score),
+          platoonsBuilt: maxOf((p) => p.platoonsBuilt),
+          kills: maxOf((p) => p.kills),
+          tilesMoved: maxOf((p) => p.tilesMoved),
+          kingsCaptured: maxOf((p) => p.kingsCaptured),
+          territory: maxOf((p) => p.capitalsCaptured + p.villagesCaptured),
+          goldEarned: maxOf((p) => p.goldEarned),
+          relicsClaimed: maxOf((p) => p.relicsClaimed),
+          giantsSpawned: maxOf((p) => p.giantsSpawned),
+          tilesExplored: maxOf((p) => p.tilesExplored)
+        };
+      }
+
+      function leaderOf(players, fn) {
+        return players.slice().sort((a, b) => fn(b) - fn(a))[0];
+      }
+
+      function renderActionsFooter(scenario) {
+        const watchBtn = scenario.canWatchBots
+          ? `<button class="btn btn-accent" type="button">👁️ Watch Bots Battle (No Fog)</button>`
+          : '';
+        return `
+          <div class="victory-actions">
+            ${watchBtn}
+            <button class="btn btn-gold" type="button">⚔️ Play Another Match</button>
+          </div>
+        `;
+      }
+
+      function statusBadgeHtml(p, scenario) {
+        if (scenario.mode === 'victory' && p.rank === 1) {
+          return `<span class="status-pill is-winner">👑 Victorious</span>`;
+        }
+        if (!p.eliminated) {
+          return `<span class="status-pill is-alive">● Active (${p.currentCapitals} Cap · ${p.livingUnits} Units)</span>`;
+        }
+        return `<span class="status-pill is-fallen">${p.kingJailed ? 'Fallen' : 'Eliminated'} T${p.eliminatedTurn}</span>`;
+      }
+
+      /* -------------------- OPTION A: ROYAL LEDGER & SCORECARD -------------------- */
+      function renderOptionA(scenario, ranked, peaks) {
+        const mount = document.getElementById('mount-A');
+        mount.className = `roc-modal opt-a-modal ${scenario.mode === 'victory' ? 'is-victory' : 'is-eliminated'}`;
+
+        const rows = ranked.slice();
+        if (state.sortKey !== 'rank') {
+          const dir = state.sortDir === 'asc' ? 1 : -1;
+          rows.sort((a, b) => {
+            if (state.sortKey === 'name') return a.name.localeCompare(b.name) * dir;
+            if (state.sortKey === 'territory') {
+              return ((a.capitalsCaptured + a.villagesCaptured) - (b.capitalsCaptured + b.villagesCaptured)) * dir;
+            }
+            return ((a[state.sortKey] || 0) - (b[state.sortKey] || 0)) * dir;
+          });
+        } else if (state.sortDir === 'desc') {
+          rows.reverse();
+        }
+
+        const warmaster = leaderOf(ranked, (p) => p.kills);
+        const pathfinder = leaderOf(ranked, (p) => p.tilesMoved);
+        const conqueror = leaderOf(ranked, (p) => p.capitalsCaptured * 2 + p.villagesCaptured);
+        const mythic = leaderOf(ranked, (p) => p.relicsClaimed * 2 + p.giantsSpawned * 3);
+
+        const headers = [
+          { key: 'rank', label: '#' },
+          { key: 'name', label: 'Commander & Faction' },
+          { key: 'score', label: 'Score' },
+          { key: 'platoonsBuilt', label: '🛡️ Enlisted' },
+          { key: 'kills', label: '⚔️ Killed' },
+          { key: 'tilesMoved', label: '🥾 Moved' },
+          { key: 'kingsCaptured', label: '⛓️ Kings' },
+          { key: 'territory', label: '🏰 Cap / Vil' },
+          { key: 'goldEarned', label: '💰 Gold' },
+          { key: 'relicsClaimed', label: '✨ Relics' },
+          { key: 'giantsSpawned', label: '🗿 Giants' }
+        ];
+
+        const thHtml = headers.map((h) => {
+          const sorted = state.sortKey === h.key;
+          const arrow = sorted ? (state.sortDir === 'desc' ? ' ▼' : ' ▲') : '';
+          return `<th data-sort="${h.key}" class="${sorted ? 'is-sorted' : ''}">${h.label}${arrow}</th>`;
+        }).join('');
+
+        const trHtml = rows.map((p) => {
+          const fac = FACTIONS[p.factionId];
+          const rowClasses = [
+            p.rank === 1 ? 'is-rank-1' : '',
+            p.eliminated ? 'is-eliminated-row' : '',
+            scenario.mode === 'eliminated' && p.isYou ? 'is-human-eliminated' : ''
+          ].filter(Boolean).join(' ');
+
+          const peak = (val, maxVal) => (val > 0 && val === maxVal ? 'stat-leader' : '');
+          const star = (val, maxVal) => (val > 0 && val === maxVal ? '<span class="stat-leader-dot">★</span>' : '');
+          const terr = p.capitalsCaptured + p.villagesCaptured;
+
+          return `
+            <tr class="${rowClasses}">
+              <td>${MEDALS[p.rank - 1] || `#${p.rank}`}</td>
+              <td>
+                <div class="cmdr-cell">
+                  <span class="sp-swatch" style="background:${fac.color}"></span>
+                  <div>
+                    <div class="cmdr-name">
+                      <span>${fac.emblem} ${esc(p.name)}</span>
+                      ${p.isYou ? '<span class="you-pill">You</span>' : ''}
+                    </div>
+                    <div class="cmdr-sub">
+                      <span>${esc(fac.short)}</span>
+                      <span>·</span>
+                      ${statusBadgeHtml(p, scenario)}
+                      ${p.kingJailed ? `<span class="jail-pill">⛓️ Jailed by ${esc(p.jailedBy)}</span>` : ''}
+                    </div>
+                  </div>
+                </div>
+              </td>
+              <td class="tabular ${peak(p.score, peaks.score)}">${p.score.toLocaleString()} pts${star(p.score, peaks.score)}</td>
+              <td class="tabular ${peak(p.platoonsBuilt, peaks.platoonsBuilt)}">
+                ${p.platoonsBuilt}${star(p.platoonsBuilt, peaks.platoonsBuilt)}
+                <span class="sub-num">${p.generalCrafted ? '👑 +General' : 'No General'}</span>
+              </td>
+              <td class="tabular ${peak(p.kills, peaks.kills)}">${p.kills}${star(p.kills, peaks.kills)}</td>
+              <td class="tabular ${peak(p.tilesMoved, peaks.tilesMoved)}">${p.tilesMoved}${star(p.tilesMoved, peaks.tilesMoved)}</td>
+              <td class="tabular ${peak(p.kingsCaptured, peaks.kingsCaptured)}">${p.kingsCaptured}${star(p.kingsCaptured, peaks.kingsCaptured)}</td>
+              <td class="tabular ${peak(terr, peaks.territory)}">
+                ${p.capitalsCaptured} / ${p.villagesCaptured}${star(terr, peaks.territory)}
+                <span class="sub-num">${terr} Captured</span>
+              </td>
+              <td class="tabular ${peak(p.goldEarned, peaks.goldEarned)}">${p.goldEarned}g${star(p.goldEarned, peaks.goldEarned)}</td>
+              <td class="tabular ${peak(p.relicsClaimed, peaks.relicsClaimed)}">${p.relicsClaimed}${star(p.relicsClaimed, peaks.relicsClaimed)}</td>
+              <td class="tabular ${peak(p.giantsSpawned, peaks.giantsSpawned)}">${p.giantsSpawned}${star(p.giantsSpawned, peaks.giantsSpawned)}</td>
+            </tr>
+          `;
+        }).join('');
+
+        mount.innerHTML = `
+          <div class="opt-a-header">
+            <div class="opt-a-title-wrap">
+              <div class="crest-box">${scenario.mode === 'victory' ? '🏆' : '💀'}</div>
+              <div>
+                <h2>${esc(scenario.title)}</h2>
+                <p class="opt-a-reason">${esc(scenario.reason)}</p>
+              </div>
+            </div>
+            <div class="match-meta-pills">
+              <span class="meta-pill">⏱️ Turn ${scenario.turn}</span>
+              <span class="meta-pill">🗺️ ${esc(scenario.mapScale)}</span>
+              <span class="meta-pill">👑 ${esc(scenario.decree)}</span>
+            </div>
+          </div>
+
+          <div class="ledger-wrap">
+            <div class="ledger-hint">
+              <span>★ Indicates match leader in that category</span>
+              <span>Click any column header to sort</span>
+            </div>
+            <table class="ledger-table">
+              <thead><tr>${thHtml}</tr></thead>
+              <tbody>${trHtml}</tbody>
+            </table>
+          </div>
+
+          <div class="honours-strip">
+            <div class="honour-pill">
+              <span class="honour-icon">⚔️</span>
+              <div>
+                <div class="honour-label">Warmaster</div>
+                <div class="honour-val">${FACTIONS[warmaster.factionId].emblem} ${esc(warmaster.name)} (${warmaster.kills} Kills)</div>
+              </div>
+            </div>
+            <div class="honour-pill">
+              <span class="honour-icon">🥾</span>
+              <div>
+                <div class="honour-label">Pathfinder</div>
+                <div class="honour-val">${FACTIONS[pathfinder.factionId].emblem} ${esc(pathfinder.name)} (${pathfinder.tilesMoved} Tiles)</div>
+              </div>
+            </div>
+            <div class="honour-pill">
+              <span class="honour-icon">🏰</span>
+              <div>
+                <div class="honour-label">Conqueror</div>
+                <div class="honour-val">${FACTIONS[conqueror.factionId].emblem} ${esc(conqueror.name)} (${conqueror.capitalsCaptured}C · ${conqueror.villagesCaptured}V)</div>
+              </div>
+            </div>
+            <div class="honour-pill">
+              <span class="honour-icon">🗿</span>
+              <div>
+                <div class="honour-label">Mythic Seeker</div>
+                <div class="honour-val">${FACTIONS[mythic.factionId].emblem} ${esc(mythic.name)} (${mythic.relicsClaimed}✨ · ${mythic.giantsSpawned}🗿)</div>
+              </div>
+            </div>
+          </div>
+
+          ${renderActionsFooter(scenario)}
+        `;
+
+        mount.querySelectorAll('th[data-sort]').forEach((th) => {
+          th.addEventListener('click', () => {
+            const key = th.getAttribute('data-sort');
+            if (state.sortKey === key) {
+              state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+            } else {
+              state.sortKey = key;
+              state.sortDir = key === 'rank' || key === 'name' ? 'asc' : 'desc';
+            }
+            renderAll();
+          });
+        });
+      }
+
+      /* -------------------- OPTION B: FACTION DUEL / PODIUM CARDS -------------------- */
+      function renderOptionB(scenario, ranked, peaks) {
+        const mount = document.getElementById('mount-B');
+        mount.className = `roc-modal opt-b-modal ${scenario.mode === 'victory' ? 'is-victory' : 'is-eliminated'}`;
+
+        const heroFac = FACTIONS[scenario.heroFactionId];
+        const human = ranked.find((p) => p.isYou) || ranked[0];
+        const totalKills = ranked.reduce((s, p) => s + p.kills, 0);
+        const totalMoved = ranked.reduce((s, p) => s + p.tilesMoved, 0);
+
+        const kpiBlock = scenario.mode === 'victory'
+          ? `
+            <div class="hero-kpi"><div class="hero-kpi-lbl">Match Turn</div><div class="hero-kpi-val tabular">Turn ${scenario.turn}</div></div>
+            <div class="hero-kpi"><div class="hero-kpi-lbl">Winning Score</div><div class="hero-kpi-val tabular">${ranked[0].score.toLocaleString()} pts</div></div>
+            <div class="hero-kpi"><div class="hero-kpi-lbl">Total Casualties</div><div class="hero-kpi-val tabular">${totalKills} Platoons</div></div>
+            <div class="hero-kpi"><div class="hero-kpi-lbl">World Marched</div><div class="hero-kpi-val tabular">${totalMoved} Tiles</div></div>
+          `
+          : `
+            <div class="hero-kpi"><div class="hero-kpi-lbl">Your Stand</div><div class="hero-kpi-val tabular">#${human.rank} of ${ranked.length}</div></div>
+            <div class="hero-kpi"><div class="hero-kpi-lbl">Eliminated On</div><div class="hero-kpi-val tabular">Turn ${human.eliminatedTurn}</div></div>
+            <div class="hero-kpi"><div class="hero-kpi-lbl">Your Kills</div><div class="hero-kpi-val tabular">${human.kills} Platoons</div></div>
+            <div class="hero-kpi"><div class="hero-kpi-lbl">Remaining Bots</div><div class="hero-kpi-val tabular">${ranked.filter((p) => !p.eliminated).length} Active</div></div>
+          `;
+
+        const cardsHtml = ranked.map((p) => {
+          const fac = FACTIONS[p.factionId];
+          const terr = p.capitalsCaptured + p.villagesCaptured;
+          const cardCls = [
+            'cmdr-card',
+            p.rank === 1 && scenario.mode === 'victory' ? 'is-winner-card' : '',
+            scenario.mode === 'eliminated' && p.isYou ? 'is-human-fallen-card' : ''
+          ].filter(Boolean).join(' ');
+
+          const tile = (icon, label, val, isPeak) => `
+            <div class="stat-mini-tile ${isPeak ? 'is-peak' : ''}">
+              <div class="stat-mini-k">${icon} ${label}</div>
+              <div class="stat-mini-v tabular">${val}</div>
+            </div>
+          `;
+
+          return `
+            <article class="${cardCls}" style="--fac-color:${fac.color}">
+              <div class="cmdr-card-head">
+                <div class="cmdr-card-id">
+                  <div class="cmdr-thumb">
+                    <img src="${fac.art}" alt="" onerror="this.style.display='none'" />
+                    <span class="cmdr-thumb-rank">${MEDALS[p.rank - 1] || `#${p.rank}`}</span>
+                  </div>
+                  <div style="min-width:0;">
+                    <div class="cmdr-card-title">
+                      <span>${fac.emblem} ${esc(p.name)}</span>
+                      ${p.isYou ? '<span class="you-pill">You</span>' : ''}
+                    </div>
+                    <div class="cmdr-card-sub">
+                      <span>${esc(fac.name)}</span>
+                      ${statusBadgeHtml(p, scenario)}
+                      ${p.kingJailed ? `<span class="jail-pill">⛓️ King Jailed</span>` : ''}
+                    </div>
+                  </div>
+                </div>
+                <div class="cmdr-card-score">
+                  <strong class="tabular">${p.score.toLocaleString()}</strong>
+                  <span>Points</span>
+                </div>
+              </div>
+
+              <div class="stat-mini-grid">
+                ${tile('🛡️', 'Enlisted', `${p.platoonsBuilt}${p.generalCrafted ? '+👑' : ''}`, p.platoonsBuilt === peaks.platoonsBuilt)}
+                ${tile('⚔️', 'Killed', p.kills, p.kills === peaks.kills)}
+                ${tile('🥾', 'Moved', p.tilesMoved, p.tilesMoved === peaks.tilesMoved)}
+                ${tile('⛓️', 'Kings Cap.', p.kingsCaptured, p.kingsCaptured > 0 && p.kingsCaptured === peaks.kingsCaptured)}
+                ${tile('🏰', 'Cap / Vil', `${p.capitalsCaptured} / ${p.villagesCaptured}`, terr > 0 && terr === peaks.territory)}
+                ${tile('💰', 'Gold Earned', `${p.goldEarned}g`, p.goldEarned === peaks.goldEarned)}
+                ${tile('✨', 'Relics', p.relicsClaimed, p.relicsClaimed > 0 && p.relicsClaimed === peaks.relicsClaimed)}
+                ${tile('🗿', 'Giants', p.giantsSpawned, p.giantsSpawned > 0 && p.giantsSpawned === peaks.giantsSpawned)}
+              </div>
+            </article>
+          `;
+        }).join('');
+
+        mount.innerHTML = `
+          <div class="podium-banner">
+            <img class="podium-banner-art" src="${heroFac.art}" alt="" onerror="this.style.display='none'" />
+            <div class="podium-banner-scrim"></div>
+            <div class="podium-banner-inner">
+              <div class="podium-hero-left">
+                <div class="podium-emblem-ring">${scenario.mode === 'victory' ? heroFac.emblem : '💀'}</div>
+                <div>
+                  <div class="podium-kicker">${esc(scenario.heroKicker)}</div>
+                  <h2>${esc(scenario.heroTitle)}</h2>
+                  <p>${esc(scenario.reason)}</p>
+                </div>
+              </div>
+              <div class="podium-hero-kpis">${kpiBlock}</div>
+            </div>
+          </div>
+
+          <div class="podium-cards-grid">
+            ${cardsHtml}
+          </div>
+
+          ${renderActionsFooter(scenario)}
+        `;
+      }
+
+      /* -------------------- OPTION C: COMPACT WAR CHRONICLE / TABS -------------------- */
+      function renderOptionC(scenario, ranked, peaks) {
+        const mount = document.getElementById('mount-C');
+        mount.className = `roc-modal opt-c-modal ${scenario.mode === 'victory' ? 'is-victory' : 'is-eliminated'}`;
+
+        const tabs = [
+          { id: 'overall', label: '📜 Overall Summary' },
+          { id: 'combat', label: '⚔️ Combat & Conquest' },
+          { id: 'economy', label: '🥾 Movement & Economy' }
+        ];
+
+        const tabsHtml = tabs.map((t) => `
+          <button class="hud-tab-btn ${state.tabC === t.id ? 'is-active' : ''}" data-tab-c="${t.id}" type="button">${t.label}</button>
+        `).join('');
+
+        const pct = (val, max) => (max > 0 ? Math.max(4, Math.round((val / max) * 100)) : 0);
+
+        const bodyHtml = ranked.map((p) => {
+          const fac = FACTIONS[p.factionId];
+          const rowCls = [
+            'chronicle-row',
+            p.rank === 1 ? 'is-rank-1' : '',
+            scenario.mode === 'eliminated' && p.isYou ? 'is-human-fallen' : ''
+          ].filter(Boolean).join(' ');
+
+          const awards = [];
+          if (p.kills === peaks.kills) awards.push('⚔️ Warmaster');
+          if (p.tilesMoved === peaks.tilesMoved) awards.push('🥾 Pathfinder');
+          if (p.kingsCaptured > 0 && p.kingsCaptured === peaks.kingsCaptured) awards.push('⛓️ Kingmaker');
+          if (p.goldEarned === peaks.goldEarned) awards.push('💰 Tycoon');
+
+          let tabContent = '';
+          if (state.tabC === 'overall') {
+            tabContent = `
+              <div class="chronicle-top">
+                <div class="chronicle-left">
+                  <div class="chronicle-rank">${MEDALS[p.rank - 1] || `#${p.rank}`}</div>
+                  <span class="sp-swatch" style="background:${fac.color}"></span>
+                  <div>
+                    <div class="chronicle-name">
+                      <span>${fac.emblem} ${esc(p.name)}</span>
+                      ${p.isYou ? '<span class="you-pill">You</span>' : ''}
+                      ${statusBadgeHtml(p, scenario)}
+                      ${p.kingJailed ? `<span class="jail-pill">⛓️ King Jailed</span>` : ''}
+                    </div>
+                    <div class="chronicle-sub">
+                      ${esc(fac.name)} · 🛡️ ${p.platoonsBuilt} Enlisted · ⚔️ ${p.kills} Kills · 🥾 ${p.tilesMoved} Tiles · 🏰 ${p.capitalsCaptured}C/${p.villagesCaptured}V · 💰 ${p.goldEarned}g
+                    </div>
+                  </div>
+                </div>
+                <div class="chronicle-right">
+                  ${awards.map((a) => `<span class="award-chip">${a}</span>`).join('')}
+                  <span class="score-chip tabular">${p.score.toLocaleString()} pts</span>
+                </div>
+              </div>
+              <div class="bar-track" title="Score share vs match leader">
+                <div class="bar-fill" style="width:${pct(p.score, peaks.score)}%; background:linear-gradient(90deg, ${fac.color}, #facc15);"></div>
+              </div>
+            `;
+          } else if (state.tabC === 'combat') {
+            const terr = p.capitalsCaptured + p.villagesCaptured;
+            const barCell = (lbl, valText, raw, maxVal, barColor) => `
+              <div class="metric-bar-cell">
+                <div class="metric-bar-head">
+                  <span class="metric-bar-lbl">${lbl}</span>
+                  <span class="metric-bar-val tabular">${valText}</span>
+                </div>
+                <div class="bar-track">
+                  <div class="bar-fill" style="width:${raw > 0 ? pct(raw, maxVal) : 0}%; background:${barColor};"></div>
+                </div>
+              </div>
+            `;
+            tabContent = `
+              <div class="chronicle-top">
+                <div class="chronicle-left">
+                  <div class="chronicle-rank">${MEDALS[p.rank - 1] || `#${p.rank}`}</div>
+                  <span class="sp-swatch" style="background:${fac.color}"></span>
+                  <div class="chronicle-name">
+                    <span>${fac.emblem} ${esc(p.name)}</span>
+                    ${p.isYou ? '<span class="you-pill">You</span>' : ''}
+                    ${p.generalCrafted ? '<span class="award-chip">👑 General Commissioned</span>' : ''}
+                  </div>
+                </div>
+                <div class="chronicle-right">
+                  <span class="chronicle-sub">🗿 ${p.giantsSpawned} Giant${p.giantsSpawned === 1 ? '' : 's'} (${esc(fac.giant)})</span>
+                </div>
+              </div>
+              <div class="metric-bars-grid">
+                ${barCell('🛡️ Enlisted', `${p.platoonsBuilt}`, p.platoonsBuilt, peaks.platoonsBuilt, '#38bdf8')}
+                ${barCell('⚔️ Killed', `${p.kills}`, p.kills, peaks.kills, '#ef4444')}
+                ${barCell('⛓️ Kings Cap.', `${p.kingsCaptured}`, p.kingsCaptured, Math.max(1, peaks.kingsCaptured), '#f59e0b')}
+                ${barCell('🏰 Cap / Vil', `${p.capitalsCaptured} / ${p.villagesCaptured}`, terr, peaks.territory, '#10b981')}
+              </div>
+            `;
+          } else {
+            const barCell = (lbl, valText, raw, maxVal, barColor) => `
+              <div class="metric-bar-cell">
+                <div class="metric-bar-head">
+                  <span class="metric-bar-lbl">${lbl}</span>
+                  <span class="metric-bar-val tabular">${valText}</span>
+                </div>
+                <div class="bar-track">
+                  <div class="bar-fill" style="width:${raw > 0 ? pct(raw, maxVal) : 0}%; background:${barColor};"></div>
+                </div>
+              </div>
+            `;
+            const relicHtml = p.relicNames.length
+              ? p.relicNames.map((r) => `<span class="relic-tag">✨ ${esc(r)}</span>`).join('')
+              : `<span class="chronicle-sub">No mythic relics claimed</span>`;
+            tabContent = `
+              <div class="chronicle-top">
+                <div class="chronicle-left">
+                  <div class="chronicle-rank">${MEDALS[p.rank - 1] || `#${p.rank}`}</div>
+                  <span class="sp-swatch" style="background:${fac.color}"></span>
+                  <div class="chronicle-name">
+                    <span>${fac.emblem} ${esc(p.name)}</span>
+                    ${p.isYou ? '<span class="you-pill">You</span>' : ''}
+                  </div>
+                </div>
+                <div class="relic-tags">${relicHtml}</div>
+              </div>
+              <div class="metric-bars-grid">
+                ${barCell('🥾 Tiles Moved', `${p.tilesMoved}`, p.tilesMoved, peaks.tilesMoved, '#60a5fa')}
+                ${barCell('🧭 Explored', `${p.tilesExplored}`, p.tilesExplored, peaks.tilesExplored, '#818cf8')}
+                ${barCell('💰 Gold Earned', `${p.goldEarned}g`, p.goldEarned, peaks.goldEarned, '#eab308')}
+                ${barCell('✨ Relics', `${p.relicsClaimed}`, p.relicsClaimed, Math.max(1, peaks.relicsClaimed), '#22d3ee')}
+              </div>
+            `;
+          }
+
+          return `<div class="${rowCls}">${tabContent}</div>`;
+        }).join('');
+
+        mount.innerHTML = `
+          <div class="opt-c-head">
+            <h2>${esc(scenario.title)}</h2>
+            <p>${esc(scenario.reason)} · <strong>Turn ${scenario.turn}</strong> · ${esc(scenario.decree)}</p>
+            <div class="hud-tabs" role="tablist">${tabsHtml}</div>
+          </div>
+          <div class="opt-c-body">${bodyHtml}</div>
+          ${renderActionsFooter(scenario)}
+        `;
+
+        mount.querySelectorAll('[data-tab-c]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.tabC = btn.getAttribute('data-tab-c');
+            renderOptionC(SCENARIOS[state.outcome], getRankedPlayers(SCENARIOS[state.outcome]), computePeaks(getRankedPlayers(SCENARIOS[state.outcome])));
+          });
+        });
+      }
+
+      function applySectionVisibility() {
+        ['A', 'B', 'C'].forEach((id) => {
+          const el = document.getElementById(`section-${id}`);
+          el.classList.toggle('hidden', state.view !== 'all' && state.view !== id);
+        });
+      }
+
+      function renderAll() {
+        const scenario = SCENARIOS[state.outcome];
+        const ranked = getRankedPlayers(scenario);
+        const peaks = computePeaks(ranked);
+
+        renderOptionA(scenario, ranked, peaks);
+        renderOptionB(scenario, ranked, peaks);
+        renderOptionC(scenario, ranked, peaks);
+        applySectionVisibility();
+      }
+
+      // Wire control bar
+      const btnVic = document.getElementById('btn-state-victory');
+      const btnElim = document.getElementById('btn-state-eliminated');
+
+      btnVic.addEventListener('click', () => {
+        state.outcome = 'victory';
+        state.sortKey = 'rank';
+        state.sortDir = 'asc';
+        btnVic.classList.add('is-active');
+        btnElim.classList.remove('is-active', 'is-danger');
+        renderAll();
+      });
+
+      btnElim.addEventListener('click', () => {
+        state.outcome = 'eliminated';
+        state.sortKey = 'rank';
+        state.sortDir = 'asc';
+        btnElim.classList.add('is-active', 'is-danger');
+        btnVic.classList.remove('is-active');
+        renderAll();
+      });
+
+      document.querySelectorAll('[data-view]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.view = btn.getAttribute('data-view');
+          document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('is-active', b === btn));
+          applySectionVisibility();
+        });
+      });
+
+      document.querySelectorAll('[data-roster]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.rosterSize = Number(btn.getAttribute('data-roster')) || 4;
+          document.querySelectorAll('[data-roster]').forEach((b) => b.classList.toggle('is-active', b === btn));
+          renderAll();
+        });
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

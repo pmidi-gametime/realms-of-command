@@ -137,8 +137,8 @@ All event art is `768px`-wide `16:9` JPEG.
 - **23 Wired & Present in `public/assets/events/`:**
   - Original 9: `excalibur_{denmark,romans,greeks,saxons,druids,puebloans}.jpg`, `alien_tech.jpg`, `phoenix_feather.jpg`, `fae_relic.jpg`
   - Newly Added 14: `capital_capture.jpg`, `village_captured.jpg`, `king_jailed.jpg`, `king_transferred.jpg`, `starfall_meteor.jpg`, `chrono_portal.jpg`, `pooped_denmark.jpg`, `pooped_romans.jpg`, `rebellion_denmark.jpg`, `rebellion_romans.jpg`, `rebellion_greeks.jpg`, `rebellion_saxons.jpg`, `rebellion_druids.jpg`, `drunk_denmark.jpg`
-- **16 Remaining to Generate** *(hit model image quota earlier; existing popups retain working SVG/composite fallbacks until wired)*:
-  - Milestones/Raids (6): `king_rescued.jpg`, `general_dead.jpg`, `victory_banner.jpg`, `plague.jpg`, `famine.jpg`, `horde_raid.jpg`
+- **17 Remaining to Generate** *(hit model image quota earlier; existing popups & pre-ledger outcome screen retain working SVG/composite fallbacks until wired)*:
+  - Milestones/Raids (7): `king_rescued.jpg`, `general_dead.jpg`, `victory_banner.jpg` *(generic pre-ledger Victory)*, `defeat_banner.jpg` *(generic pre-ledger Defeat)*, `plague.jpg`, `famine.jpg`, `horde_raid.jpg`
   - Faction Bespoke (10): `pooped_{greeks,saxons,druids,puebloans}.jpg`, `rebellion_puebloans.jpg`, `drunk_{romans,greeks,saxons,druids,puebloans}.jpg`
   - Batch helper script with all prompts: `scripts/generate-remaining-30-art.mjs`
 

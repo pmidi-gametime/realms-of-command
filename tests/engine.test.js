@@ -2922,3 +2922,99 @@ test('Hades Underworld Boss Trial grants 1-use 4x4 Stygian HP Drain on victory a
   assert.equal(ENGINE.getUnit(st, hero.id), null, 'Unit claimed by Hades is permanently removed');
 });
 
+test('Match stats (tilesMoved, kingsCaptured, capitalsCaptured, villagesCaptured, goldEarned, relicsClaimed) are tracked and exposed by getRankings()', () => {
+  const st = ENGINE.createGame({
+    seed: 707,
+    mapMode: 'small',
+    noFog: true,
+    winCondition: 'conquest',
+    players: [
+      { name: 'Commander', factionId: 'denmark', isBot: false },
+      { name: 'Rival', factionId: 'romans', isBot: true },
+    ],
+  });
+
+  const p1 = ENGINE.getPlayer(st, 'p1');
+  const p2 = ENGINE.getPlayer(st, 'p2');
+  const p1Unit = st.units.find((u) => u.ownerId === 'p1' && !u.isKing);
+  assert.ok(p1Unit);
+
+  // 1) moveUnit tracks tilesMoved + capturing village/cache tracks villagesCaptured & goldEarned
+  const destTile = ENGINE.getTile(st, p1Unit.x + 1, p1Unit.y);
+  assert.ok(destTile);
+  destTile.terrain = 'plains';
+  destTile.objective = 'village';
+  destTile.ownerId = null;
+  p1Unit.movesLeft = 4;
+
+  const mvRes = ENGINE.moveUnit(st, p1Unit.id, destTile.x, destTile.y);
+  assert.equal(mvRes.ok, true);
+  assert.equal(p1.tilesMoved, 1, 'moveUnit increments tilesMoved by step distance');
+  assert.equal(p1.villagesCaptured, 1, 'Capturing a village increments villagesCaptured');
+
+  // Capture a gold cache
+  const cacheTile = ENGINE.getTile(st, p1Unit.x + 1, p1Unit.y);
+  assert.ok(cacheTile);
+  cacheTile.terrain = 'plains';
+  cacheTile.objective = 'cache';
+  cacheTile.ownerId = null;
+  p1Unit.movesLeft = 4;
+  const mvCache = ENGINE.moveUnit(st, p1Unit.id, cacheTile.x, cacheTile.y);
+  assert.equal(mvCache.ok, true);
+  assert.equal(p1.tilesMoved, 2, 'tilesMoved accumulates across moves');
+  assert.ok(p1.goldEarned >= 3, 'Gold cache bounty increments goldEarned');
+  const goldAfterCache = p1.goldEarned;
+
+  // 2) Attack & melee advance onto enemy King captures King (+kingsCaptured, +goldEarned, +tilesMoved)
+  const p2King = st.units.find((u) => u.ownerId === 'p2' && u.isKing);
+  assert.ok(p2King);
+  const atkTile = ENGINE.getTile(st, p2King.x - 1, p2King.y);
+  atkTile.terrain = 'plains';
+  atkTile.objective = null;
+  const p2KingTile = ENGINE.getTile(st, p2King.x, p2King.y);
+  p2KingTile.terrain = 'plains';
+  p1Unit.x = atkTile.x;
+  p1Unit.y = atkTile.y;
+  p1Unit.hasActed = false;
+  p2King.hp = 1;
+  // Remove any other p2 units so p1Unit can advance cleanly onto p2KingTile
+  const atkKingRes = ENGINE.attackUnit(st, p1Unit.id, p2King.id);
+  assert.equal(atkKingRes.ok, true);
+  assert.equal(p1.kingsCaptured, 1, 'Jailing enemy King increments kingsCaptured');
+  assert.equal(p1.capitalsCaptured, 1, 'Advancing onto enemy Capital increments capitalsCaptured');
+  assert.equal(p1.tilesMoved, 3, 'Melee advance after combat increments tilesMoved');
+  assert.equal(p1.goldEarned, goldAfterCache + (DATA.KING_CAPTURE_GOLD || 20), 'King capture bounty increments goldEarned');
+
+  // 3) Boss Trial victory & positive supernatural event increment relicsClaimed (negative mishap does not)
+  const goldBeforeBoss = p1.goldEarned;
+  const trialRes = ENGINE.resolveBossTrial(st, p1Unit.id, 'titan', true, p1Unit.x, p1Unit.y);
+  assert.equal(trialRes.ok, true);
+  assert.equal(p1.relicsClaimed, 1, 'Boss trial victory increments relicsClaimed');
+  assert.ok(p1.goldEarned > goldBeforeBoss, 'Boss trial reward increments goldEarned');
+
+  ENGINE.triggerSupernaturalEvent(st, 'p1', 'excalibur');
+  assert.equal(p1.relicsClaimed, 2, 'Positive supernatural boon increments relicsClaimed');
+
+  ENGINE.triggerSupernaturalEvent(st, 'p1', 'plague');
+  assert.equal(p1.relicsClaimed, 2, 'Negative mishap does NOT increment relicsClaimed');
+
+  // 4) Turn income increments goldEarned for next player on endTurn -> startTurn
+  const p2GoldEarnedBefore = p2.goldEarned;
+  ENGINE.endTurn(st);
+  assert.ok(p2.goldEarned > p2GoldEarnedBefore, 'Turn income increments goldEarned');
+
+  // 5) getRankings exposes all Royal Ledger fields
+  const rankings = ENGINE.getRankings(st);
+  const p1Rank = rankings.find((r) => r.player.id === 'p1');
+  assert.ok(p1Rank);
+  assert.equal(p1Rank.tilesMoved, p1.tilesMoved);
+  assert.equal(p1Rank.kingsCaptured, 1);
+  assert.equal(p1Rank.capitalsCaptured, 1);
+  assert.equal(p1Rank.villagesCaptured, 1);
+  assert.equal(p1Rank.goldEarned, p1.goldEarned);
+  assert.equal(p1Rank.relicsClaimed, 2);
+  assert.equal(p1Rank.platoonsBuilt, p1.platoonsBuilt);
+  assert.equal(p1Rank.giantsSpawned, p1.giantsSpawned);
+});
+
+

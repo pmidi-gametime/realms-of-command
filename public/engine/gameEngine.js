@@ -483,6 +483,8 @@
 
     const bountyGold = DATA.KING_CAPTURE_GOLD || 20;
     capturerPlayer.gold += bountyGold;
+    capturerPlayer.goldEarned = (capturerPlayer.goldEarned || 0) + bountyGold;
+    capturerPlayer.kingsCaptured = (capturerPlayer.kingsCaptured || 0) + 1;
 
     kingUnit.hp = 0;
     kingUnit.inShip = false;
@@ -684,6 +686,7 @@
       const maxG = obj.maxGold || 6;
       const goldGain = minG + Math.floor(nextRng(state) * (maxG - minG + 1));
       player.gold += goldGain;
+      player.goldEarned = (player.goldEarned || 0) + goldGain;
       tile.objective = null;
       tile.ownerId = null;
       addLog(state, `💰 ${player.name}'s ${unit.name} claimed a Gold Bounty (+${goldGain}g)!`, 'objective');
@@ -754,6 +757,7 @@
 
       // Fallback if completely surrounded by water/units: tribe gifts +6 Gold!
       player.gold += 6;
+      player.goldEarned = (player.goldEarned || 0) + 6;
       addLog(state, `⛺ Native Peoples had no room to muster, so they gifted ${player.name} +6 Gold!`, 'objective');
       pushEvent(state, { type: 'gold', x: unit.x, y: unit.y, text: '⛺ +6g' });
       return { objective: 'native_camp', capitalCapture: null, villageCapture: null, kingEvents: [], goldBounty: 6, nativeRecruit: null };
@@ -778,6 +782,11 @@
       prevFactionId: prevOwner ? prevOwner.factionId : null,
     };
     pushHistory(state, captureRecord);
+    if (tile.objective === 'capital') {
+      player.capitalsCaptured = (player.capitalsCaptured || 0) + 1;
+    } else if (tile.objective === 'village') {
+      player.villagesCaptured = (player.villagesCaptured || 0) + 1;
+    }
     if (tile.objective === 'capital' && prevOwner) {
       addLog(state, `${player.name} CAPTURED ${prevOwner.name}'s Capital!`, 'victory');
       pushEvent(state, { type: 'capture', x: unit.x, y: unit.y, text: 'CAPITAL CAPTURED!' });
@@ -1130,6 +1139,8 @@
       unit.hp = unit.maxHp;
       const goldGain = cfg.goldReward || 6;
       player.gold += goldGain;
+      player.goldEarned = (player.goldEarned || 0) + goldGain;
+      player.relicsClaimed = (player.relicsClaimed || 0) + 1;
       const spawnedGiants = recordFactionVictory(state, player);
 
       const bossLabel =
@@ -1422,6 +1433,10 @@
     const wasInShip = unit.inShip;
     unit.x = targetX;
     unit.y = targetY;
+    const stepDist = chebyshev(fromX, fromY, targetX, targetY);
+    if (stepDist > 0) {
+      player.tilesMoved = (player.tilesMoved || 0) + stepDist;
+    }
     unit.movesLeft = Math.max(0, unit.movesLeft - reachable[tk]);
     unit.hasMoved = true;
 
@@ -1727,6 +1742,7 @@
 
     const roll = 1 + Math.floor(nextRng(state) * 6); // D6: 1-6 Gold
     player.gold += roll;
+    player.goldEarned = (player.goldEarned || 0) + roll;
     unit.caveMining.turnsCompleted += 1;
     unit.caveMining.turnsLeft = Math.max(0, unit.caveMining.totalTurns - unit.caveMining.turnsCompleted);
     unit.caveMining.totalGoldEarned += roll;
@@ -1742,6 +1758,7 @@
       if (totalTurns >= (DATA.CAVE_BONUS_MIN_TURNS || 2) && nextRng(state) < (DATA.CAVE_BONUS_CHANCE || 0.15)) {
         priceBonus = DATA.CAVE_BONUS_GOLD || 5;
         player.gold += priceBonus;
+        player.goldEarned = (player.goldEarned || 0) + priceBonus;
         unit.caveMining.totalGoldEarned += priceBonus;
       }
       const totalGoldEarned = unit.caveMining.totalGoldEarned;
@@ -2130,6 +2147,7 @@
         if (dTile && DATA.TERRAINS[dTile.terrain] && DATA.TERRAINS[dTile.terrain].passable) {
           attacker.x = toX;
           attacker.y = toY;
+          aPlayer.tilesMoved = (aPlayer.tilesMoved || 0) + 1;
           advanced = true;
           const capRes = captureObjectiveIfPresent(state, attacker);
           if (capRes && capRes.capitalCapture) capitalCapture = capRes.capitalCapture;
@@ -2869,6 +2887,7 @@
       rewardGold = critWin ? cfg.critGold : cfg.rewardGold;
       if (player) {
         player.gold += rewardGold;
+        player.goldEarned = (player.goldEarned || 0) + rewardGold;
         spawnedGiants = recordFactionVictory(state, player);
       }
       if (critWin && unit) {
@@ -2944,6 +2963,7 @@
 
     const income = computePlayerIncome(state, playerId);
     player.gold += income;
+    player.goldEarned = (player.goldEarned || 0) + income;
 
     // Decay flare timers owned by this player
     for (const key in state.tiles) {
@@ -3009,15 +3029,28 @@
     return state.players
       .map((p) => {
         const score = computePlayerScore(state, p.id);
-        const capitals = getPlayerOwnedObjectives(state, p.id).filter((t) => t.objective === 'capital').length;
+        const owned = getPlayerOwnedObjectives(state, p.id);
+        const capitals = owned.filter((t) => t.objective === 'capital').length;
+        const villages = owned.filter((t) => t.objective === 'village').length;
         const livingUnits = state.units.filter((u) => u.hp > 0 && u.ownerId === p.id).length;
         const king = state.units.find((u) => u.isKing && u.ownerId === p.id);
         return {
           player: p,
           score,
           capitals,
+          villages,
           livingUnits,
+          platoonsBuilt: p.platoonsBuilt || 0,
+          generalCrafted: Boolean(p.generalCrafted || (p.generalsCraftedCount || 0) > 0),
+          generalsCraftedCount: p.generalsCraftedCount || 0,
           kills: p.kills || 0,
+          tilesMoved: p.tilesMoved || 0,
+          kingsCaptured: p.kingsCaptured || 0,
+          capitalsCaptured: p.capitalsCaptured || 0,
+          villagesCaptured: p.villagesCaptured || 0,
+          goldEarned: p.goldEarned || 0,
+          relicsClaimed: p.relicsClaimed || 0,
+          giantsSpawned: p.giantsSpawned || 0,
           kingJailed: Boolean(king && king.jailedByPlayerId),
           kingJailerName: king && king.jailedByPlayerId ? (getPlayer(state, king.jailedByPlayerId) || {}).name : null,
         };
@@ -3364,6 +3397,9 @@
     }
     if (b.gold) {
       player.gold += b.gold;
+      if (b.gold > 0) {
+        player.goldEarned = (player.goldEarned || 0) + b.gold;
+      }
     }
     if (b.needsUnderwearChange) {
       unit.needsUnderwearChange = true;
@@ -3389,6 +3425,10 @@
       unit.movesLeft = 0;
       unit.hasMoved = true;
       unit.hasActed = true;
+    }
+
+    if (!template.isNegative) {
+      player.relicsClaimed = (player.relicsClaimed || 0) + 1;
     }
 
     const record = {
@@ -4479,6 +4519,12 @@
           eliminatedTurn: null,
           kills: 0,
           giantsSpawned: 0,
+          tilesMoved: 0,
+          kingsCaptured: 0,
+          capitalsCaptured: 0,
+          villagesCaptured: 0,
+          goldEarned: 0,
+          relicsClaimed: 0,
           capitalPos: null,
         };
         state.players.push(player);
@@ -4521,6 +4567,12 @@
         eliminatedTurn: null,
         kills: 0,
         giantsSpawned: 0,
+        tilesMoved: 0,
+        kingsCaptured: 0,
+        capitalsCaptured: 0,
+        villagesCaptured: 0,
+        goldEarned: 0,
+        relicsClaimed: 0,
         capitalPos: { x: spawns[idx].x, y: spawns[idx].y },
       };
       state.players.push(player);

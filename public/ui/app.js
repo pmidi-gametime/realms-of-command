@@ -931,6 +931,8 @@
     },
 
     openSetupModal() {
+      this._lastOutcomeCutsceneKey = null;
+      this.closeOutcomeCutscene(true);
       document.getElementById('setup-modal').classList.remove('hidden');
       this.randomizeDefaultSetupRoster();
       this.initSetupVisualShowcase();
@@ -5940,49 +5942,367 @@
       this.selectUnit(next);
     },
 
-    showVictoryModal() {
-      if (this.checkPendingGeneralDeaths(() => this.showVictoryModal())) return;
+    closeOutcomeCutscene(silent) {
+      clearInterval(this._ocInterval);
+      const modal = document.getElementById('outcome-cutscene-modal');
+      if (modal) modal.classList.add('hidden');
+      const wasActive = Boolean(this.outcomeCutsceneActive);
+      this.outcomeCutsceneActive = false;
+      this.cutsceneActive = false;
+      const cb = this._ocOnDone;
+      this._ocOnDone = null;
+      if (!silent && wasActive && cb) cb();
+    },
+
+    playOutcomeCutscene(info, onDone) {
+      this.closeBattleCutscene();
+      this.closeCapitalCutscene();
+      this.closeKingCutscene();
+      this.closeOutcomeCutscene(true);
+
+      const modal = document.getElementById('outcome-cutscene-modal');
+      if (!modal) {
+        if (onDone) onDone();
+        return;
+      }
+
+      this.outcomeCutsceneActive = true;
+      this.cutsceneActive = true;
+      this._ocOnDone = onDone || null;
+
+      const card = document.getElementById('outcome-cutscene-card');
+      const stage = document.getElementById('oc-stage');
+      const badge = document.getElementById('oc-badge');
+      const scene = document.getElementById('oc-scene');
+      const title = document.getElementById('oc-title');
+      const sub = document.getElementById('oc-sub');
+      const timerFill = document.getElementById('oc-timer-fill');
+      const contBtn = document.getElementById('btn-oc-continue');
+
+      const isDefeat = Boolean(info && info.isDefeat);
+      const allResigned = Boolean(info && info.allResigned);
+      const winner = info ? info.winner : null;
+      const fac = info ? info.fac : null;
+
+      if (card) card.className = `modal-card capital-cutscene-card outcome-cutscene-card${isDefeat ? ' is-defeat' : ''}`;
+      if (stage) stage.className = `cc-stage${isDefeat ? ' cc-lost' : ''}`;
+      if (badge) {
+        badge.textContent = isDefeat
+          ? (allResigned ? '🏳️ CAMPAIGN CONCLUDED' : '💀 EMPIRE FALLEN')
+          : '🏆 SUPREME VICTORY';
+      }
+      if (title) {
+        title.textContent = isDefeat
+          ? (allResigned ? 'MATCH CONCLUDED' : 'DEFEAT')
+          : winner
+          ? `${fac ? `${fac.emblem} ` : ''}${winner.name.toUpperCase()} WINS!`
+          : 'VICTORY!';
+      }
+      if (sub) {
+        sub.textContent = (info && info.reason) || '';
+      }
+
+      const artSrc = isDefeat ? 'assets/events/defeat_banner.jpg' : 'assets/events/victory_banner.jpg';
+      const overlayStyle = isDefeat
+        ? 'background: radial-gradient(circle at 50% 42%, rgba(220,38,38,0.22), rgba(14,8,12,0.72));'
+        : 'background: radial-gradient(circle at 50% 36%, rgba(250,204,21,0.24), rgba(15,23,42,0.52));';
+      const imgStyle = isDefeat ? 'filter: saturate(0.6) contrast(1.08);' : '';
+      const ribbonText = isDefeat
+        ? (allResigned ? '🏳️ End of Match' : '💀 Fall of the Realm')
+        : (winner && fac ? `${fac.emblem} ${this.escapeHtml(fac.name)}` : '🏆 Realm Unified');
+
+      if (scene) {
+        scene.innerHTML = `
+          <div class="popup-art-frame sup-art-frame">
+            <img class="popup-hero-img" src="${artSrc}" alt="${isDefeat ? 'Defeat' : 'Victory'}" style="${imgStyle}" onerror="this.onerror=null;this.src='assets/splash-bg.jpg';" />
+            <div class="sup-art-overlay" style="${overlayStyle}"></div>
+            <div class="popup-art-vignette"></div>
+            <span class="sup-art-faction-ribbon">${ribbonText}</span>
+            <span class="sup-art-badge-pill">⏱️ Turn ${info ? info.turn : this.state.turn}</span>
+          </div>
+        `;
+      }
+
+      if (timerFill) timerFill.style.width = '0%';
+      if (contBtn) contBtn.onclick = () => this.closeOutcomeCutscene();
+      modal.onclick = (e) => {
+        if (e.target === modal) this.closeOutcomeCutscene();
+      };
+      modal.classList.remove('hidden');
+
+      const autoMs = 4200;
+      const start = performance.now();
+      clearInterval(this._ocInterval);
+      this._ocInterval = setInterval(() => {
+        const pct = Math.min(100, ((performance.now() - start) / autoMs) * 100);
+        if (timerFill) timerFill.style.width = `${pct}%`;
+        if (pct >= 100) {
+          this.closeOutcomeCutscene();
+        }
+      }, 40);
+    },
+
+    renderVictoryLedger(ranked, isDefeat, allResigned, winner, fac) {
+      const card = document.getElementById('victory-ledger-card');
+      const crest = document.getElementById('victory-crest');
+      if (card) {
+        card.className = `modal-card victory-ledger-card ${isDefeat ? 'is-eliminated' : 'is-victory'}`;
+      }
+      if (crest) {
+        crest.textContent = isDefeat ? (allResigned ? '🏳️' : '💀') : '🏆';
+      }
+
+      document.getElementById('victory-title').textContent = isDefeat
+        ? (allResigned ? '🏳️ Match Ended — Final Rankings' : '💀 Empire Fallen — Final Rankings')
+        : winner
+        ? `🏆 ${fac ? `${fac.emblem} ` : ''}${winner.name} Wins!`
+        : '🏆 Final Rankings';
+      document.getElementById('victory-reason').textContent = this.state.winReason || '';
+
+      const metaPills = document.getElementById('victory-meta-pills');
+      if (metaPills) {
+        const chunksCount = Object.keys(this.state.chunks || {}).length;
+        const mapLabel = this.state.mapMode === 'expanding'
+          ? `Expanding (${chunksCount} Chunks)`
+          : `${(this.state.mapMode || 'medium').toUpperCase()} Map`;
+        const winDef = DATA.WIN_CONDITIONS && DATA.WIN_CONDITIONS[this.state.winCondition];
+        const decreeLabel = winDef ? winDef.name.replace(/\s*\(Recommended\)/i, '') : (this.state.winCondition || 'Regicide');
+        metaPills.innerHTML = `
+          <span class="vl-meta-pill">⏱️ Turn ${this.state.turn}</span>
+          <span class="vl-meta-pill">🗺️ ${this.escapeHtml(mapLabel)}</span>
+          <span class="vl-meta-pill">👑 ${this.escapeHtml(decreeLabel)}</span>
+        `;
+      }
+
+      const entries = ranked.map((r, idx) => ({ ...r, rank: idx + 1 }));
+      const maxOf = (fn) => (entries.length ? Math.max(...entries.map(fn)) : 0);
+      const peaks = {
+        score: maxOf((r) => r.score),
+        platoonsBuilt: maxOf((r) => r.platoonsBuilt),
+        kills: maxOf((r) => r.kills),
+        tilesMoved: maxOf((r) => r.tilesMoved),
+        kingsCaptured: maxOf((r) => r.kingsCaptured),
+        territory: maxOf((r) => r.capitalsCaptured + r.villagesCaptured),
+        goldEarned: maxOf((r) => r.goldEarned),
+        relicsClaimed: maxOf((r) => r.relicsClaimed),
+        giantsSpawned: maxOf((r) => r.giantsSpawned),
+      };
+
+      const sortKey = this._vlSortKey || 'rank';
+      const sortDir = this._vlSortDir || 'asc';
+      const rows = entries.slice();
+      if (sortKey !== 'rank') {
+        const dir = sortDir === 'asc' ? 1 : -1;
+        rows.sort((a, b) => {
+          if (sortKey === 'name') return a.player.name.localeCompare(b.player.name) * dir;
+          if (sortKey === 'territory') {
+            return ((a.capitalsCaptured + a.villagesCaptured) - (b.capitalsCaptured + b.villagesCaptured)) * dir;
+          }
+          return ((a[sortKey] || 0) - (b[sortKey] || 0)) * dir;
+        });
+      } else if (sortDir === 'desc') {
+        rows.reverse();
+      }
+
+      const headers = [
+        { key: 'rank', label: '#' },
+        { key: 'name', label: 'Commander & Faction' },
+        { key: 'score', label: 'Score' },
+        { key: 'platoonsBuilt', label: '🛡️ Enlisted' },
+        { key: 'kills', label: '⚔️ Killed' },
+        { key: 'tilesMoved', label: '🥾 Moved' },
+        { key: 'kingsCaptured', label: '⛓️ Kings' },
+        { key: 'territory', label: '🏰 Cap / Vil' },
+        { key: 'goldEarned', label: '💰 Gold' },
+        { key: 'relicsClaimed', label: '✨ Relics' },
+        { key: 'giantsSpawned', label: '🗿 Giants' },
+      ];
+
+      const thHtml = headers
+        .map((h) => {
+          const sorted = sortKey === h.key;
+          const arrow = sorted ? (sortDir === 'desc' ? ' ▼' : ' ▲') : '';
+          return `<th data-vl-sort="${h.key}" class="${sorted ? 'is-sorted' : ''}">${h.label}${arrow}</th>`;
+        })
+        .join('');
+
+      const medals = ['🥇', '🥈', '🥉'];
+      const trHtml = rows
+        .map((r) => {
+          const p = r.player;
+          const pf = DATA.FACTIONS[p.factionId] || DATA.FACTIONS.denmark;
+          const isYou = this.isOnlineMatch ? this.onlineMyPlayerId === p.id : !p.isBot;
+          const rowClasses = [
+            r.rank === 1 && !isDefeat ? 'is-rank-1' : '',
+            p.eliminated ? 'is-eliminated-row' : '',
+            isDefeat && isYou ? 'is-human-eliminated' : '',
+          ].filter(Boolean).join(' ');
+
+          let statusHtml = '';
+          if (!isDefeat && r.rank === 1 && !p.eliminated) {
+            statusHtml = '<span class="vl-status-pill is-winner">👑 Victorious</span>';
+          } else if (!p.eliminated) {
+            statusHtml = `<span class="vl-status-pill is-alive">● Active (${r.capitals} Cap · ${r.livingUnits} Units)</span>`;
+          } else {
+            const label = p.resigned ? 'Resigned' : r.kingJailed ? 'Fallen' : 'Eliminated';
+            statusHtml = `<span class="vl-status-pill is-fallen">${label} T${p.eliminatedTurn || this.state.turn}</span>`;
+          }
+
+          const jailBadge = r.kingJailed
+            ? `<span class="vl-jail-pill">⛓️ Jailed${r.kingJailerName ? ` by ${this.escapeHtml(r.kingJailerName)}` : ''}</span>`
+            : '';
+
+          const peakCls = (val, maxVal) => (val > 0 && val === maxVal ? 'vl-stat-leader' : '');
+          const star = (val, maxVal) => (val > 0 && val === maxVal ? '<span class="vl-leader-star">★</span>' : '');
+          const terr = r.capitalsCaptured + r.villagesCaptured;
+
+          return `
+            <tr class="${rowClasses}">
+              <td>${medals[r.rank - 1] || `#${r.rank}`}</td>
+              <td>
+                <div class="vl-cmdr-cell">
+                  <span class="sp-swatch" style="background:${pf.color}"></span>
+                  <div>
+                    <div class="vl-cmdr-name">
+                      <span>${pf.emblem} ${this.escapeHtml(p.name)}</span>
+                      ${isYou ? '<span class="vl-you-pill">You</span>' : ''}
+                    </div>
+                    <div class="vl-cmdr-sub">
+                      <span>${this.escapeHtml(pf.name)}</span>
+                      <span>·</span>
+                      ${statusHtml}
+                      ${jailBadge}
+                    </div>
+                  </div>
+                </div>
+              </td>
+              <td class="${peakCls(r.score, peaks.score)}">${r.score.toLocaleString()} pts${star(r.score, peaks.score)}</td>
+              <td class="${peakCls(r.platoonsBuilt, peaks.platoonsBuilt)}">
+                ${r.platoonsBuilt}${star(r.platoonsBuilt, peaks.platoonsBuilt)}
+                <span class="vl-sub-num">${r.generalCrafted ? '👑 +General' : 'No General'}</span>
+              </td>
+              <td class="${peakCls(r.kills, peaks.kills)}">${r.kills}${star(r.kills, peaks.kills)}</td>
+              <td class="${peakCls(r.tilesMoved, peaks.tilesMoved)}">${r.tilesMoved}${star(r.tilesMoved, peaks.tilesMoved)}</td>
+              <td class="${peakCls(r.kingsCaptured, peaks.kingsCaptured)}">${r.kingsCaptured}${star(r.kingsCaptured, peaks.kingsCaptured)}</td>
+              <td class="${peakCls(terr, peaks.territory)}">
+                ${r.capitalsCaptured} / ${r.villagesCaptured}${star(terr, peaks.territory)}
+                <span class="vl-sub-num">${terr} Captured</span>
+              </td>
+              <td class="${peakCls(r.goldEarned, peaks.goldEarned)}">${r.goldEarned}g${star(r.goldEarned, peaks.goldEarned)}</td>
+              <td class="${peakCls(r.relicsClaimed, peaks.relicsClaimed)}">${r.relicsClaimed}${star(r.relicsClaimed, peaks.relicsClaimed)}</td>
+              <td class="${peakCls(r.giantsSpawned, peaks.giantsSpawned)}">${r.giantsSpawned}${star(r.giantsSpawned, peaks.giantsSpawned)}</td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      const rankBox = document.getElementById('victory-rankings');
+      if (rankBox) {
+        rankBox.innerHTML = `
+          <div class="vl-ledger-hint">
+            <span>★ Indicates match leader in that category</span>
+            <span>Click any column header to sort</span>
+          </div>
+          <table class="vl-ledger-table">
+            <thead><tr>${thHtml}</tr></thead>
+            <tbody>${trHtml}</tbody>
+          </table>
+        `;
+        rankBox.querySelectorAll('th[data-vl-sort]').forEach((th) => {
+          th.onclick = () => {
+            const key = th.getAttribute('data-vl-sort');
+            if (this._vlSortKey === key) {
+              this._vlSortDir = this._vlSortDir === 'desc' ? 'asc' : 'desc';
+            } else {
+              this._vlSortKey = key;
+              this._vlSortDir = key === 'rank' || key === 'name' ? 'asc' : 'desc';
+            }
+            this.renderVictoryLedger(ranked, isDefeat, allResigned, winner, fac);
+          };
+        });
+      }
+
+      const honoursBox = document.getElementById('victory-honours');
+      if (honoursBox && entries.length > 0) {
+        const leaderOf = (fn) => entries.slice().sort((a, b) => fn(b) - fn(a))[0];
+        const warmaster = leaderOf((r) => r.kills);
+        const pathfinder = leaderOf((r) => r.tilesMoved);
+        const conqueror = leaderOf((r) => r.capitalsCaptured * 2 + r.villagesCaptured);
+        const mythic = leaderOf((r) => r.relicsClaimed * 2 + r.giantsSpawned * 3);
+        const fEmblem = (r) => (DATA.FACTIONS[r.player.factionId] || DATA.FACTIONS.denmark).emblem;
+
+        honoursBox.innerHTML = `
+          <div class="vl-honour-pill">
+            <span class="vl-honour-icon">⚔️</span>
+            <div>
+              <div class="vl-honour-label">Warmaster</div>
+              <div class="vl-honour-val">${fEmblem(warmaster)} ${this.escapeHtml(warmaster.player.name)} (${warmaster.kills} Kills)</div>
+            </div>
+          </div>
+          <div class="vl-honour-pill">
+            <span class="vl-honour-icon">🥾</span>
+            <div>
+              <div class="vl-honour-label">Pathfinder</div>
+              <div class="vl-honour-val">${fEmblem(pathfinder)} ${this.escapeHtml(pathfinder.player.name)} (${pathfinder.tilesMoved} Tiles)</div>
+            </div>
+          </div>
+          <div class="vl-honour-pill">
+            <span class="vl-honour-icon">🏰</span>
+            <div>
+              <div class="vl-honour-label">Conqueror</div>
+              <div class="vl-honour-val">${fEmblem(conqueror)} ${this.escapeHtml(conqueror.player.name)} (${conqueror.capitalsCaptured}C · ${conqueror.villagesCaptured}V)</div>
+            </div>
+          </div>
+          <div class="vl-honour-pill">
+            <span class="vl-honour-icon">🗿</span>
+            <div>
+              <div class="vl-honour-label">Mythic Seeker</div>
+              <div class="vl-honour-val">${fEmblem(mythic)} ${this.escapeHtml(mythic.player.name)} (${mythic.relicsClaimed}✨ · ${mythic.giantsSpawned}🗿)</div>
+            </div>
+          </div>
+        `;
+      } else if (honoursBox) {
+        honoursBox.innerHTML = '';
+      }
+    },
+
+    showVictoryModal(opts) {
+      if (this.checkPendingGeneralDeaths(() => this.showVictoryModal(opts))) return;
       const modal = document.getElementById('victory-modal');
       const winner = ENGINE.getPlayer(this.state, this.state.winnerId);
       const fac = winner ? DATA.FACTIONS[winner.factionId] : null;
       const ranked = ENGINE.getRankings(this.state);
-      const medals = ['🥇', '🥈', '🥉'];
       const humans = this.state.players.filter((p) => !p.isBot);
       const allResigned = humans.length > 0 && humans.every((p) => p.resigned);
       const isDefeat = Boolean((this.state.allHumansDefeated && !this.state.spectatorMode) || allResigned);
-      this.playSfx(isDefeat ? 'defeat' : 'victory');
 
-      document.getElementById('victory-title').textContent = this.state.allHumansDefeated && !this.state.spectatorMode
-        ? (allResigned ? '🏳️ Match Ended — Final Rankings' : '💀 Empire Fallen — Final Rankings')
-        : winner
-        ? `🏆 ${fac.emblem} ${winner.name} Wins!`
-        : '🏆 Final Rankings';
-      document.getElementById('victory-reason').textContent = this.state.winReason;
-
-      const rankBox = document.getElementById('victory-rankings');
-      if (rankBox) {
-        rankBox.innerHTML = ranked
-          .map((r, idx) => {
-            const p = r.player;
-            const pf = DATA.FACTIONS[p.factionId];
-            const status = p.eliminated
-              ? `${p.resigned ? 'Resigned' : 'Fallen'} (T${p.eliminatedTurn || this.state.turn})`
-              : `${r.capitals} Cap · ${r.livingUnits} Units`;
-            const jailBadge = r.kingJailed ? ' · ⛓️ King Jailed' : '';
-            return `
-              <div class="rank-row ${idx === 0 ? 'rank-1' : ''} ${p.eliminated ? 'rank-eliminated' : ''}">
-                <div class="rank-num">${medals[idx] || `#${idx + 1}`}</div>
-                <span class="sp-swatch" style="background:${pf.color}"></span>
-                <div class="rank-info">
-                  <strong>${pf.emblem} ${this.escapeHtml(p.name)} ${p.isBot ? '' : '(You)'}</strong>
-                  <small>${pf.name} · ${status} · ${r.kills} Kills${jailBadge}</small>
-                </div>
-                <div class="rank-score">${r.score} pts</div>
-              </div>
-            `;
-          })
-          .join('');
+      const outcomeKey = `${this.state.seed || 0}_${this.state.turn}_${this.state.winnerId || 'none'}_${isDefeat ? 'D' : 'V'}`;
+      if (!(opts && opts.skipCutscene) && this._lastOutcomeCutsceneKey !== outcomeKey) {
+        this._lastOutcomeCutsceneKey = outcomeKey;
+        this._vlSortKey = 'rank';
+        this._vlSortDir = 'asc';
+        this.playSfx(isDefeat ? 'defeat' : 'victory');
+        this.playOutcomeCutscene(
+          {
+            isDefeat,
+            allResigned,
+            winner,
+            fac,
+            reason: this.state.winReason,
+            turn: this.state.turn,
+          },
+          () => this.showVictoryModal({ skipCutscene: true })
+        );
+        return;
       }
+
+      if (!this._vlSortKey) this._vlSortKey = 'rank';
+      if (!this._vlSortDir) this._vlSortDir = 'asc';
+      if (opts && opts.skipCutscene === undefined) {
+        this.playSfx(isDefeat ? 'defeat' : 'victory');
+      }
+
+      this.renderVictoryLedger(ranked, isDefeat, allResigned, winner, fac);
 
       const aliveBots = this.state.players.filter((p) => p.isBot && !p.eliminated).length;
       const watchBtn = document.getElementById('btn-watch-bots');
@@ -6065,6 +6385,7 @@
 
     enterSpectatorMode() {
       if (!this.state) return;
+      this.closeOutcomeCutscene(true);
       document.getElementById('victory-modal').classList.add('hidden');
       ENGINE.enableSpectatorMode(this.state);
       this.ui.spectatorMode = true;
@@ -6327,6 +6648,7 @@
       document.getElementById('btn-victory-new').onclick = () => {
         clearTimeout(this.botTimer);
         this.ui.spectatorMode = false;
+        this.closeOutcomeCutscene(true);
         document.getElementById('victory-modal').classList.add('hidden');
         this.openSetupModal();
       };

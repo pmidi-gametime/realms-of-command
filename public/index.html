@@ -1155,13 +1155,38 @@
     </div>
   </div>
 
-  <!-- VICTORY & FINAL RANKINGS MODAL -->
+  <!-- MATCH OUTCOME (VICTORY / DEFEAT) PRE-LEDGER CUTSCENE MODAL -->
+  <div id="outcome-cutscene-modal" class="modal-backdrop battle-cutscene-backdrop hidden">
+    <div id="outcome-cutscene-card" class="modal-card capital-cutscene-card outcome-cutscene-card">
+      <div id="oc-stage" class="cc-stage">
+        <div id="oc-badge" class="encounter-badge">🏆 SUPREME VICTORY</div>
+        <div id="oc-scene" class="cc-scene"></div>
+        <h2 id="oc-title" class="cc-title">VICTORY!</h2>
+        <p id="oc-sub" class="cc-sub"></p>
+      </div>
+      <div class="bc-foot">
+        <div class="bc-timer-track"><div id="oc-timer-fill" class="bc-timer-fill"></div></div>
+        <button id="btn-oc-continue" class="btn btn-gold btn-sm" type="button">📜 View Royal Ledger ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VICTORY & FINAL RANKINGS MODAL (OPTION A: ROYAL LEDGER & SCORECARD) -->
   <div id="victory-modal" class="modal-backdrop hidden">
-    <div class="modal-card" style="max-width:740px; padding:28px; text-align:center;">
-      <h2 id="victory-title" style="margin:0 0 8px;">🏆 Victory!</h2>
-      <p id="victory-reason" class="insp-note" style="margin-bottom:10px;"></p>
-      <div id="victory-rankings" class="victory-rankings"></div>
-      <div class="victory-actions">
+    <div id="victory-ledger-card" class="modal-card victory-ledger-card is-victory">
+      <div class="vl-header">
+        <div class="vl-title-wrap">
+          <div id="victory-crest" class="vl-crest-box" aria-hidden="true">🏆</div>
+          <div>
+            <h2 id="victory-title">🏆 Victory!</h2>
+            <p id="victory-reason" class="vl-reason"></p>
+          </div>
+        </div>
+        <div id="victory-meta-pills" class="vl-meta-pills"></div>
+      </div>
+      <div id="victory-rankings" class="victory-rankings vl-ledger-wrap"></div>
+      <div id="victory-honours" class="vl-honours-strip"></div>
+      <div class="victory-actions vl-actions">
         <button id="btn-watch-bots" class="btn btn-accent hidden" type="button">👁️ Watch Bots Battle (No Fog)</button>
         <button id="btn-victory-new" class="btn btn-gold" type="button">⚔️ Play Another Match</button>
       </div>

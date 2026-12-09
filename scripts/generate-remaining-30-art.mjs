@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Realms of Command — Batch Image Generator & Prompt Exporter (30 Remaining Paintings)
+ * Realms of Command — Batch Image Generator & Prompt Exporter (Remaining Art Queue)
  * Zero external dependencies (Node.js 18+).
  *
  * Usage:
- *   1) Print all 30 copy-paste prompts (for Midjourney, Flux, Leonardo, ChatGPT, etc.):
+ *   1) Print all copy-paste prompts (for Midjourney, Flux, Leonardo, ChatGPT, etc.):
  *        node scripts/generate-remaining-30-art.mjs --provider=print
  *        node scripts/generate-remaining-30-art.mjs --provider=json > prompts_30.json
  *
@@ -27,7 +27,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const PROMPTS = [
-  // ==================== SECTION 3: MAJOR MILESTONE CUTSCENES & END-OF-MATCH (7) ====================
+  // ==================== SECTION 3: MAJOR MILESTONE CUTSCENES & END-OF-MATCH (8) ====================
   {
     id: 'capital_capture',
     filename: 'capital_capture.jpg',
@@ -71,10 +71,18 @@ export const PROMPTS = [
   {
     id: 'victory_banner',
     filename: 'victory_banner.jpg',
-    category: 'Section 3 — Major Milestone',
+    category: 'Section 3 — Major Milestone (Pre-Ledger Victory, Universal)',
     aspectRatio: '16:9',
     prompt:
-      'Hyper-realistic grand historical oil painting of triumphant medieval warriors raising gleaming golden war standards atop a sunlit mountain citadel overlooking a vast conquered realm of valleys and rivers at golden hour, dramatic sunbeams breaking through parted storm clouds, epic painterly realism, zero text, no words, no letters.',
+      'Hyper-realistic grand historical oil painting (no specific faction markings, heraldry, or insignia — universal across all factions) of triumphant medieval warriors raising gleaming golden war standards atop a sunlit mountain citadel overlooking a vast conquered realm of valleys and rivers at golden hour, dramatic sunbeams breaking through parted storm clouds, epic painterly realism, zero text, no words, no letters.',
+  },
+  {
+    id: 'defeat_banner',
+    filename: 'defeat_banner.jpg',
+    category: 'Section 3 — Major Milestone (Pre-Ledger Defeat, Universal)',
+    aspectRatio: '16:9',
+    prompt:
+      'Hyper-realistic solemn dramatic historical oil painting (no specific faction markings, heraldry, or insignia — universal across all factions) of a shattered battered gold royal crown and fallen tattered generic war standards lying on rain-slicked stone citadel steps before smoking ruined fortress battlements at dusk, glowing embers drifting through cold storm mist, dramatic chiaroscuro stormlight, epic painterly realism, zero text, no words, no letters.',
   },
   {
     id: 'village_captured',
