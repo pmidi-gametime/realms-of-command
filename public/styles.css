@@ -4769,7 +4769,8 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
 
 .sup-scene,
 .cc-scene,
-.kc-scene {
+.kc-scene,
+.gd-scene {
   height: auto !important;
   margin: 6px 0 12px;
 }
