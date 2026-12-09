@@ -98,8 +98,10 @@ Every faction has 4–6 unique **Supreme General Powers** granting an **army-wid
   - `☀️` Surface from Underworld, `⛺` Recover Full HP, `🛡️` Enlist at Base, `👑` Craft General at Base, `⛏️` Enter Gold Cave, `🕵️` Spy Recon, `💣` Sabotage, `➕` Heal Ally, Trial Powers (`⚡`/`🔱`), `💀` Stygian Drain `4×4`, General Active God/Faction Powers, and `🗿` Guardian Giant Reassign site popover.
 - The sidebar Inspector displays unit stats, HP, buffs/debuffs, and terrain info without duplicating unit power buttons.
 
-### Enlarged Popup Modals (`public/styles.css`)
+### Enlarged Popup Modals, Pre-Ledger Outcome Cutscene & Royal Ledger (`public/styles.css`)
 All modals and `16:9` event artwork frames are scaled up to occupy generous screen space (`max-height: 94vh`, `640px–1120px` cards, `560px–660px` `.popup-art-frame` / `.sup-art-frame`).
+- **Pre-Ledger Outcome Cutscene (`#outcome-cutscene-modal`)**: Displays generic non-faction Victory (`assets/events/victory_banner.jpg`) or Defeat (`assets/events/defeat_banner.jpg`) art (falling back cleanly to `assets/splash-bg.jpg`) before opening the Royal Ledger.
+- **Option A Royal Ledger & Scorecard (`#victory-modal`)**: Sortable War-Council table comparing all commanders across Score, Enlisted (+ General), Kills, Tiles Moved, Kings Captured, Capitals/Villages Captured, Gold Earned, Mythic Relics Claimed, and Guardian Giants Summoned, paired with `★` leader highlights and a 4-card *War Council Honours* strip.
 
 ---
 
@@ -165,7 +167,7 @@ realms-of-command/
 ├── server/
 │   └── server.js           # Zero-dep Node HTTP/SSE multiplayer + static server (Render Start Command)
 ├── tests/
-│   └── engine.test.js      # 49 deterministic engine & AI unit tests
+│   └── engine.test.js      # 50 deterministic engine & AI unit tests
 ├── scripts/
 │   └── generate-remaining-30-art.mjs
 └── _context/               # Reference mockups & prior artifacts (NEVER bundle into live app)

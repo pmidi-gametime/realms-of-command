@@ -20,6 +20,29 @@ A turn-based tactical strategy game blending **Polytopia**, **Stratego**, **Ches
 - **Mountain Cave Dungeon Crawler (3/4 Perspective Stage)**: Real-time `15×11` perspective puzzle cavern (`WASD` / Arrows / Click) with jumping magma blobs, crumbling floors, bats, permadeath, a Cyan Plate unlocking the Main Gate, and a Stygian Plate unlocking the 2nd Gate to battle **Hades** *(Kings barred; cave vault gold removed)*.
 - **Timing-Then-Mash Trials & Nomad Horde Raids**: Mount Olympus **Titan**, Abyssal Whirlpool **Kraken**, Underworld **Hades**, and **Nomad Horde Blitz Raids** use a thin center timing zone followed by short rapid-mash bursts.
 - **Guardian Giants, Gold Caves & Supernatural Events**: Autonomous Guardian Giants spawn every 10 victories, D6 Mountain Gold Caves offer locked-in 1–6 turn mining, D20 Wild Encounters trigger in rough terrain, and enlarged cinematic popups present relics and wild mishaps.
+- **Pre-Ledger Outcome Cutscene & Royal Ledger Scorecard (Option A)**:
+  - **Outcome Cutscene (`#outcome-cutscene-modal`)**: Generic pre-ledger **Victory** (`assets/events/victory_banner.jpg`) and **Defeat** (`assets/events/defeat_banner.jpg`) cinematic splash modal that auto-advances after `4.2s` or opens immediately via `📜 View Royal Ledger ▶` (with `assets/splash-bg.jpg` composite fallback until generated).
+  - **Royal Ledger & Scorecard (`#victory-modal`)**: Sortable War-Council comparison table across all commanders/factions tracking **Score**, **Units Enlisted** (+ Supreme General status), **Units Killed**, **Tiles Moved**, **Kings Captured** (+ `⛓️ Jailed` badges), **Capitals & Villages Captured**, **Gold Earned**, **Mythic Relics Claimed**, and **Guardian Giants Summoned**, with `★` category-leader highlights, **War Council Honours** (*Warmaster*, *Pathfinder*, *Conqueror*, *Mythic Seeker*), and **Watch Bots Battle (No Fog)** spectator mode when eliminated.
+
+---
+
+## Event & Cutscene Artwork Status (17 Remaining Needed)
+All event/outcome paintings are `768px`-wide `16:9` JPEGs in `public/assets/events/` (prompts ready in `scripts/generate-remaining-30-art.mjs`; visual checklist in `_context/popup-art-audit.html`):
+- **23 Already Present & Wired**: `excalibur_{denmark,romans,greeks,saxons,druids,puebloans}.jpg`, `alien_tech.jpg`, `phoenix_feather.jpg`, `fae_relic.jpg`, `capital_capture.jpg`, `village_captured.jpg`, `king_jailed.jpg`, `king_transferred.jpg`, `starfall_meteor.jpg`, `chrono_portal.jpg`, `pooped_{denmark,romans}.jpg`, `rebellion_{denmark,romans,greeks,saxons,druids}.jpg`, and `drunk_denmark.jpg`.
+- **17 Remaining Paintings to Generate** *(23 present + 17 remaining = 40 total)*:
+  - **Pre-Ledger Match Outcome (2 — Generic / Non-Faction-Specific, already wired in `playOutcomeCutscene()` with `splash-bg.jpg` fallback)**:
+    1. `victory_banner.jpg` — Generic Match Victory splash preceding the Royal Ledger.
+    2. `defeat_banner.jpg` — Generic Match Defeat splash preceding the Royal Ledger.
+  - **Milestones, Grim Disasters & Nomad Raids (5 — Universal)**:
+    3. `king_rescued.jpg` — Wire in `playKingCutscene()` (`ev.type === 'rescued'`, replacing inline SVG).
+    4. `general_dead.jpg` — Wire in `playGeneralDeathCutscene()` (replacing inline SVG).
+    5. `plague.jpg` — Wire in `UNIVERSAL_EVENT_ART.plague` inside `renderSupernaturalArt()`.
+    6. `famine.jpg` — Wire in `UNIVERSAL_EVENT_ART.famine` inside `renderSupernaturalArt()`.
+    7. `horde_raid.jpg` — Wire in `openHordeRaidModal()` (replacing `'assets/splash-bg.jpg'`).
+  - **Faction-Bespoke Funny Mishaps (10 — wire in `BESPOKE_EVENT_ART` inside `renderSupernaturalArt()`)**:
+    8–11. `pooped_greeks.jpg`, `pooped_saxons.jpg`, `pooped_druids.jpg`, `pooped_puebloans.jpg` *(keys: `pooped_pants_<faction>`)*.
+    12. `rebellion_puebloans.jpg` *(key: `unit_rebellion_puebloans`)*.
+    13–17. `drunk_romans.jpg`, `drunk_greeks.jpg`, `drunk_saxons.jpg`, `drunk_druids.jpg`, `drunk_puebloans.jpg` *(keys: `got_drunk_<faction>`)*.
 
 ---
 
