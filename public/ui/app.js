@@ -2049,12 +2049,18 @@
         excalibur_puebloans: 'assets/events/excalibur_puebloans.jpg',
         pooped_pants_denmark: 'assets/events/pooped_denmark.jpg',
         pooped_pants_romans: 'assets/events/pooped_romans.jpg',
+        pooped_pants_greeks: 'assets/events/pooped_greeks.jpg',
+        pooped_pants_puebloans: 'assets/events/pooped_puebloans.jpg',
         unit_rebellion_denmark: 'assets/events/rebellion_denmark.jpg',
         unit_rebellion_romans: 'assets/events/rebellion_romans.jpg',
         unit_rebellion_greeks: 'assets/events/rebellion_greeks.jpg',
         unit_rebellion_saxons: 'assets/events/rebellion_saxons.jpg',
         unit_rebellion_druids: 'assets/events/rebellion_druids.jpg',
+        unit_rebellion_puebloans: 'assets/events/rebellion_puebloans.jpg',
         got_drunk_denmark: 'assets/events/drunk_denmark.jpg',
+        got_drunk_saxons: 'assets/events/drunk_saxons.jpg',
+        got_drunk_druids: 'assets/events/drunk_druids.jpg',
+        got_drunk_puebloans: 'assets/events/drunk_puebloans.jpg',
       };
 
       // Universal hyper-realistic event paintings (not tied to a specific faction)
@@ -2064,6 +2070,7 @@
         fae_relic: 'assets/events/fae_relic.jpg',
         aegis_meteor: 'assets/events/starfall_meteor.jpg',
         time_rift: 'assets/events/chrono_portal.jpg',
+        famine: 'assets/events/famine.jpg',
       };
 
       const bespokeKey = `${eid}_${fid}`;
@@ -3248,27 +3255,14 @@
         ? `🏆 A legendary kill! ${this.escapeHtml(ev.ownerName)}'s army has lost its Command Aura.`
         : `⚔️ ${this.escapeHtml(ev.ownerName)}'s army has lost its Command Aura${killerFac ? ` to ${killerFac.emblem} ${this.escapeHtml(ev.killerName)}` : ''}.`;
 
-      // Animated SVG: fallen General's banner snapped, sword in the ground, crown tumbling
       scene.innerHTML = `
-        <svg viewBox="0 0 240 165" width="236" height="162">
-          <ellipse cx="120" cy="150" rx="96" ry="10" fill="rgba(0,0,0,0.45)"/>
-          <path d="M30 150 Q60 128 92 140 Q120 120 150 138 Q182 126 212 150 Z" fill="#3f1d24"/>
-          <line x1="66" y1="148" x2="84" y2="42" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
-          <line x1="84" y1="42" x2="96" y2="64" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
-          <polygon points="86,46 128,58 90,74" fill="${fac.color}" stroke="#e2e8f0" stroke-width="1.5" transform="rotate(24 86 46)"/>
-          <text x="104" y="74" font-size="14" text-anchor="middle" transform="rotate(24 86 46)">${fac.emblem}</text>
-          <g>
-            <line x1="168" y1="146" x2="168" y2="70" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round"/>
-            <line x1="154" y1="84" x2="182" y2="84" stroke="#facc15" stroke-width="5" stroke-linecap="round"/>
-            <circle cx="168" cy="66" r="5" fill="#facc15"/>
-          </g>
-          <g class="gd-crown-fall">
-            <path d="M98 112 L104 88 L113 101 L120 84 L127 101 L136 88 L142 112 Z" fill="#facc15" stroke="#92400e" stroke-width="2"/>
-            <path d="M115 92 L121 104 L117 112" stroke="#7c2d12" stroke-width="1.8" fill="none"/>
-            <circle cx="120" cy="104" r="3.4" fill="#ef4444"/>
-          </g>
-          <text x="120" y="34" font-size="26" text-anchor="middle">💀</text>
-        </svg>`;
+        <div class="popup-art-frame sup-art-frame">
+          <img class="popup-hero-img" src="assets/events/general_dead.jpg" alt="Fallen Supreme General" />
+          <div class="popup-art-vignette"></div>
+          <span class="sup-art-faction-ribbon">${fac.emblem} ${this.escapeHtml(ev.ownerName || fac.name)}</span>
+          <span class="sup-art-badge-pill">💀 General Fallen</span>
+        </div>
+      `;
 
       timerFill.style.width = '0%';
       contBtn.onclick = () => this.closeGeneralDeathCutscene();
@@ -3434,56 +3428,27 @@
       }
 
       const isRescued = ev.type === 'rescued';
-      if (!isRescued) {
-        const kcArt = ev.type === 'transferred' ? 'assets/events/king_transferred.jpg' : 'assets/events/king_jailed.jpg';
-        scene.innerHTML = `
-          <div class="popup-art-frame sup-art-frame">
-            <img class="popup-hero-img" src="${kcArt}" alt="${ev.type === 'transferred' ? 'Captive King Transferred' : 'Royal King Imprisoned'}" />
-            <div class="popup-art-vignette"></div>
-            <span class="sup-art-faction-ribbon">${kingFac.emblem} ${this.escapeHtml(ev.kingOwnerName || kingFac.name)}</span>
-            <span class="sup-art-badge-pill">${jailerFac.emblem} ${ev.type === 'transferred' ? 'Transferred' : 'Imprisoned'}</span>
-          </div>
-        `;
-      } else {
-        scene.innerHTML = `
-        <svg viewBox="0 0 240 160" width="236" height="158">
-          ${isRescued ? `
-            <g class="cc-rays">
-              <polygon points="120,76 42,10 74,4" fill="#fde047" fill-opacity="0.26"/>
-              <polygon points="120,76 198,10 166,4" fill="#fde047" fill-opacity="0.26"/>
-              <polygon points="120,76 14,68 24,40" fill="#4ade80" fill-opacity="0.20"/>
-              <polygon points="120,76 226,68 216,40" fill="#4ade80" fill-opacity="0.20"/>
-            </g>
-          ` : ''}
-          <!-- Stone Dungeon Tower Arch -->
-          <rect x="52" y="24" width="136" height="122" rx="8" fill="#334155" stroke="#64748b" stroke-width="3"/>
-          <path d="M72 146 V68 A48 48 0 0 1 168 68 V146 Z" fill="#0f172a" stroke="${isRescued ? '#4ade80' : jailerFac.color}" stroke-width="3"/>
-          <!-- Royal King Inside -->
-          <g transform="translate(120, 128)">
-            <path d="M-24 14 L-18 -34 L18 -34 L24 14 Z" fill="${kingFac.colorDark || '#7f1d1d'}" stroke="#f8fafc" stroke-width="2.5"/>
-            <path d="M-15 14 L-12 -32 L12 -32 L15 14 Z" fill="${kingFac.color}"/>
-            <ellipse cx="0" cy="-32" rx="18" ry="5.5" fill="#f8fafc"/>
-            <circle cx="0" cy="-46" r="13" fill="${kingFac.id === 'romans' ? '#a66c46' : kingFac.id === 'puebloans' ? '#4a2715' : '#f6cfb0'}"/>
-            <polygon points="-16,-56 -19,-72 -9,-64 0,-77 9,-64 19,-72 16,-56" fill="#facc15" stroke="#92400e" stroke-width="1.8"/>
-            <circle cx="0" cy="-61" r="3.2" fill="#ef4444"/>
-          </g>
-          <!-- Iron Jail Bars (dropping down on jail/transfer, lifting open on rescue!) -->
-          <g class="${isRescued ? 'kc-bars-break' : 'kc-bars'}">
-            <rect x="74" y="42" width="92" height="7" rx="2" fill="#94a3b8" stroke="#1e293b" stroke-width="1.5"/>
-            <rect x="74" y="138" width="92" height="7" rx="2" fill="#94a3b8" stroke="#1e293b" stroke-width="1.5"/>
-            <rect x="86" y="46" width="6" height="94" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
-            <rect x="104" y="46" width="6" height="94" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
-            <rect x="122" y="46" width="6" height="94" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
-            <rect x="140" y="46" width="6" height="94" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
-            <rect x="156" y="46" width="6" height="94" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
-            ${!isRescued ? `<rect x="110" y="88" width="20" height="22" rx="4" fill="#eab308" stroke="#713f12" stroke-width="2"/><circle cx="120" cy="99" r="3" fill="#1e293b"/>` : ''}
-          </g>
-          <!-- Jailer Banner Badge at Top -->
-          <rect x="92" y="8" width="56" height="22" rx="11" fill="${isRescued ? kingFac.color : jailerFac.color}" stroke="#fef08a" stroke-width="1.8"/>
-          <text x="120" y="23" font-size="13" text-anchor="middle" fill="#fff">${isRescued ? kingFac.emblem + ' FREE' : jailerFac.emblem + ' JAIL'}</text>
-        </svg>
+      const kcArt = isRescued
+        ? 'assets/events/king_rescued.jpg'
+        : ev.type === 'transferred'
+        ? 'assets/events/king_transferred.jpg'
+        : 'assets/events/king_jailed.jpg';
+      const kcAlt = isRescued
+        ? 'Royal King Rescued'
+        : ev.type === 'transferred'
+        ? 'Captive King Transferred'
+        : 'Royal King Imprisoned';
+      const kcPill = isRescued
+        ? `${kingFac.emblem} Rescued`
+        : `${jailerFac.emblem} ${ev.type === 'transferred' ? 'Transferred' : 'Imprisoned'}`;
+      scene.innerHTML = `
+        <div class="popup-art-frame sup-art-frame">
+          <img class="popup-hero-img" src="${kcArt}" alt="${kcAlt}" />
+          <div class="popup-art-vignette"></div>
+          <span class="sup-art-faction-ribbon">${kingFac.emblem} ${this.escapeHtml(ev.kingOwnerName || kingFac.name)}</span>
+          <span class="sup-art-badge-pill">${kcPill}</span>
+        </div>
       `;
-      }
 
       timerFill.style.width = '0%';
       contBtn.onclick = () => this.closeKingCutscene();
