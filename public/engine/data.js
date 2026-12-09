@@ -934,20 +934,20 @@
   };
 
   const WIN_CONDITIONS = {
-    conquest: {
-      id: 'conquest',
-      name: 'Conquest (Recommended)',
-      desc: 'Kill everyone: eliminate every rival unit left on the board to win.',
+    regicide: {
+      id: 'regicide',
+      name: 'Regicide (Recommended)',
+      desc: 'Chess style: capture every rival Royal King to win (Generals do not matter).',
     },
     capital: {
       id: 'capital',
       name: 'Capture the Flag / Capital',
       desc: 'Stratego & Polytopia style: capture every enemy Capital to win.',
     },
-    regicide: {
-      id: 'regicide',
-      name: 'Regicide (Capture the King)',
-      desc: 'Chess style: capture every rival Royal King to win (Generals do not matter).',
+    conquest: {
+      id: 'conquest',
+      name: 'Conquest',
+      desc: 'Kill everyone: eliminate every rival unit left on the board to win.',
     },
     score: {
       id: 'score',

@@ -2670,23 +2670,22 @@ test('Mountain Cave Dungeon: persistent 15x11 layout, Kings blocked, exit ends t
   assert.equal(uw.dungeon.width, 15, 'Dungeon layout is 15 tiles wide');
   assert.equal(uw.dungeon.height, 11, 'Dungeon layout is 11 tiles tall');
   assert.ok(uw.dungeon.portalA && uw.dungeon.portalB, 'Dungeon has both Portal A and Portal B');
-  assert.ok(uw.dungeon.boulders.length >= 2, 'Dungeon has pushable boulders for Main & Vault gates');
+  assert.ok(uw.dungeon.boulders.length >= 2, 'Dungeon has pushable boulders for Main & Hades gates');
   assert.ok(uw.dungeon.plates.some((p) => p.kind === 'main'), 'Dungeon has Cyan Main Gate plate');
-  assert.ok(uw.dungeon.plates.some((p) => p.kind === 'vault'), 'Dungeon has Gold Vault Gate plate');
+  assert.ok(uw.dungeon.plates.some((p) => p.kind === 'hades'), 'Dungeon has Stygian Hades Gate plate');
   assert.ok(uw.dungeon.gates.some((g) => g.kind === 'main'), 'Dungeon has mandatory Main Stone Gate');
-  assert.ok(uw.dungeon.gates.some((g) => g.kind === 'vault'), 'Dungeon has optional Vault Gold Gate');
-  assert.ok(uw.dungeon.vaultGold && uw.dungeon.vaultGold.amount === 6, 'Dungeon has +6g Vault Gold Hoard');
+  assert.ok(uw.dungeon.gates.some((g) => g.kind === 'hades'), 'Dungeon has optional Stygian Hades Gate');
+  assert.equal(uw.dungeon.vaultGold, null, 'Dungeon has no Vault Gold (2nd gate unlocks Hades fight)');
   assert.ok(uw.dungeon.cracked.length >= 1, 'Dungeon has crumbling/falling floor tiles');
   assert.ok(uw.dungeon.blobs.length >= 2, 'Dungeon has jumping Magma Blobs');
   assert.ok(uw.dungeon.bats.length >= 1, 'Dungeon has patrolling cave bats');
   assert.ok(uw.dungeon.shrine, 'Dungeon has a hidden Obsidian Stele shrine');
   assert.equal(uw.dungeon.gatesSolved, false, 'Main Gate starts locked');
-  assert.equal(uw.dungeon.vaultSolved, false, 'Vault Gate starts sealed');
-  assert.equal(uw.dungeon.vaultClaimed, false, 'Vault Gold starts unclaimed');
+  assert.equal(uw.dungeon.hadesGateSolved, false, 'Hades Gate starts sealed');
   assert.equal(uw.dungeon.hadesDefeated, false, 'Hades starts undefeated');
 
-  // Verify Main Gate CANNOT be bypassed by walking around it, and Vault Gold is sealed behind Vault Gate!
-  const caveBfs = (start, openMain, openVault) => {
+  // Verify Main Gate CANNOT be bypassed by walking around it, and Hades Shrine is sealed behind the 2nd Gate!
+  const caveBfs = (start, openMain, openHades) => {
     const d = uw.dungeon;
     const seen = new Set([`${start.x},${start.y}`]);
     const q = [start];
@@ -2699,7 +2698,7 @@ test('Mountain Cave Dungeon: persistent 15x11 layout, Kings blocked, exit ends t
         if (d.grid[ny][nx] === 'wall') continue;
         const g = d.gates.find((gt) => gt.x === nx && gt.y === ny);
         if (g && g.kind === 'main' && !openMain) continue;
-        if (g && g.kind === 'vault' && !openVault) continue;
+        if (g && (g.kind === 'hades' || g.kind === 'vault') && !openHades) continue;
         const k = `${nx},${ny}`;
         if (!seen.has(k)) {
           seen.add(k);
@@ -2713,9 +2712,9 @@ test('Mountain Cave Dungeon: persistent 15x11 layout, Kings blocked, exit ends t
   assert.equal(reachClosed.has(`${uw.dungeon.portalB.x},${uw.dungeon.portalB.y}`), false, 'Portal B MUST NOT be reachable without unlocking Main Gate');
   const reachMainOpen = caveBfs(uw.dungeon.portalA, true, false);
   assert.equal(reachMainOpen.has(`${uw.dungeon.portalB.x},${uw.dungeon.portalB.y}`), true, 'Portal B is reachable once Main Gate is unlocked');
-  assert.equal(reachMainOpen.has(`${uw.dungeon.vaultGold.x},${uw.dungeon.vaultGold.y}`), false, 'Vault Gold is sealed until Vault Gate is unlocked');
+  assert.equal(reachMainOpen.has(`${uw.dungeon.shrine.x},${uw.dungeon.shrine.y}`), false, 'Hades Obsidian Stele is sealed until Hades Gate is unlocked');
   const reachAll = caveBfs(uw.dungeon.portalA, true, true);
-  assert.equal(reachAll.has(`${uw.dungeon.vaultGold.x},${uw.dungeon.vaultGold.y}`), true, 'Vault Gold is reachable once Vault Gate is unlocked');
+  assert.equal(reachAll.has(`${uw.dungeon.shrine.x},${uw.dungeon.shrine.y}`), true, 'Hades Obsidian Stele is reachable once Hades Gate is unlocked');
 
   // A) Royal Kings are strictly barred from entering Mountain Caves!
   const king = st.units.find((u) => u.ownerId === 'p1' && u.isKing);
@@ -2745,7 +2744,7 @@ test('Mountain Cave Dungeon: persistent 15x11 layout, Kings blocked, exit ends t
   king.x = adjTile[0];
   king.y = adjTile[1];
 
-  // B) Regular platoon enters cave, solves gates + claims +6g Vault Gold, exits Portal B -> turn ends, emerges next turn!
+  // B) Regular platoon enters cave, solves gates + unlocks Hades sanctum, exits Portal B -> turn ends, emerges next turn!
   const p1Before = ENGINE.getPlayer(st, 'p1').gold;
   const scout = st.units.find((u) => u.ownerId === 'p1' && !u.isKing);
   scout.x = adjTile[0];
@@ -2766,17 +2765,15 @@ test('Mountain Cave Dungeon: persistent 15x11 layout, Kings blocked, exit ends t
     exitSide: 'B',
     finalHp: scout.maxHp - 3,
     gatesSolved: true,
-    vaultSolved: true,
-    vaultClaimed: true,
+    hadesGateSolved: true,
     shrineDiscovered: true,
   });
   assert.equal(exitRes.ok, true);
   assert.equal(exitRes.outcome, 'exit');
-  assert.equal(exitRes.vaultGoldAwarded, 6, 'Vault Gold Hoard awards +6 Gold');
-  assert.equal(ENGINE.getPlayer(st, 'p1').gold, p1Before + 6, 'Player treasury receives +6 Vault Gold');
+  assert.equal(exitRes.vaultGoldAwarded, 0, 'Cave no longer awards Vault Gold');
+  assert.equal(ENGINE.getPlayer(st, 'p1').gold, p1Before, 'Player treasury unchanged from cave exit');
   assert.equal(uw.dungeon.gatesSolved, true, 'Solved stone gates persist on this mountain range');
-  assert.equal(uw.dungeon.vaultSolved, true, 'Solved vault gate persists');
-  assert.equal(uw.dungeon.vaultClaimed, true, 'Claimed vault gold persists (cannot double-claim)');
+  assert.equal(uw.dungeon.hadesGateSolved, true, 'Solved Hades gate persists');
   assert.equal(uw.dungeon.shrine.discovered, true, 'Shrine discovery persists');
   assert.equal(scout.hp, scout.maxHp - 3, 'Cave damage persists onto Overworld HP');
   assert.equal(scout.movesLeft, 0, 'Exiting cave ends the unit turn');

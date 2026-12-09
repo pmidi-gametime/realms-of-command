@@ -262,6 +262,10 @@
         this.tickRecap(dt);
         this.tickOwnAnims(dt);
         this.renderer.render(this.state, this.ui, dt);
+        this.positionUnitMapActions();
+      } else {
+        const uma = document.getElementById('unit-map-actions');
+        if (uma && !uma.classList.contains('hidden')) uma.classList.add('hidden');
       }
       requestAnimationFrame((t) => this.loop(t));
     },
@@ -950,7 +954,7 @@
       const activeMap = document.querySelector('#setup-map-cards .wr-plaque.active');
       const activeTerrain = document.querySelector('#setup-terrain-cards .wr-plaque.active');
 
-      const winLabel = activeWin ? (activeWin.dataset.label || activeWin.querySelector('strong')?.textContent || 'Conquest') : 'Conquest';
+      const winLabel = activeWin ? (activeWin.dataset.label || activeWin.querySelector('strong')?.textContent || 'Regicide') : 'Regicide';
       const mapLabel = activeMap ? (activeMap.dataset.label || activeMap.querySelector('strong')?.textContent || 'Expanding') : 'Expanding';
       const terrainLabel = activeTerrain ? (activeTerrain.dataset.label || activeTerrain.querySelector('strong')?.textContent || 'Balanced') : 'Balanced';
 
@@ -2041,6 +2045,14 @@
         excalibur_saxons: 'assets/events/excalibur_saxons.jpg',
         excalibur_druids: 'assets/events/excalibur_druids.jpg',
         excalibur_puebloans: 'assets/events/excalibur_puebloans.jpg',
+        pooped_pants_denmark: 'assets/events/pooped_denmark.jpg',
+        pooped_pants_romans: 'assets/events/pooped_romans.jpg',
+        unit_rebellion_denmark: 'assets/events/rebellion_denmark.jpg',
+        unit_rebellion_romans: 'assets/events/rebellion_romans.jpg',
+        unit_rebellion_greeks: 'assets/events/rebellion_greeks.jpg',
+        unit_rebellion_saxons: 'assets/events/rebellion_saxons.jpg',
+        unit_rebellion_druids: 'assets/events/rebellion_druids.jpg',
+        got_drunk_denmark: 'assets/events/drunk_denmark.jpg',
       };
 
       // Universal hyper-realistic event paintings (not tied to a specific faction)
@@ -2048,6 +2060,8 @@
         alien_tech: 'assets/events/alien_tech.jpg',
         phoenix_feather: 'assets/events/phoenix_feather.jpg',
         fae_relic: 'assets/events/fae_relic.jpg',
+        aegis_meteor: 'assets/events/starfall_meteor.jpg',
+        time_rift: 'assets/events/chrono_portal.jpg',
       };
 
       const bespokeKey = `${eid}_${fid}`;
@@ -2453,50 +2467,78 @@
       renderCasualties();
 
       if (myPending.length > 0 && defPanel) {
-        // Start Spacebar-Mash Shield-Wall Defense Minigame!
+        // Start Timing-Then-Mash Shield-Wall Defense Minigame!
         defPanel.classList.remove('hidden');
         if (contBtn) contBtn.classList.add('hidden');
 
         const rankEl = document.getElementById('horde-rank-label');
         const timerEl = document.getElementById('horde-timer-label');
         const timerFill = document.getElementById('horde-timer-fill');
+        const phasePill = document.getElementById('horde-phase-pill');
+        const meterTrack = document.getElementById('horde-meter-track');
+        const sweetZone = document.getElementById('horde-sweet-zone');
+        const needleEl = document.getElementById('horde-needle');
         const shieldPctEl = document.getElementById('horde-shield-pct');
         const shieldFill = document.getElementById('horde-shield-fill');
         const mashBtn = document.getElementById('btn-horde-mash');
         const mashCountEl = document.getElementById('horde-mash-count');
 
-        const DURATION_MS = 5000;
+        const DURATION_MS = 10000;
         const MAX_TAPS = 27;
+        const nowTs = performance.now();
         const hd = {
-          started: false,
+          started: true,
           finished: false,
-          startTs: 0,
+          startTs: nowTs,
+          lastTick: nowTs,
           taps: 0,
+          needlePos: 0.08,
+          needleDir: 1,
+          needleSpeed: 1.22,
+          sweetMin: 0.435,
+          sweetMax: 0.565,
+          furyTimer: 0,
+          missLockout: 0,
+          callout: '🎯 HIT THE CENTER ZONE, THEN MASH!',
           rafId: null,
           keyHandler: null,
         };
         this._hordeDef = hd;
 
+        if (sweetZone) {
+          sweetZone.style.left = `${(hd.sweetMin * 100).toFixed(1)}%`;
+          sweetZone.style.width = `${((hd.sweetMax - hd.sweetMin) * 100).toFixed(1)}%`;
+        }
+
         const updateGauge = (remainingMs) => {
           const ratio = Math.min(1, hd.taps / MAX_TAPS);
           const pct = Math.round(ratio * 85);
-          const rank = hd.taps >= 27
-            ? '🏆 IMPENETRABLE SHIELD WALL!'
-            : hd.taps >= 21
-              ? '🔥 IRON PHALANX!'
-              : hd.taps >= 13
-                ? '⚔️ STRONG SHIELD WALL!'
-                : hd.taps >= 6
-                  ? '🛡️ BRACED FOR IMPACT'
-                  : hd.started
-                    ? '⚡ KEEP MASHING SPACEBAR!'
-                    : '🛡️ PRESS SPACE TO RAISE SHIELDS!';
-          rankEl.textContent = rank;
+          rankEl.textContent = hd.callout;
           shieldPctEl.textContent = `${pct}% BLOCKED`;
           shieldFill.style.width = `${Math.min(100, Math.round(ratio * 100))}%`;
-          mashCountEl.textContent = `${hd.taps} tap${hd.taps === 1 ? '' : 's'}`;
+          mashCountEl.textContent = `${hd.taps} / ${MAX_TAPS}`;
           timerEl.textContent = `${Math.max(0, remainingMs / 1000).toFixed(1)}s`;
           timerFill.style.width = `${Math.max(0, Math.min(100, (remainingMs / DURATION_MS) * 100))}%`;
+          if (needleEl) needleEl.style.left = `${(hd.needlePos * 100).toFixed(1)}%`;
+
+          if (meterTrack) {
+            meterTrack.classList.toggle('fury-mode', hd.furyTimer > 0);
+            meterTrack.classList.toggle('miss-flash', hd.missLockout > 0);
+          }
+          if (phasePill) {
+            phasePill.classList.toggle('fury', hd.furyTimer > 0);
+            phasePill.classList.toggle('miss', hd.missLockout > 0 && hd.furyTimer <= 0);
+            phasePill.textContent = hd.furyTimer > 0
+              ? `🔥 MASH SPACE! (${hd.furyTimer.toFixed(1)}s)`
+              : hd.missLockout > 0
+              ? '😬 STUMBLED!'
+              : '🎯 TIMING BRACE';
+          }
+          if (mashBtn) {
+            mashBtn.textContent = hd.furyTimer > 0
+              ? '🔥 MASH SPACE!! [SHIELD WALL]'
+              : '🎯 TIMING BRACE! [SPACE]';
+          }
         };
         updateGauge(DURATION_MS);
 
@@ -2514,7 +2556,7 @@
           defResult.innerHTML = `
             <div>${res.rank}</div>
             <div style="font-size:12px; font-weight:600; color:#fde68a; margin-top:3px;">
-              ${res.taps} taps · <strong>-${res.reductionPct}% Raid Damage</strong> · Blocked <strong>${res.totalBlocked} HP</strong> (took ${res.totalDamage} HP across ${myPending.length} platoon${myPending.length === 1 ? '' : 's'})
+              ${res.taps} / ${MAX_TAPS} shield score · <strong>-${res.reductionPct}% Raid Damage</strong> · Blocked <strong>${res.totalBlocked} HP</strong> (took ${res.totalDamage} HP across ${myPending.length} platoon${myPending.length === 1 ? '' : 's'})
             </div>
           `;
           renderCasualties();
@@ -2529,37 +2571,81 @@
 
         const tick = (now) => {
           if (hd.finished) return;
+          const dt = Math.min(0.05, Math.max(0.001, (now - hd.lastTick) / 1000));
+          hd.lastTick = now;
+
+          if (hd.missLockout > 0) {
+            hd.missLockout = Math.max(0, hd.missLockout - dt);
+            if (hd.missLockout === 0 && hd.furyTimer <= 0) {
+              hd.callout = '🎯 HIT THE CENTER ZONE, THEN MASH!';
+            }
+          }
+
+          if (hd.furyTimer > 0) {
+            hd.furyTimer = Math.max(0, hd.furyTimer - dt);
+            hd.needlePos = 0.5;
+            if (hd.furyTimer === 0) {
+              hd.needlePos = Math.random() < 0.5 ? 0.06 : 0.94;
+              hd.needleDir = hd.needlePos < 0.5 ? 1 : -1;
+              hd.callout = '🎯 HIT CENTER AGAIN TO EXTEND SHIELD WALL!';
+            }
+          } else {
+            hd.needlePos += hd.needleDir * hd.needleSpeed * dt;
+            if (hd.needlePos >= 0.98) { hd.needlePos = 0.98; hd.needleDir = -1; }
+            if (hd.needlePos <= 0.02) { hd.needlePos = 0.02; hd.needleDir = 1; }
+          }
+
           const elapsed = now - hd.startTs;
           const rem = DURATION_MS - elapsed;
           updateGauge(rem);
-          if (rem <= 0) {
+          if (rem <= 0 || hd.taps >= MAX_TAPS) {
             finishDefense();
             return;
           }
           hd.rafId = requestAnimationFrame(tick);
         };
+        hd.rafId = requestAnimationFrame(tick);
 
-        const registerMash = () => {
+        const registerStrike = () => {
           if (hd.finished) return;
-          if (!hd.started) {
-            hd.started = true;
-            hd.startTs = performance.now();
-            hd.rafId = requestAnimationFrame(tick);
+          if (hd.furyTimer > 0) {
+            hd.taps = Math.min(MAX_TAPS, hd.taps + 1);
+            hd.callout = `🔥 SHIELD WALL MASH! (${hd.taps}/${MAX_TAPS})`;
+            this.playSfx(hd.taps % 4 === 0 ? 'select' : 'hit');
+          } else if (hd.missLockout > 0) {
+            return;
+          } else if (hd.needlePos >= hd.sweetMin && hd.needlePos <= hd.sweetMax) {
+            const bullseye = Math.abs(hd.needlePos - 0.5) <= 0.025;
+            const bonus = bullseye ? 4 : 3;
+            hd.taps = Math.min(MAX_TAPS, hd.taps + bonus);
+            hd.furyTimer = 1.15;
+            hd.needleSpeed = Math.min(1.58, hd.needleSpeed + 0.09);
+            hd.callout = bullseye
+              ? '💥 PERFECT BRACE! MASH SPACE NOW!!'
+              : '🛡️ SHIELD LOCKED! MASH SPACE NOW!!';
+            this.playSfx('god_power');
+          } else {
+            hd.taps = Math.max(0, hd.taps - 1);
+            hd.missLockout = 0.45;
+            hd.callout = '😬 MISSED TIMING! HORDE BREAKS FORMATION!';
+            this.playSfx('error');
           }
-          hd.taps += 1;
-          this.playSfx(hd.taps % 4 === 0 ? 'select' : 'click');
+
           if (mashBtn) {
             mashBtn.classList.add('is-pulsing');
             setTimeout(() => mashBtn && mashBtn.classList.remove('is-pulsing'), 65);
           }
-          const rem = hd.started ? Math.max(0, DURATION_MS - (performance.now() - hd.startTs)) : DURATION_MS;
+          const rem = Math.max(0, DURATION_MS - (performance.now() - hd.startTs));
           updateGauge(rem);
+          if (hd.taps >= MAX_TAPS) {
+            finishDefense();
+          }
         };
 
         if (mashBtn) {
           mashBtn.onclick = (e) => {
             e.preventDefault();
-            registerMash();
+            registerStrike();
           };
         }
         hd.keyHandler = (e) => {
@@ -2567,7 +2653,7 @@
           if (e.code === 'Space' || e.key === ' ') {
             e.preventDefault();
             e.stopPropagation();
-            if (!e.repeat) registerMash();
+            if (!e.repeat) registerStrike();
           }
         };
         window.addEventListener('keydown', hd.keyHandler);
@@ -3250,43 +3336,14 @@
         ? `<strong>${this.escapeHtml(cap.unitName)}</strong> stormed <strong>${this.escapeHtml(cap.prevOwnerName || oldFac.name)}</strong>'s Citadel and raised the <strong>${newFac.emblem} ${newFac.name}</strong> banner!`
         : `<strong>${this.escapeHtml(cap.actorName)}</strong>'s ${this.escapeHtml(cap.unitName)} seized <strong>${this.escapeHtml(cap.prevOwnerName || oldFac.name)}</strong>'s Capital!`;
 
-      // Animated SVG Fortress with old flag dropping & victor's faction banner hoisting!
+      // Hyper-realistic Capital Capture oil painting with victor faction banner pill
       scene.innerHTML = `
-        <svg viewBox="0 0 240 165" width="236" height="162">
-          <g class="cc-rays">
-            <polygon points="120,64 46,8 72,4" fill="#fde047" fill-opacity="0.22"/>
-            <polygon points="120,64 194,8 168,4" fill="#fde047" fill-opacity="0.22"/>
-            <polygon points="120,64 16,58 24,34" fill="#fde047" fill-opacity="0.18"/>
-            <polygon points="120,64 224,58 216,34" fill="#fde047" fill-opacity="0.18"/>
-            <circle cx="64" cy="30" r="3.5" fill="#fef08a"/>
-            <circle cx="178" cy="26" r="4" fill="#fde047"/>
-            <circle cx="192" cy="52" r="3" fill="#fff"/>
-            <circle cx="48" cy="50" r="3" fill="#fff"/>
-          </g>
-          <line x1="120" y1="84" x2="120" y2="14" stroke="#f8fafc" stroke-width="4" stroke-linecap="round"/>
-          <circle cx="120" cy="12" r="5" fill="#facc15"/>
-          <g class="cc-flag-old">
-            <polygon points="122,18 176,30 122,44" fill="${oldFac.color}" stroke="#e2e8f0" stroke-width="1.5"/>
-          </g>
-          <g class="cc-flag-new">
-            <polygon points="122,17 186,31 122,47" fill="${newFac.color}" stroke="#fef08a" stroke-width="2"/>
-            <polygon points="122,17 166,26 122,33" fill="${newFac.colorLight}" fill-opacity="0.45"/>
-            <text x="142" y="37" font-size="14" text-anchor="middle">${newFac.emblem}</text>
-          </g>
-          <polygon points="120,68 92,94 148,94" fill="${newFac.color}" stroke="#fef08a" stroke-width="1.5"/>
-          <rect x="64" y="94" width="112" height="58" rx="3" fill="#cbd5e1" stroke="#475569" stroke-width="2"/>
-          <rect x="120" y="94" width="56" height="58" fill="#94a3b8"/>
-          <rect x="52" y="76" width="28" height="76" rx="2" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
-          <rect x="160" y="76" width="28" height="76" rx="2" fill="#94a3b8" stroke="#475569" stroke-width="2"/>
-          <rect x="49" y="70" width="9" height="9" fill="#e2e8f0"/>
-          <rect x="62" y="70" width="9" height="9" fill="#e2e8f0"/>
-          <rect x="74" y="70" width="9" height="9" fill="#e2e8f0"/>
-          <rect x="157" y="70" width="9" height="9" fill="#cbd5e1"/>
-          <rect x="170" y="70" width="9" height="9" fill="#cbd5e1"/>
-          <rect x="182" y="70" width="9" height="9" fill="#cbd5e1"/>
-          <path d="M104 152 V124 A16 16 0 0 1 136 124 V152 Z" fill="#1e293b" stroke="#facc15" stroke-width="2"/>
-          <ellipse cx="120" cy="154" rx="92" ry="8" fill="rgba(0,0,0,0.4)"/>
-        </svg>
+        <div class="popup-art-frame sup-art-frame">
+          <img class="popup-hero-img" src="assets/events/capital_capture.jpg" alt="Capital Captured" />
+          <div class="popup-art-vignette"></div>
+          <span class="sup-art-faction-ribbon">${newFac.emblem} ${this.escapeHtml(newFac.name)}</span>
+          <span class="sup-art-badge-pill">${viewerLost ? '🚨 Citadel Fallen' : '🏰 Citadel Conquered'}</span>
+        </div>
       `;
 
       timerFill.style.width = '0%';
@@ -3375,7 +3432,18 @@
       }
 
       const isRescued = ev.type === 'rescued';
-      scene.innerHTML = `
+      if (!isRescued) {
+        const kcArt = ev.type === 'transferred' ? 'assets/events/king_transferred.jpg' : 'assets/events/king_jailed.jpg';
+        scene.innerHTML = `
+          <div class="popup-art-frame sup-art-frame">
+            <img class="popup-hero-img" src="${kcArt}" alt="${ev.type === 'transferred' ? 'Captive King Transferred' : 'Royal King Imprisoned'}" />
+            <div class="popup-art-vignette"></div>
+            <span class="sup-art-faction-ribbon">${kingFac.emblem} ${this.escapeHtml(ev.kingOwnerName || kingFac.name)}</span>
+            <span class="sup-art-badge-pill">${jailerFac.emblem} ${ev.type === 'transferred' ? 'Transferred' : 'Imprisoned'}</span>
+          </div>
+        `;
+      } else {
+        scene.innerHTML = `
         <svg viewBox="0 0 240 160" width="236" height="158">
           ${isRescued ? `
             <g class="cc-rays">
@@ -3413,6 +3481,7 @@
           <text x="120" y="23" font-size="13" text-anchor="middle" fill="#fff">${isRescued ? kingFac.emblem + ' FREE' : jailerFac.emblem + ' JAIL'}</text>
         </svg>
       `;
+      }
 
       timerFill.style.width = '0%';
       contBtn.onclick = () => this.closeKingCutscene();
@@ -3470,6 +3539,16 @@
           || pool.find((n) => !usedNames.has(n))
           || `${pool[Math.abs(cap.x + cap.y) % pool.length]} ${Math.abs(cap.x) + 1}`);
 
+      const artBox = document.getElementById('village-capture-art');
+      if (artBox) {
+        const capArt = isCapital ? 'assets/events/capital_capture.jpg' : 'assets/events/village_captured.jpg';
+        artBox.innerHTML = `
+          <img class="popup-hero-img" src="${capArt}" alt="${isCapital ? 'Capital Conquered' : 'Village Captured'}" />
+          <div class="popup-art-vignette"></div>
+          <span class="sup-art-faction-ribbon">${fac.emblem} ${this.escapeHtml(fac.name)}</span>
+          <span class="sup-art-badge-pill">${isCapital ? '🏰 Citadel Claimed' : '🏘️ Frontier Village'}</span>
+        `;
+      }
       if (modalTitle) modalTitle.textContent = isCapital ? '🏰 Rename Conquered Capital!' : '🏘️ Village Captured!';
       if (nameLabel) nameLabel.textContent = isCapital ? 'New Capital Name' : 'Village Name';
       confirmBtn.textContent = isCapital ? '🏰 Rename Capital' : '🚩 Claim & Name Village';
@@ -3599,6 +3678,7 @@
       this.ui.actionMode = null;
       this.ui.embarkTiles = [];
       this.ui.specialTargets = [];
+      this.renderUnitMapActions();
     },
 
     selectUnit(unit) {
@@ -4232,6 +4312,78 @@
       else r.drawVanguard3D(ctx, cx, py, scale, faction);
     },
 
+    drawEnlistHeroPreview(canvas, classId, faction, timeSec, accentColor, showEmbers) {
+      if (!canvas || !RENDERER || !RENDERER.BoardRenderer) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cw = 260;
+      const ch = 184;
+      if (canvas.width !== cw * dpr || canvas.height !== ch * dpr) {
+        canvas.width = cw * dpr;
+        canvas.height = ch * dpr;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cw, ch);
+
+      const r = canvas._enlistHeroRenderer || (canvas._enlistHeroRenderer = new RENDERER.BoardRenderer(canvas));
+      r.time = timeSec;
+      const isWide = classId === 'outriders' || classId === 'siege';
+      const scale = isWide ? 2.12 : 2.46;
+      r.zoom = scale;
+
+      const cx = cw * 0.5;
+      const cy = ch - 30;
+      const aura = accentColor || '#facc15';
+
+      // Radial aura behind hero unit
+      const grad = ctx.createRadialGradient(cx, cy - 48, 8, cx, cy - 48, 82);
+      grad.addColorStop(0, `${aura}44`);
+      grad.addColorStop(0.6, `${aura}16`);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy - 48, 82, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (showEmbers) {
+        for (let i = 0; i < 10; i++) {
+          const baseX = 48 + ((i * 43) % 164);
+          const baseY = 24 + ((i * 57) % 130);
+          const ey = (((baseY - timeSec * (14 + (i % 4) * 4)) % 135) + 135) % 135 + 16;
+          const ex = baseX + Math.sin(timeSec * 2 + baseX) * 4;
+          ctx.fillStyle = aura;
+          ctx.globalAlpha = 0.5;
+          ctx.beginPath();
+          ctx.arc(ex, ey, 1.3 + (i % 3) * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Glowing pedestal
+      ctx.fillStyle = 'rgba(0,0,0,0.48)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 7, 50, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = aura;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 4, 44 + Math.sin(timeSec * 3) * 2, 11.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const py = cy + 3 + Math.sin(timeSec * 2.8) * 1.8;
+      if (classId === 'vanguard') r.drawVanguard3D(ctx, cx, py, scale, faction);
+      else if (classId === 'elite_vanguard') r.drawEliteVanguard3D(ctx, cx, py, scale, faction);
+      else if (classId === 'shieldwall') r.drawShieldwall3D(ctx, cx, py, scale, faction);
+      else if (classId === 'marksmen') r.drawMarksmen3D(ctx, cx, py, scale, faction);
+      else if (classId === 'outriders') r.drawOutrider3D(ctx, cx, py, scale, faction);
+      else if (classId === 'shadow_corps') r.drawShadowCorps3D(ctx, cx, py, scale, faction);
+      else if (classId === 'siege') r.drawSiege3D(ctx, cx, py, scale, faction);
+      else if (classId === 'medics') r.drawMedic3D(ctx, cx, py, scale, faction);
+      else if (classId === 'wayfarers') r.drawWayfarer3D(ctx, cx, py, scale, faction);
+      else r.drawVanguard3D(ctx, cx, py, scale, faction);
+    },
+
     openEnlistModal(preferredSiteKey) {
       if (!this.isMyTurnToControl()) return;
       const player = ENGINE.getCurrentPlayer(this.state);
@@ -4248,15 +4400,25 @@
       }
 
       const modal = document.getElementById('enlist-modal');
+      const headSub = document.getElementById('enlist-head-sub');
       const classGrid = document.getElementById('enlist-class-grid');
       const officerGrid = document.getElementById('enlist-officer-grid');
       const nameInput = document.getElementById('enlist-name-input');
       const spawnSelect = document.getElementById('enlist-spawn-select');
-      const officerTitle = document.getElementById('enlist-officer-title');
       const goldPill = document.getElementById('enlist-gold-pill');
       const statusNote = document.getElementById('enlist-status-note');
       const facBadge = document.getElementById('enlist-fac-badge');
-      const bpCanvas = document.getElementById('enlist-bp-canvas');
+      const view1 = document.getElementById('enlist-view-1');
+      const view2 = document.getElementById('enlist-view-2');
+      const view3 = document.getElementById('enlist-view-3');
+      const tab1 = document.getElementById('enlist-tab-1');
+      const tab2 = document.getElementById('enlist-tab-2');
+      const tab3 = document.getElementById('enlist-tab-3');
+      const backBtn = document.getElementById('btn-enlist-back');
+      const confirmBtn = document.getElementById('btn-confirm-enlist');
+      const footHint = document.getElementById('enlist-foot-hint');
+      const step2Canvas = document.getElementById('enlist-step2-canvas');
+      const step3Canvas = document.getElementById('enlist-step3-canvas');
 
       const OFFICER_SHORT = {
         attack: '+2 ATK',
@@ -4265,6 +4427,15 @@
         sight: '+2 SIGHT',
         range: '+1 RNG',
         infiltration: '+2 INF',
+      };
+
+      const OFFICER_COLORS = {
+        attack: '#f87171',
+        defense: '#38bdf8',
+        speed: '#4ade80',
+        sight: '#facc15',
+        range: '#c084fc',
+        infiltration: '#2dd4bf',
       };
 
       if (facBadge) {
@@ -4301,11 +4472,12 @@
       };
 
       const initialSpawnIdx = pickSpawnIndex(spawns, preferredSiteKey);
-      const firstAffordable = classes.find((c) => player.gold >= c.cost) || classes[0];
 
       this._enlistDraft = {
-        classId: firstAffordable.id,
-        officerBuff: 'attack',
+        step: 1,
+        classId: null,
+        officerBuff: null,
+        hoverOfficerBuff: null,
         godId: 'zeus',
         spawnIdx: initialSpawnIdx,
       };
@@ -4330,71 +4502,37 @@
       };
       updateTreasuryPill();
 
-      let classCanvases = [];
+      const renderStatCells = (cls, buffId) => {
+        const fm = faction.mods || {};
+        const atk = cls.attack + (fm.attack || 0) + (buffId === 'attack' ? 2 : 0);
+        const def = cls.defense + (fm.defense || 0) + (buffId === 'defense' ? 2 : 0);
+        const spd = cls.speed + (fm.speed || 0) + (buffId === 'speed' ? 1 : 0);
+        const rng = cls.range + (fm.range || 0) + (buffId === 'range' ? 1 : 0);
+        const inf = cls.infiltration + (fm.infiltration || 0) + (buffId === 'infiltration' ? 2 : 0);
+        const sight = (cls.sight || 2) + (fm.sight || 0) + (buffId === 'sight' ? 2 : 0);
 
-      const updateBlueprintAndConfirm = () => {
-        const cls = DATA.CLASSES[this._enlistDraft.classId] || classes[0];
-        const buff = DATA.OFFICER_BUFFS[this._enlistDraft.officerBuff] || Object.values(DATA.OFFICER_BUFFS)[0];
-        const shortBuff = OFFICER_SHORT[buff.id] || '+1 Bonus';
-
-        const classChip = document.getElementById('enlist-bp-class-chip');
-        if (classChip) {
-          classChip.innerHTML = `<span class="enlist-bp-step-tag">1</span> ${this.escapeHtml(cls.name)} · ${cls.cost}g`;
-        }
-        const officerChip = document.getElementById('enlist-bp-officer-chip');
-        if (officerChip) {
-          officerChip.innerHTML = `<span class="enlist-bp-step-tag">2</span> ${buff.icon} ${this.escapeHtml(buff.name)} (${shortBuff})`;
-        }
-
-        const atk = cls.attack + (buff.id === 'attack' ? 2 : 0);
-        const def = cls.defense + (buff.id === 'defense' ? 2 : 0);
-        const spd = cls.speed + (buff.id === 'speed' ? 1 : 0);
-        const rng = cls.range + (buff.id === 'range' ? 1 : 0);
-        const inf = cls.infiltration + (buff.id === 'infiltration' ? 2 : 0);
-        const sight = (cls.sight || 2) + (buff.id === 'sight' ? 2 : 0);
-
-        const statChip = (label, val, delta) => `
-          <span class="enlist-bp-stat${delta ? ' is-buffed' : ''}">
-            ${label} <strong>${val}</strong>${delta ? `<span class="enlist-bp-delta">(${delta})</span>` : ''}
-          </span>
+        const cell = (lbl, val, delta) => `
+          <div class="enlist-stat-cell${delta ? ' is-buffed' : ''}">
+            <span>${lbl}</span>
+            <span><strong>${val}</strong>${delta ? `<span class="enlist-bp-delta"> (${delta})</span>` : ''}</span>
+          </div>
         `;
-        const statsEl = document.getElementById('enlist-bp-stats');
-        if (statsEl) {
-          statsEl.innerHTML = [
-            statChip('HP', cls.maxHp, ''),
-            statChip('ATK', atk, buff.id === 'attack' ? '+2' : ''),
-            statChip('DEF', def, buff.id === 'defense' ? '+2' : ''),
-            statChip('SPD', spd, buff.id === 'speed' ? '+1' : ''),
-            statChip('RNG', rng, buff.id === 'range' ? '+1' : ''),
-            statChip('INF', inf, buff.id === 'infiltration' ? '+2' : ''),
-            buff.id === 'sight' ? statChip('SIGHT', sight, '+2') : '',
-          ].join('');
-        }
-
-        const s1 = document.getElementById('enlist-step1-readout');
-        if (s1) s1.textContent = `Selected: ${cls.name} (${cls.cost}g)`;
-        const s2 = document.getElementById('enlist-step2-readout');
-        if (s2) s2.textContent = `Attached: ${buff.name} (${shortBuff})`;
-
-        const affordable = player.gold >= cls.cost;
-        const confirmBtn = document.getElementById('btn-confirm-enlist');
-        if (confirmBtn) {
-          confirmBtn.disabled = !affordable;
-          confirmBtn.innerHTML = affordable
-            ? `<span>⚔️</span><span>Enlist ${this.escapeHtml(cls.name)} (${cls.cost}g)</span>`
-            : `<span>🔒</span><span>Need ${cls.cost}g (Have ${player.gold}g)</span>`;
-        }
-        const footHint = document.getElementById('enlist-foot-hint');
-        if (footHint) {
-          footHint.textContent = affordable
-            ? `Deploys ${cls.name} + ${buff.name} (${shortBuff}) · ${player.gold - cls.cost}g remaining`
-            : `Not enough gold for ${cls.name} — pick a cheaper class or end turn for more gold.`;
-        }
-        updateGeneralShortcut();
+        return [
+          cell('❤️ HP', cls.maxHp, ''),
+          cell('⚔️ ATK', atk, buffId === 'attack' ? '+2' : ''),
+          cell('🛡️ DEF', def, buffId === 'defense' ? '+2' : ''),
+          cell('👟 SPD', spd, buffId === 'speed' ? '+1' : ''),
+          cell('👁️ SIGHT', sight, buffId === 'sight' ? '+2' : ''),
+          cell('🎯 RNG', rng, buffId === 'range' ? '+1' : ''),
+          inf > 0 || buffId === 'infiltration' ? cell('🕵️ INF', inf, buffId === 'infiltration' ? '+2' : '') : '',
+        ].join('');
       };
+
+      let classCanvases = [];
 
       const renderClassCards = () => {
         classGrid.innerHTML = '';
+        classGrid.classList.toggle('is-nine', classes.length === 9);
         classCanvases = [];
         classes.forEach((c) => {
           const affordable = player.gold >= c.cost;
@@ -4427,16 +4565,20 @@
           classCanvases.push({ canvas, classId: c.id });
 
           card.onclick = () => {
+            if (!affordable) {
+              this.playSfx('error');
+              this.showToast(`Need ${c.cost}g to enlist ${c.name} (have ${player.gold}g).`, 'error');
+              return;
+            }
             this.playSfx('select');
             this._enlistDraft.classId = c.id;
-            renderClassCards();
-            updateBlueprintAndConfirm();
+            this._enlistDraft.officerBuff = null;
+            this._enlistDraft.hoverOfficerBuff = null;
+            goToStep(2);
           };
           classGrid.appendChild(card);
         });
       };
-
-      if (officerTitle) officerTitle.textContent = 'Attach Special Officer Specialization';
 
       const renderOfficerCards = () => {
         officerGrid.innerHTML = '';
@@ -4456,11 +4598,24 @@
               <small>${this.escapeHtml(b.desc)}</small>
             </span>
           `;
+          card.onmouseenter = () => {
+            this._enlistDraft.hoverOfficerBuff = b.id;
+            const cls = DATA.CLASSES[this._enlistDraft.classId];
+            const s2Stats = document.getElementById('enlist-s2-stats');
+            if (cls && s2Stats) s2Stats.innerHTML = renderStatCells(cls, b.id);
+          };
+          card.onmouseleave = () => {
+            this._enlistDraft.hoverOfficerBuff = null;
+            const cls = DATA.CLASSES[this._enlistDraft.classId];
+            const s2Stats = document.getElementById('enlist-s2-stats');
+            if (cls && s2Stats) s2Stats.innerHTML = renderStatCells(cls, this._enlistDraft.officerBuff);
+          };
           card.onclick = () => {
             this.playSfx('select');
             this._enlistDraft.officerBuff = b.id;
-            renderOfficerCards();
-            updateBlueprintAndConfirm();
+            this._enlistDraft.hoverOfficerBuff = null;
+            if (!nameInput.value.trim()) nameInput.value = pickFreshName();
+            goToStep(3);
           };
           officerGrid.appendChild(card);
         });
@@ -4490,9 +4645,108 @@
         };
       };
 
-      renderClassCards();
-      renderOfficerCards();
-      updateBlueprintAndConfirm();
+      const syncStepUI = () => {
+        const step = this._enlistDraft.step;
+        const cls = this._enlistDraft.classId ? DATA.CLASSES[this._enlistDraft.classId] : null;
+        const buff = this._enlistDraft.officerBuff ? DATA.OFFICER_BUFFS[this._enlistDraft.officerBuff] : null;
+
+        view1.classList.toggle('hidden', step !== 1);
+        view2.classList.toggle('hidden', step !== 2);
+        view3.classList.toggle('hidden', step !== 3);
+
+        // Update Stepper Pills
+        tab1.className = `enlist-step-tab ${step === 1 ? 'is-active' : 'is-done'}`;
+        tab2.disabled = !cls;
+        tab2.className = `enlist-step-tab ${step === 2 ? 'is-active' : step > 2 ? 'is-done' : cls ? '' : 'is-locked'}`;
+        tab3.disabled = !(cls && buff);
+        tab3.className = `enlist-step-tab ${step === 3 ? 'is-active' : (cls && buff) ? '' : 'is-locked'}`;
+
+        if (headSub) {
+          headSub.textContent = step === 1
+            ? 'Step 1 of 3 — Choose a Soldier Class to enlist'
+            : step === 2
+            ? `Step 2 of 3 — Attach a free Special Officer bonus to your ${cls ? cls.name : 'Platoon'}`
+            : 'Step 3 of 3 — Review your combined platoon & confirm deployment';
+        }
+
+        if (backBtn) {
+          backBtn.classList.toggle('hidden', step === 1);
+          backBtn.textContent = step === 2 ? '← Back to Units' : '← Change Officer';
+        }
+
+        if (step === 1) {
+          confirmBtn.classList.add('hidden');
+          if (footHint) footHint.textContent = `Treasury: ${player.gold}g · Click any available unit class to continue`;
+        } else if (step === 2 && cls) {
+          confirmBtn.classList.add('hidden');
+          const s2Title = document.getElementById('enlist-s2-title');
+          const s2Cost = document.getElementById('enlist-s2-cost');
+          const s2Role = document.getElementById('enlist-s2-role');
+          const s2Stats = document.getElementById('enlist-s2-stats');
+          if (s2Title) s2Title.textContent = cls.name;
+          if (s2Cost) s2Cost.textContent = `${cls.cost}g`;
+          if (s2Role) s2Role.textContent = cls.role;
+          if (s2Stats) s2Stats.innerHTML = renderStatCells(cls, this._enlistDraft.hoverOfficerBuff || this._enlistDraft.officerBuff);
+          renderOfficerCards();
+          if (step2Canvas) {
+            this.drawEnlistHeroPreview(step2Canvas, cls.id, faction, performance.now() * 0.001, '#facc15', false);
+          }
+          if (footHint) footHint.textContent = `Selected ${cls.name} (${cls.cost}g) · Pick a free Special Officer bonus`;
+        } else if (step === 3 && cls && buff) {
+          const affordable = player.gold >= cls.cost;
+          const shortBuff = OFFICER_SHORT[buff.id] || '+1 Bonus';
+          const s3Recipe = document.getElementById('enlist-s3-recipe');
+          const s3Role = document.getElementById('enlist-s3-role');
+          const s3Stats = document.getElementById('enlist-s3-stats');
+          const s3CostSummary = document.getElementById('enlist-s3-cost-summary');
+
+          if (s3Recipe) {
+            s3Recipe.innerHTML = `
+              <span class="enlist-bp-chip"><span class="enlist-bp-step-tag">1</span> ${this.escapeHtml(cls.name)} · ${cls.cost}g</span>
+              <span class="enlist-bp-plus">+</span>
+              <span class="enlist-bp-chip is-officer"><span class="enlist-bp-step-tag">2</span> ${buff.icon} ${this.escapeHtml(buff.name)} (${shortBuff})</span>
+            `;
+          }
+          if (s3Role) s3Role.textContent = cls.role;
+          if (s3Stats) s3Stats.innerHTML = renderStatCells(cls, buff.id);
+          if (s3CostSummary) {
+            const rem = player.gold - cls.cost;
+            s3CostSummary.innerHTML = `
+              <span>⚔️ Cost: <strong>${cls.cost}g</strong></span>
+              <span>💰 Remaining Gold: <strong>${rem}g</strong>${rem >= minCost ? ' (Can enlist another!)' : ' (Last unit this turn)'}</span>
+            `;
+          }
+          if (step3Canvas) {
+            this.drawEnlistHeroPreview(step3Canvas, cls.id, faction, performance.now() * 0.001, OFFICER_COLORS[buff.id] || '#34d399', true);
+          }
+
+          confirmBtn.classList.remove('hidden');
+          confirmBtn.disabled = !affordable;
+          confirmBtn.innerHTML = affordable
+            ? `<span>⚔️</span><span>Confirm &amp; Enlist ${this.escapeHtml(cls.name)} (${cls.cost}g)</span>`
+            : `<span>🔒</span><span>Need ${cls.cost}g (Have ${player.gold}g)</span>`;
+          if (footHint) {
+            footHint.textContent = `Ready to deploy ${cls.name} + ${buff.name} (${shortBuff})`;
+          }
+        }
+        updateGeneralShortcut();
+      };
+
+      const goToStep = (nextStep) => {
+        this._enlistDraft.step = nextStep;
+        if (nextStep === 1) renderClassCards();
+        syncStepUI();
+      };
+
+      tab1.onclick = () => { this.playSfx('click'); goToStep(1); };
+      tab2.onclick = () => { if (this._enlistDraft.classId) { this.playSfx('click'); goToStep(2); } };
+      tab3.onclick = () => { if (this._enlistDraft.classId && this._enlistDraft.officerBuff) { this.playSfx('click'); goToStep(3); } };
+      if (backBtn) {
+        backBtn.onclick = () => {
+          this.playSfx('click');
+          goToStep(this._enlistDraft.step === 3 ? 2 : 1);
+        };
+      }
 
       document.getElementById('btn-random-platoon-name').onclick = () => {
         this.playSfx('tile');
@@ -4504,7 +4758,7 @@
           : `${adj[Math.floor(Math.random() * adj.length)]} ${noun[Math.floor(Math.random() * noun.length)]}`;
       };
 
-      document.getElementById('btn-confirm-enlist').onclick = async () => {
+      confirmBtn.onclick = async () => {
         const spawn = spawns[+spawnSelect.value] || spawns[0];
         const chosenSiteKey = spawn ? spawn.baseKey : preferredSiteKey;
         const res = ENGINE.enlistPlatoon(this.state, player.id, {
@@ -4525,25 +4779,21 @@
         this.selectUnit(res.unit);
         await this.afterPlayerAction();
 
-        // Check if player can still afford ANY enlistable unit (or unlocked General) and still has open spawn tiles
+        // Check if player has enough gold for another unit AND still has open spawn tiles
         spawns = ENGINE.getEnlistSpawnTiles(this.state, player.id);
-        const canAffordGeneralNow = ENGINE.canCraftGeneral(this.state, player.id);
-        const canBuildMore = (player.gold >= minCost || canAffordGeneralNow) && spawns.length > 0;
-        if (canBuildMore) {
+        const canEnlistAnother = player.gold >= minCost && spawns.length > 0;
+        if (canEnlistAnother) {
           updateTreasuryPill();
           renderSpawnSelect(chosenSiteKey);
           nameInput.value = pickFreshName();
-          const curCls = DATA.CLASSES[this._enlistDraft.classId];
-          if (!curCls || player.gold < curCls.cost) {
-            const nextAff = classes.find((c) => player.gold >= c.cost);
-            if (nextAff) this._enlistDraft.classId = nextAff.id;
-          }
-          renderClassCards();
-          updateBlueprintAndConfirm();
+          this._enlistDraft.classId = null;
+          this._enlistDraft.officerBuff = null;
+          this._enlistDraft.hoverOfficerBuff = null;
           if (statusNote) {
-            statusNote.textContent = `✅ Enlisted "${res.unit.name}"! ${player.gold}g left — enlist another${canAffordGeneralNow ? ', Craft your General,' : ''} or click Done.`;
+            statusNote.textContent = `✅ Enlisted "${res.unit.name}"! ${player.gold}g remaining — choose your next unit or click Done.`;
             statusNote.classList.remove('hidden');
           }
+          goToStep(1);
           this.showToast(`Enlisted "${res.unit.name}"! (${player.gold}g remaining)`, 'success');
         } else {
           modal.classList.add('hidden');
@@ -4554,22 +4804,23 @@
         }
       };
 
+      goToStep(1);
       modal.classList.remove('hidden');
 
-      // Live animate the selected unit in the Blueprint Portrait & selected Soldier Class card while modal is open
       const animateEnlist = (ts) => {
         if (modal.classList.contains('hidden')) {
           this._enlistPreviewRaf = null;
           return;
         }
         const t = ts * 0.001;
-        if (bpCanvas) {
-          this.drawEnlistUnitPreview(bpCanvas, this._enlistDraft.classId, faction, t, 1.18);
-        }
-        for (const item of classCanvases) {
-          if (item.classId === this._enlistDraft.classId) {
-            this.drawEnlistUnitPreview(item.canvas, item.classId, faction, t, 1.06);
-          }
+        const d = this._enlistDraft;
+        if (d.step === 2 && d.classId && step2Canvas) {
+          const hovId = d.hoverOfficerBuff || d.officerBuff;
+          const col = (hovId && OFFICER_COLORS[hovId]) || '#facc15';
+          this.drawEnlistHeroPreview(step2Canvas, d.classId, faction, t, col, false);
+        } else if (d.step === 3 && d.classId && step3Canvas) {
+          const col = (d.officerBuff && OFFICER_COLORS[d.officerBuff]) || '#34d399';
+          this.drawEnlistHeroPreview(step3Canvas, d.classId, faction, t, col, true);
         }
         this._enlistPreviewRaf = requestAnimationFrame(animateEnlist);
       };
@@ -4593,6 +4844,11 @@
         return;
       }
 
+      if (this._generalPreviewRaf) {
+        cancelAnimationFrame(this._generalPreviewRaf);
+        this._generalPreviewRaf = null;
+      }
+
       const faction = DATA.FACTIONS[player.factionId];
       const powerList = (DATA.FACTION_GENERAL_POWERS && DATA.FACTION_GENERAL_POWERS[player.factionId]) || Object.values(DATA.GREEK_GODS);
       const spawns = ENGINE.getEnlistSpawnTiles(this.state, player.id);
@@ -4600,6 +4856,14 @@
       const nameInput = document.getElementById('general-name-input');
       const spawnSelect = document.getElementById('general-spawn-select');
       const grid = document.getElementById('general-buff-grid');
+      const facBadge = document.getElementById('general-fac-badge');
+      const goldPill = document.getElementById('general-gold-pill');
+      const hpPill = document.getElementById('general-hp-pill');
+      const powerPill = document.getElementById('general-power-pill');
+      const powerSub = document.getElementById('general-power-sub');
+      const footHint = document.getElementById('general-foot-hint');
+      const radarSvg = document.getElementById('general-radar-svg');
+      const diceBtn = document.getElementById('btn-random-general-name');
 
       const preferredIdx = preferredSiteKey
         ? spawns.findIndex((s) => s.baseKey === preferredSiteKey)
@@ -4609,28 +4873,254 @@
         : -1;
       const defaultSpawnIdx = preferredIdx >= 0 ? preferredIdx : lastIdx >= 0 ? lastIdx : 0;
 
-      nameInput.value = faction.generalNames[0];
+      const genCls = DATA.CLASSES.general;
+      const vanCls = DATA.CLASSES.vanguard;
+      const fm = faction.mods || {};
+
+      if (facBadge) {
+        facBadge.textContent = `${faction.emblem} ${faction.name}`;
+        facBadge.style.background = faction.color;
+      }
+      if (goldPill) {
+        goldPill.textContent = `💰 ${player.gold}g (Cost ${DATA.GENERAL_COST}g)`;
+      }
+      if (hpPill) {
+        hpPill.innerHTML = `<span>❤️ ${genCls.maxHp} HP</span><span style="opacity:0.45;">·</span><span style="color:#6ee7b7;">🌐 Army-Wide Aura</span>`;
+      }
+
+      const usedNames = new Set(this.state.units.map((u) => u.name));
+      const gNames = faction.generalNames || ['Supreme General'];
+      let nameIdx = Math.max(0, gNames.findIndex((n) => !usedNames.has(n)));
+      nameInput.value = gNames[nameIdx] || gNames[0];
+      if (diceBtn) {
+        diceBtn.onclick = () => {
+          this.playSfx('click');
+          nameIdx = (nameIdx + 1) % gNames.length;
+          nameInput.value = gNames[nameIdx];
+        };
+      }
+
       this._generalDraft = { generalPowerId: powerList[0].id };
       spawnSelect.innerHTML = spawns
         .map((s, i) => `<option value="${i}">${DATA.OBJECTIVES[s.source].icon} ${this.escapeHtml(s.siteName || DATA.OBJECTIVES[s.source].name)} (${s.x}, ${s.y})</option>`)
         .join('');
       spawnSelect.value = String(defaultSpawnIdx);
 
+      const describePower = (p) => {
+        const b = p.generalArmyBuff || {};
+        const statIcons = {
+          attack: ['⚔️', 'ATK'],
+          defense: ['🛡️', 'DEF'],
+          speed: ['👟', 'SPD'],
+          sight: ['👁️', 'SIGHT'],
+          range: ['🎯', 'RNG'],
+          infiltration: ['🕵️', 'INFIL'],
+        };
+        const entries = Object.entries(b).filter(([, v]) => v);
+        const armyVal = entries.map(([k, v]) => `${statIcons[k][0]} +${v}`).join(' / ') || '⚔️ Aura';
+        const armySub = entries.length === 1 ? `ARMY ${statIcons[entries[0][0]][1]}` : 'ARMY-WIDE BUFF';
+
+        let tag = 'POWER';
+        let sigVal = '👑 Command';
+        let sigSub = 'GENERAL BONUS';
+        let aura = '#facc15';
+        if (p.active === 'thunderbolt') {
+          tag = 'ACTIVE';
+          sigVal = `⚡ ${p.activeDamage || 8} DMG`;
+          sigSub = `${p.activeName || 'Strike'} · ${p.cooldown || 3}t CD`;
+          aura = '#facc15';
+        } else if (p.active === 'solar_flare') {
+          tag = 'ACTIVE';
+          sigVal = '☀️ REVEAL';
+          sigSub = `${p.activeName || 'Unmask'} · ${p.cooldown || 3}t CD`;
+          aura = '#fbbf24';
+        } else if (p.auraDefense) {
+          tag = 'AURA';
+          sigVal = `💠 +${p.auraDefense} DEF`;
+          sigSub = 'ADJ ALLY AURA';
+          aura = '#38bdf8';
+        } else if (p.chargeBonus) {
+          tag = 'CHARGE';
+          sigVal = `🔥 +${p.chargeBonus} DMG`;
+          sigSub = 'ATTACK CHARGE';
+          aura = '#fb923c';
+        } else if (p.freeShips) {
+          tag = 'NAVAL';
+          sigVal = '⛵ FREE SHIPS';
+          sigSub = `+${p.navalSpeedBonus || 2} SEA SPD`;
+          aura = '#2dd4bf';
+        } else if (p.forestStrider) {
+          tag = 'SWIFT';
+          sigVal = '🌲 GLIDE';
+          sigSub = 'FULL FOREST SPD';
+          aura = '#4ade80';
+        }
+        return { armyVal, armySub, sigVal, sigSub, tag, aura, buffs: b };
+      };
+
+      const renderRadar = (power) => {
+        if (!radarSvg) return;
+        const buffs = power.generalArmyBuff || {};
+        const cx = 140;
+        const cy = 90;
+        const rMax = 58;
+        const axes = [
+          ['ATK', Math.max(1, genCls.attack + (fm.attack || 0)), buffs.attack || 0, Math.max(1, vanCls.attack + (fm.attack || 0)), 13],
+          ['DEF', Math.max(1, genCls.defense + (fm.defense || 0)), buffs.defense || 0, Math.max(1, vanCls.defense + (fm.defense || 0)), 11],
+          ['SPD', Math.max(1, genCls.speed + (fm.speed || 0)), buffs.speed || 0, Math.max(1, vanCls.speed + (fm.speed || 0)), 6],
+          ['SIGHT', Math.max(1, genCls.sight + (fm.sight || 0)), buffs.sight || 0, Math.max(1, vanCls.sight + (fm.sight || 0)), 6],
+          ['RNG', Math.max(1, genCls.range + (fm.range || 0)), buffs.range || 0, Math.max(1, vanCls.range + (fm.range || 0)), 3],
+          ['INFIL', Math.max(1, genCls.infiltration + (fm.infiltration || 0)), buffs.infiltration || 0, Math.max(1, vanCls.infiltration + (fm.infiltration || 0)), 5],
+        ];
+        const pt = (idx, frac) => {
+          const a = -Math.PI / 2 + (idx * Math.PI * 2) / 6;
+          return [cx + Math.cos(a) * rMax * frac, cy + Math.sin(a) * rMax * frac];
+        };
+        const poly = (fracs) => fracs.map((f, i) => pt(i, Math.max(0.12, Math.min(1, f))).map((n) => n.toFixed(1)).join(',')).join(' ');
+        const vanFracs = axes.map(([, , , v, max]) => v / max);
+        const genFracs = axes.map(([, g, , , max]) => g / max);
+        const auraFracs = axes.map(([, g, add, , max]) => (g + add) / max);
+
+        let svgOut = '';
+        for (const ring of [0.33, 0.66, 1.0]) {
+          svgOut += `<polygon points="${poly([ring, ring, ring, ring, ring, ring])}" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>`;
+        }
+        axes.forEach(([lbl, , add], i) => {
+          const [x, y] = pt(i, 1);
+          const [lx, ly] = pt(i, 1.32);
+          svgOut += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(148,163,184,0.24)" stroke-width="1"/>`;
+          svgOut += `<text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${add ? '#4ade80' : '#cbd5e1'}">${lbl}${add ? `+${add}` : ''}</text>`;
+        });
+        svgOut += `<polygon points="${poly(vanFracs)}" fill="rgba(148,163,184,0.12)" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+        svgOut += `<polygon points="${poly(auraFracs)}" fill="rgba(74,222,128,0.28)" stroke="#4ade80" stroke-width="2.2"/>`;
+        svgOut += `<polygon points="${poly(genFracs)}" fill="rgba(250,204,21,0.24)" stroke="#facc15" stroke-width="2"/>`;
+        radarSvg.innerHTML = svgOut;
+      };
+
       const renderCards = () => {
+        const selected = powerList.find((p) => p.id === this._generalDraft.generalPowerId) || powerList[0];
+        this._generalDraft.generalPowerId = selected.id;
+        const selInfo = describePower(selected);
+
+        if (powerPill) powerPill.textContent = `${selected.icon} ${selected.name}`;
+        if (powerSub) powerSub.textContent = `· ${selected.title}`;
+        if (footHint) {
+          const goldLeft = Math.max(0, player.gold - DATA.GENERAL_COST);
+          footHint.innerHTML = `<strong style="color:#fde68a;">${selected.icon} ${this.escapeHtml(selected.name)}</strong>: ${this.escapeHtml(selected.generalDesc)} · <span style="color:#94a3b8;">${goldLeft}g left after forge</span>`;
+        }
+        renderRadar(selected);
+
+        grid.className = powerList.length > 4 ? 'gen-power-grid is-six' : 'gen-power-grid';
         grid.innerHTML = powerList
-          .map((p) => `
-            <button type="button" class="pick-card ${this._generalDraft.generalPowerId === p.id ? 'selected' : ''}" data-power="${p.id}">
-              <div class="pc-head"><span>${p.icon} <strong>${p.name}</strong> — ${p.title}</span></div>
-              <div class="pc-desc">${p.generalDesc}</div>
-            </button>
-          `)
+          .map((p) => {
+            const info = describePower(p);
+            const isSel = this._generalDraft.generalPowerId === p.id;
+            return `
+              <button type="button" class="gen-power-card ${isSel ? 'selected' : ''}" data-power="${p.id}">
+                <div class="gen-power-head">
+                  <div class="gen-power-head-left">
+                    <span class="gen-power-icon">${p.icon}</span>
+                    <span class="gen-power-name">${this.escapeHtml(p.name)}</span>
+                  </div>
+                  <span class="gen-power-tag">${info.tag}</span>
+                </div>
+                <div class="gen-attr-tiles">
+                  <div class="gen-attr-tile is-army">
+                    <div class="gen-attr-val">${info.armyVal}</div>
+                    <div class="gen-attr-sub">${info.armySub}</div>
+                  </div>
+                  <div class="gen-attr-tile is-sig">
+                    <div class="gen-attr-val">${info.sigVal}</div>
+                    <div class="gen-attr-sub">${info.sigSub}</div>
+                  </div>
+                </div>
+              </button>
+            `;
+          })
           .join('');
-        grid.querySelectorAll('.pick-card').forEach((b) => {
-          b.onclick = () => { this._generalDraft.generalPowerId = b.dataset.power; renderCards(); };
+        grid.querySelectorAll('.gen-power-card').forEach((b) => {
+          b.onclick = () => {
+            this.playSfx('select');
+            this._generalDraft.generalPowerId = b.dataset.power;
+            renderCards();
+          };
         });
       };
 
       renderCards();
+
+      const heroCanvas = document.getElementById('general-hero-canvas');
+      if (heroCanvas) {
+        const heroRenderer = heroCanvas._genRenderer || (heroCanvas._genRenderer = new RENDERER.BoardRenderer(heroCanvas));
+        const embers = Array.from({ length: 14 }, (_, i) => ({
+          x: 42 + ((i * 41) % 176),
+          y: 22 + ((i * 59) % 140),
+          sp: 15 + (i % 5) * 4,
+          r: 1.4 + (i % 3) * 0.65,
+        }));
+        const animateGeneral = (ts) => {
+          if (modal.classList.contains('hidden')) {
+            this._generalPreviewRaf = null;
+            return;
+          }
+          const t = ts * 0.001;
+          heroRenderer.time = t;
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          const cw = 260;
+          const ch = 190;
+          if (heroCanvas.width !== cw * dpr || heroCanvas.height !== ch * dpr) {
+            heroCanvas.width = cw * dpr;
+            heroCanvas.height = ch * dpr;
+          }
+          const ctx = heroCanvas.getContext('2d');
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, cw, ch);
+
+          const selP = powerList.find((p) => p.id === this._generalDraft.generalPowerId) || powerList[0];
+          const auraCol = describePower(selP).aura;
+          const cx = 132;
+          const cy = 152;
+
+          // Radial power aura glow behind General
+          const g = ctx.createRadialGradient(cx, cy - 52, 8, cx, cy - 52, 84);
+          g.addColorStop(0, `${auraCol}55`);
+          g.addColorStop(0.55, `${auraCol}1c`);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(cx, cy - 52, 84, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Rising aura embers
+          for (const e of embers) {
+            const ey = (((e.y - t * e.sp) % 145) + 145) % 145 + 16;
+            const ex = e.x + Math.sin(t * 2 + e.x) * 4;
+            ctx.fillStyle = auraCol;
+            ctx.globalAlpha = 0.55;
+            ctx.beginPath();
+            ctx.arc(ex, ey, e.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+
+          // Glowing pedestal ring
+          ctx.fillStyle = 'rgba(0,0,0,0.52)';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + 5, 48, 14, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = auraCol;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + 2, 43 + Math.sin(t * 3) * 2.5, 12, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          heroRenderer.zoom = 2.55;
+          heroRenderer.drawGeneral3D(ctx, cx, cy, 2.55, faction);
+
+          this._generalPreviewRaf = requestAnimationFrame(animateGeneral);
+        };
+        this._generalPreviewRaf = requestAnimationFrame(animateGeneral);
+      }
 
       document.getElementById('btn-confirm-general').onclick = async () => {
         const spawn = spawns[+spawnSelect.value] || spawns[0];
@@ -4989,6 +5479,7 @@
         const isRevealed = isSpec || isFriendly || Boolean(unit.revealedTo[viewerId]) || Boolean(unit.alwaysRevealed) || Boolean(unit.isGiant);
 
         if (!isRevealed) {
+          this.renderUnitMapActions();
           box.innerHTML = `
             <div class="insp-header">
               <span class="insp-icon">❓</span>
@@ -5012,9 +5503,8 @@
         const canControl = !isSpec && this.isMyTurnToControl() && unit.ownerId === ENGINE.getCurrentPlayer(this.state).id;
 
         const genPower = ENGINE.getGeneralPower(unit);
-        const trialPower = ENGINE.getUnitTrialPower ? ENGINE.getUnitTrialPower(unit) : null;
         const specText = unit.isGiant
-          ? `🗿 Autonomous Guardian Giant — Cannot be manually moved. Patrols near its assigned Capital or Village like an iron golem, crushing enemies who get close. Reassign it to another settlement anytime (marches ${DATA.GIANT_REASSIGN_SPEED || 3} tiles/turn).`
+          ? `🗿 Autonomous Guardian Giant — Cannot be manually moved. Patrols near its assigned Capital or Village like an iron golem, crushing enemies who get close. Click 🗿 above the Giant on the map to reassign it (marches ${DATA.GIANT_REASSIGN_SPEED || 3} tiles/turn).`
           : unit.isKing
           ? '🤴 Royal Sovereign — Protect him! If captured by an enemy, he is locked in their Capital Jail until you conquer that Capital.'
           : genPower
@@ -5025,95 +5515,15 @@
           ? `${DATA.OFFICER_BUFFS[unit.officerBuff].icon} ${DATA.OFFICER_BUFFS[unit.officerBuff].name} (${DATA.OFFICER_BUFFS[unit.officerBuff].desc})`
           : 'Standard Officer';
 
-        let actionsHtml = '';
-        if (canControl && unit.isGiant) {
-          const sites = ENGINE.getPlayerOwnedObjectives(this.state, unit.ownerId).filter(
-            (t) => t.objective === 'capital' || t.objective === 'village'
-          );
-          if (sites.length > 0) {
-            const optsHtml = sites
-              .map((t) => {
-                const k = tileKey(t.x, t.y);
-                const icon = DATA.OBJECTIVES[t.objective].icon;
-                const sName = t.siteName || DATA.OBJECTIVES[t.objective].name;
-                const sel = k === unit.assignedSiteKey ? ' selected' : '';
-                return `<option value="${k}"${sel}>${icon} ${this.escapeHtml(sName)} (${t.x}, ${t.y})</option>`;
-              })
-              .join('');
-            actionsHtml = `
-              <div class="insp-spec" style="margin-top:8px;">
-                <label for="giant-reassign-select" style="display:block;font-size:12px;font-weight:700;color:#fde68a;margin-bottom:6px;">📍 Reassign Guardian Post (${DATA.GIANT_REASSIGN_SPEED || 3} tiles/turn)</label>
-                <select id="giant-reassign-select" class="input-select" style="width:100%;margin-bottom:8px;">${optsHtml}</select>
-                <button class="btn btn-sm btn-gold" id="act-giant-reassign" style="width:100%;">🗿 Reassign Giant to Site</button>
-                ${sites.length < 2 ? `<div style="font-size:11px;color:#94a3b8;margin-top:6px;">Capture a Village or enemy Capital to reassign this Giant elsewhere.</div>` : ''}
-              </div>
-            `;
-          }
-        } else if (canControl) {
-          const canRecover = ENGINE.canRecover(this.state, unit);
-          const onOwnedBase = uWorld === 'overworld' && tile && tile.ownerId === unit.ownerId && (tile.objective === 'capital' || tile.objective === 'village');
-          const recAmt = Math.max(0, unit.maxHp - unit.hp);
+        let embarkHintHtml = '';
+        if (canControl && !unit.isGiant) {
           const canEmbark = ENGINE.canEmbarkShip(this.state, unit);
           const shipCost = ENGINE.getShipCostForUnit(this.state, unit);
           const adjOceanCount = !unit.inShip && uWorld === 'overworld' ? ENGINE.getAdjacentOceanTiles(this.state, unit).length : 0;
-          const sabTargets = ENGINE.getSabotageTargets(this.state, unit);
-          const healTargets = ENGINE.getHealTargets(this.state, unit);
-          const canGod = ENGINE.canUseGodPower(this.state, unit);
-          const canTrial = ENGINE.canUseTrialPower ? ENGINE.canUseTrialPower(this.state, unit) : false;
-          const canSurface = ENGINE.canExitUnderworld ? ENGINE.canExitUnderworld(this.state, unit) : false;
-
-          actionsHtml = `<div class="action-grid">`;
-          if (canSurface) {
-            actionsHtml += `<button class="btn btn-sm btn-gold" id="act-exit-underworld" title="Ascend back to the Overworld mountain gate">☀️ Surface to Overworld</button>`;
-          }
-          if (canRecover) {
-            actionsHtml += `<button class="btn btn-sm btn-primary" id="act-recover" title="Forfeit all movement and attacks this turn to restore full HP">⛺ Recover Full HP (+${recAmt} HP)</button>`;
-          }
-          if (onOwnedBase) {
-            const siteLabel = tile.objective === 'capital' ? 'Capital' : 'Village';
-            actionsHtml += `<button class="btn btn-sm btn-gold" id="act-enlist-here" title="Enlist a new platoon at this ${siteLabel}">🛡️ Enlist at ${siteLabel}</button>`;
-            const hasAliveGen = Boolean(ENGINE.getPlayerGeneral(this.state, owner.id));
-            const genCd = owner.generalCooldown || 0;
-            const genUnlocked = !hasAliveGen && (owner.platoonsBuilt || 0) >= DATA.GENERAL_UNLOCK_PLATOONS;
-            if (genUnlocked) {
-              const canGen = ENGINE.canCraftGeneral(this.state, owner.id);
-              const genLbl = genCd > 0 ? `⏳ New General (${genCd}t)` : `👑 Craft General (${DATA.GENERAL_COST}g)`;
-              actionsHtml += `<button class="btn btn-sm btn-gold${canGen ? ' glow-gold' : ''}" id="act-general-here" ${!canGen ? 'disabled' : ''} title="Craft your Supreme General at this ${siteLabel}">${genLbl}</button>`;
-            }
-          }
-          if (ENGINE.canEnterCave && ENGINE.canEnterCave(this.state, unit)) {
-            actionsHtml += `<button class="btn btn-sm btn-gold" id="act-enter-cave" title="Enter the Gold Cave to mine for Gold (D6/turn)">⛏️ Enter Gold Cave</button>`;
-          } else if (uWorld === 'overworld' && tile && tile.objective === 'cave' && !unit.inShip && (unit.isKing || unit.isGeneral)) {
-            actionsHtml += `<button class="btn btn-sm btn-secondary" disabled title="Kings and Supreme Generals cannot work in the mines">⛏️ Kings &amp; Generals Don't Mine</button>`;
-          }
-          if (!unit.inShip && !unit.hasActed) {
-            actionsHtml += `<button class="btn btn-sm btn-secondary" id="act-spy">🕵️ Spy Recon (r${1 + stats.infiltration})</button>`;
-          }
-          if (sabTargets.length > 0) {
-            actionsHtml += `<button class="btn btn-sm ${this.ui.actionMode === 'sabotage' ? 'btn-accent' : 'btn-secondary'}" id="act-sabotage">💣 Sabotage (${sabTargets.length})</button>`;
-          }
-          if (healTargets.length > 0) {
-            actionsHtml += `<button class="btn btn-sm ${this.ui.actionMode === 'heal' ? 'btn-accent' : 'btn-secondary'}" id="act-heal">➕ Heal Ally (+6)</button>`;
-          }
-          if (trialPower && trialPower.active) {
-            const tcd = unit.trialCooldown || 0;
-            actionsHtml += `<button class="btn btn-sm ${this.ui.actionMode === 'trial_power' ? 'btn-accent' : 'btn-gold'}" id="act-trial-power" ${!canTrial ? 'disabled' : ''}>${trialPower.icon} ${trialPower.activeName}${tcd > 0 ? ` (${tcd}t)` : ''}</button>`;
-          }
-          if (unit.hadesPower) {
-            const uses = unit.hadesPower.usesLeft || 0;
-            const canHades = ENGINE.canUseHadesPower ? ENGINE.canUseHadesPower(this.state, unit) : false;
-            actionsHtml += `<button class="btn btn-sm ${this.ui.actionMode === 'hades_drain' ? 'btn-accent' : 'btn-gold'}" id="act-hades-power" ${!canHades ? 'disabled' : ''} title="Single-use 4×4 AoE HP Drain (8 dmg to every enemy in 4×4 zone, heals caster)">💀 Stygian Drain 4×4${uses > 0 ? ' (1 Use)' : ' (Spent)'}</button>`;
-          }
-          if (genPower && genPower.active) {
-            const cd = unit.abilityCooldown || 0;
-            const actLabel = genPower.activeName || (genPower.active === 'thunderbolt' ? 'Strike' : 'Reveal');
-            actionsHtml += `<button class="btn btn-sm ${this.ui.actionMode === 'god_power' ? 'btn-accent' : 'btn-gold'}" id="act-god" ${!canGod ? 'disabled' : ''}>${genPower.icon} ${actLabel}${cd > 0 ? ` (${cd}t)` : ''}</button>`;
-          }
-          actionsHtml += `</div>`;
           if (canEmbark) {
-            actionsHtml += `<div class="insp-tile-mini" style="margin-top:6px;color:#7dd3fc;">⛵ Click any highlighted water tile to embark (${shipCost === 0 ? 'Free!' : shipCost + 'g'} · ends turn)</div>`;
+            embarkHintHtml = `<div class="insp-tile-mini" style="margin-top:6px;color:#7dd3fc;">⛵ Click any highlighted water tile to embark (${shipCost === 0 ? 'Free!' : shipCost + 'g'} · ends turn)</div>`;
           } else if (adjOceanCount > 0 && unit.movesLeft > 0 && owner.gold < shipCost) {
-            actionsHtml += `<div class="insp-tile-mini" style="margin-top:6px;color:#94a3b8;">⛵ Need ${shipCost}g to embark onto adjacent water</div>`;
+            embarkHintHtml = `<div class="insp-tile-mini" style="margin-top:6px;color:#94a3b8;">⛵ Need ${shipCost}g to embark onto adjacent water</div>`;
           }
         }
 
@@ -5164,68 +5574,13 @@
           </div>
           <div class="insp-spec">${specText}</div>
           ${terrain ? `<div class="insp-tile-mini">Standing on: <strong>${tile.objective && DATA.OBJECTIVES[tile.objective] ? `${DATA.OBJECTIVES[tile.objective].icon} ${this.escapeHtml(tile.siteName || DATA.OBJECTIVES[tile.objective].name)} · ` : ''}${terrain.name}</strong> (Def ${ENGINE.getTerrainDefenseBonus(this.state, unit, tile) >= 0 ? '+' : ''}${ENGINE.getTerrainDefenseBonus(this.state, unit, tile)})</div>` : ''}
-          ${actionsHtml}
+          ${embarkHintHtml}
         `;
-
-        const bind = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
-        bind('act-exit-underworld', async () => {
-          const res = ENGINE.exitUnderworld(this.state, unit.id);
-          if (res.ok) {
-            this.playSfx('god_power');
-            this.switchWorldView('overworld', res.x, res.y);
-            this.showToast(`☀️ ${unit.name} surfaced at ${res.siteName}!`, 'success');
-            this.selectUnit(unit);
-            await this.afterPlayerAction();
-          } else {
-            this.playSfx('error');
-            this.showToast(res.error, 'error');
-          }
-        });
-        bind('act-giant-reassign', async () => {
-          const sel = document.getElementById('giant-reassign-select');
-          if (!sel || !sel.value) return;
-          const res = ENGINE.reassignGiant(this.state, unit.id, sel.value);
-          if (res.ok) {
-            this.playSfx('horn');
-            this.showToast(`🗿 ${unit.name} reassigned to ${res.siteName}! It will march ${DATA.GIANT_REASSIGN_SPEED || 3} tiles/turn.`, 'success');
-            this.selectUnit(unit);
-            await this.afterPlayerAction();
-          } else {
-            this.playSfx('error');
-            this.showToast(res.error, 'error');
-          }
-        });
-        bind('act-recover', async () => {
-          const res = ENGINE.recoverUnit(this.state, unit.id);
-          if (res.ok) {
-            this.playSfx('heal');
-            this.showToast(`⛺ ${unit.name} rested for the turn and restored full health (+${res.healed} HP)!`, 'success');
-            this.selectUnit(unit);
-            await this.afterPlayerAction();
-          } else {
-            this.playSfx('error');
-            this.showToast(res.error, 'error');
-          }
-        });
-        bind('act-enlist-here', () => { this.playSfx('select'); this.openEnlistModal(tileKey(unit.x, unit.y)); });
-        bind('act-general-here', () => { this.playSfx('select'); this.openGeneralModal(tileKey(unit.x, unit.y)); });
-        bind('act-enter-cave', () => { this.playSfx('select'); this.openCaveEntryModal(unit, () => this.afterPlayerAction()); });
-        bind('act-spy', async () => {
-          const res = ENGINE.spyAction(this.state, unit.id);
-          if (res.ok) {
-            this.playSfx('spy');
-            this.showToast(`🕵️ Spy Recon complete (${res.revealedCount} hidden unit${res.revealedCount === 1 ? '' : 's'} unmasked)!`, 'success');
-            this.selectUnit(unit);
-            await this.afterPlayerAction();
-          }
-        });
-        bind('act-sabotage', () => { this.playSfx('select'); this.setActionMode('sabotage'); });
-        bind('act-heal', () => { this.playSfx('select'); this.setActionMode('heal'); });
-        bind('act-trial-power', () => { this.playSfx('select'); this.setActionMode('trial_power'); });
-        bind('act-hades-power', () => { this.playSfx('select'); this.setActionMode('hades_drain'); });
-        bind('act-god', () => { this.playSfx('select'); this.setActionMode('god_power'); });
+        this.renderUnitMapActions();
         return;
       }
+
+      this.renderUnitMapActions();
 
       // Tile inspector
       if (this.ui.selectedTile) {
@@ -5287,6 +5642,216 @@
       box.innerHTML = isSpec
         ? `<p class="insp-note">👁️ <strong>Spectator Mode:</strong> All fog of war is removed! Pan around to watch the bots battle, inspect any platoon or Capital Jail, and click <strong>⏹️ End Game</strong> anytime.</p>`
         : `<p class="insp-note">Tap or click any of your platoons to move, attack, recover health, spy, or embark on a Ship. Protect your Royal King!</p>`;
+    },
+
+    renderUnitMapActions() {
+      const bar = document.getElementById('unit-map-actions');
+      if (!bar) return;
+      if (!this.state || this.state.setupPhase || this.ui.spectatorMode || this.recap.active || this.cutsceneActive || !this.isMyTurnToControl()) {
+        bar.innerHTML = '';
+        bar.classList.add('hidden');
+        return;
+      }
+
+      const unit = this.ui.selectedUnitId ? ENGINE.getUnit(this.state, this.ui.selectedUnitId) : null;
+      const wid = this.ui.activeWorldId || 'overworld';
+      const uWorld = unit ? (ENGINE.getUnitWorldId ? ENGINE.getUnitWorldId(unit) : 'overworld') : null;
+      const curr = ENGINE.getCurrentPlayer(this.state);
+      if (!unit || unit.hp <= 0 || unit.inCave || uWorld !== wid || !curr || unit.ownerId !== curr.id) {
+        bar.innerHTML = '';
+        bar.classList.add('hidden');
+        return;
+      }
+
+      const owner = ENGINE.getPlayer(this.state, unit.ownerId);
+      const tile = ENGINE.getTile(this.state, unit.x, unit.y, uWorld);
+      const stats = ENGINE.getUnitStats(this.state, unit);
+      const genPower = ENGINE.getGeneralPower(unit);
+      const trialPower = ENGINE.getUnitTrialPower ? ENGINE.getUnitTrialPower(unit) : null;
+
+      let html = '';
+      if (unit.isGiant) {
+        const sites = ENGINE.getPlayerOwnedObjectives(this.state, unit.ownerId).filter(
+          (t) => t.objective === 'capital' || t.objective === 'village'
+        );
+        if (sites.length > 0) {
+          const optsHtml = sites
+            .map((t) => {
+              const k = tileKey(t.x, t.y);
+              const icon = DATA.OBJECTIVES[t.objective].icon;
+              const sName = t.siteName || DATA.OBJECTIVES[t.objective].name;
+              const sel = k === unit.assignedSiteKey ? ' selected' : '';
+              return `<option value="${k}"${sel}>${icon} ${this.escapeHtml(sName)} (${t.x}, ${t.y})</option>`;
+            })
+            .join('');
+          html = `
+            <div class="uma-giant-wrap">
+              <button type="button" class="uma-btn is-gold" id="uma-giant-toggle" data-tip="Reassign Guardian Post">🗿</button>
+              <div id="uma-giant-pop" class="uma-giant-pop hidden">
+                <div style="font-size:11px;font-weight:800;color:#fde68a;">📍 Reassign Giant (${DATA.GIANT_REASSIGN_SPEED || 3} tiles/turn)</div>
+                <select id="uma-giant-select" class="input-select" style="width:100%;font-size:12px;">${optsHtml}</select>
+                <button type="button" class="btn btn-sm btn-gold" id="uma-giant-confirm" style="width:100%;">🗿 Reassign</button>
+              </div>
+            </div>
+          `;
+        }
+      } else {
+        const canSurface = ENGINE.canExitUnderworld ? ENGINE.canExitUnderworld(this.state, unit) : false;
+        const canRecover = ENGINE.canRecover(this.state, unit);
+        const recAmt = Math.max(0, unit.maxHp - unit.hp);
+        const onOwnedBase = uWorld === 'overworld' && tile && tile.ownerId === unit.ownerId && (tile.objective === 'capital' || tile.objective === 'village');
+        const canCave = ENGINE.canEnterCave && ENGINE.canEnterCave(this.state, unit);
+        const sabTargets = ENGINE.getSabotageTargets(this.state, unit);
+        const healTargets = ENGINE.getHealTargets(this.state, unit);
+        const canTrial = ENGINE.canUseTrialPower ? ENGINE.canUseTrialPower(this.state, unit) : false;
+        const canHades = ENGINE.canUseHadesPower ? ENGINE.canUseHadesPower(this.state, unit) : false;
+        const canGod = ENGINE.canUseGodPower(this.state, unit);
+
+        if (canSurface) {
+          html += `<button type="button" class="uma-btn is-gold" id="uma-exit-uw" data-tip="Surface to Overworld">☀️</button>`;
+        }
+        if (canRecover) {
+          html += `<button type="button" class="uma-btn" id="uma-recover" data-tip="Recover Full HP (+${recAmt} HP)">⛺<span class="uma-badge">+${recAmt}</span></button>`;
+        }
+        if (onOwnedBase) {
+          const siteLabel = tile.objective === 'capital' ? 'Capital' : 'Village';
+          html += `<button type="button" class="uma-btn is-gold" id="uma-enlist" data-tip="Enlist at ${siteLabel}">🛡️</button>`;
+          const hasAliveGen = Boolean(ENGINE.getPlayerGeneral(this.state, owner.id));
+          const genCd = owner.generalCooldown || 0;
+          const genUnlocked = !hasAliveGen && (owner.platoonsBuilt || 0) >= DATA.GENERAL_UNLOCK_PLATOONS;
+          if (genUnlocked) {
+            const canGen = ENGINE.canCraftGeneral(this.state, owner.id);
+            const tip = genCd > 0 ? `New General (${genCd}t cooldown)` : `Craft General (${DATA.GENERAL_COST}g)`;
+            html += `<button type="button" class="uma-btn is-gold${canGen ? ' is-glow' : ''}" id="uma-general" ${!canGen ? 'disabled' : ''} data-tip="${tip}">👑${genCd > 0 ? `<span class="uma-badge">${genCd}t</span>` : ''}</button>`;
+          }
+        }
+        if (canCave) {
+          html += `<button type="button" class="uma-btn is-gold" id="uma-cave" data-tip="Enter Gold Cave (D6/turn)">⛏️</button>`;
+        } else if (uWorld === 'overworld' && tile && tile.objective === 'cave' && !unit.inShip && (unit.isKing || unit.isGeneral)) {
+          html += `<button type="button" class="uma-btn" disabled data-tip="Kings & Generals Don't Mine">⛏️</button>`;
+        }
+        if (!unit.inShip && !unit.hasActed) {
+          html += `<button type="button" class="uma-btn" id="uma-spy" data-tip="Spy Recon (r${1 + stats.infiltration})">🕵️</button>`;
+        }
+        if (sabTargets.length > 0) {
+          html += `<button type="button" class="uma-btn${this.ui.actionMode === 'sabotage' ? ' is-active' : ''}" id="uma-sabotage" data-tip="Sabotage (${sabTargets.length})">💣<span class="uma-badge">${sabTargets.length}</span></button>`;
+        }
+        if (healTargets.length > 0) {
+          html += `<button type="button" class="uma-btn${this.ui.actionMode === 'heal' ? ' is-active' : ''}" id="uma-heal" data-tip="Heal Ally (+6 HP)">➕</button>`;
+        }
+        if (trialPower && trialPower.active) {
+          const tcd = unit.trialCooldown || 0;
+          html += `<button type="button" class="uma-btn ${this.ui.actionMode === 'trial_power' ? 'is-active' : 'is-gold'}" id="uma-trial" ${!canTrial ? 'disabled' : ''} data-tip="${this.escapeHtml(trialPower.activeName)}${tcd > 0 ? ` (${tcd}t)` : ''}">${trialPower.icon}${tcd > 0 ? `<span class="uma-badge">${tcd}t</span>` : ''}</button>`;
+        }
+        if (unit.hadesPower) {
+          const uses = unit.hadesPower.usesLeft || 0;
+          html += `<button type="button" class="uma-btn ${this.ui.actionMode === 'hades_drain' ? 'is-active' : 'is-gold'}" id="uma-hades" ${!canHades ? 'disabled' : ''} data-tip="Stygian Drain 4×4${uses > 0 ? ' (1 Use)' : ' (Spent)'}">💀${uses > 0 ? '<span class="uma-badge">1</span>' : ''}</button>`;
+        }
+        if (genPower && genPower.active) {
+          const cd = unit.abilityCooldown || 0;
+          const actLabel = genPower.activeName || (genPower.active === 'thunderbolt' ? 'Strike' : 'Reveal');
+          html += `<button type="button" class="uma-btn ${this.ui.actionMode === 'god_power' ? 'is-active' : 'is-gold'}" id="uma-god" ${!canGod ? 'disabled' : ''} data-tip="${this.escapeHtml(actLabel)}${cd > 0 ? ` (${cd}t)` : ''}">${genPower.icon}${cd > 0 ? `<span class="uma-badge">${cd}t</span>` : ''}</button>`;
+        }
+      }
+
+      if (!html) {
+        bar.innerHTML = '';
+        bar.classList.add('hidden');
+        return;
+      }
+
+      bar.innerHTML = html;
+      bar.classList.remove('hidden');
+
+      if (!bar._eventsBound) {
+        bar._eventsBound = true;
+        ['pointerdown', 'mousedown', 'touchstart', 'click'].forEach((evt) => {
+          bar.addEventListener(evt, (e) => e.stopPropagation());
+        });
+      }
+
+      const bind = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+      bind('uma-giant-toggle', () => {
+        this.playSfx('select');
+        document.getElementById('uma-giant-pop')?.classList.toggle('hidden');
+      });
+      bind('uma-giant-confirm', async () => {
+        const sel = document.getElementById('uma-giant-select');
+        if (!sel || !sel.value) return;
+        const res = ENGINE.reassignGiant(this.state, unit.id, sel.value);
+        if (res.ok) {
+          this.playSfx('horn');
+          this.showToast(`🗿 ${unit.name} reassigned to ${res.siteName}! It will march ${DATA.GIANT_REASSIGN_SPEED || 3} tiles/turn.`, 'success');
+          this.selectUnit(unit);
+          await this.afterPlayerAction();
+        } else {
+          this.playSfx('error');
+          this.showToast(res.error, 'error');
+        }
+      });
+      bind('uma-exit-uw', async () => {
+        const res = ENGINE.exitUnderworld(this.state, unit.id);
+        if (res.ok) {
+          this.playSfx('god_power');
+          this.switchWorldView('overworld', res.x, res.y);
+          this.showToast(`☀️ ${unit.name} surfaced at ${res.siteName}!`, 'success');
+          this.selectUnit(unit);
+          await this.afterPlayerAction();
+        } else {
+          this.playSfx('error');
+          this.showToast(res.error, 'error');
+        }
+      });
+      bind('uma-recover', async () => {
+        const res = ENGINE.recoverUnit(this.state, unit.id);
+        if (res.ok) {
+          this.playSfx('heal');
+          this.showToast(`⛺ ${unit.name} rested for the turn and restored full health (+${res.healed} HP)!`, 'success');
+          this.selectUnit(unit);
+          await this.afterPlayerAction();
+        } else {
+          this.playSfx('error');
+          this.showToast(res.error, 'error');
+        }
+      });
+      bind('uma-enlist', () => { this.playSfx('select'); this.openEnlistModal(tileKey(unit.x, unit.y)); });
+      bind('uma-general', () => { this.playSfx('select'); this.openGeneralModal(tileKey(unit.x, unit.y)); });
+      bind('uma-cave', () => { this.playSfx('select'); this.openCaveEntryModal(unit, () => this.afterPlayerAction()); });
+      bind('uma-spy', async () => {
+        const res = ENGINE.spyAction(this.state, unit.id);
+        if (res.ok) {
+          this.playSfx('spy');
+          this.showToast(`🕵️ Spy Recon complete (${res.revealedCount} hidden unit${res.revealedCount === 1 ? '' : 's'} unmasked)!`, 'success');
+          this.selectUnit(unit);
+          await this.afterPlayerAction();
+        }
+      });
+      bind('uma-sabotage', () => { this.playSfx('select'); this.setActionMode('sabotage'); });
+      bind('uma-heal', () => { this.playSfx('select'); this.setActionMode('heal'); });
+      bind('uma-trial', () => { this.playSfx('select'); this.setActionMode('trial_power'); });
+      bind('uma-hades', () => { this.playSfx('select'); this.setActionMode('hades_drain'); });
+      bind('uma-god', () => { this.playSfx('select'); this.setActionMode('god_power'); });
+
+      this.positionUnitMapActions();
+    },
+
+    positionUnitMapActions() {
+      const bar = document.getElementById('unit-map-actions');
+      if (!bar || bar.classList.contains('hidden')) return;
+      const unit = this.state && this.ui.selectedUnitId ? ENGINE.getUnit(this.state, this.ui.selectedUnitId) : null;
+      if (!unit || unit.hp <= 0 || unit.inCave) {
+        bar.classList.add('hidden');
+        return;
+      }
+      const pos = this.renderer.tileToScreenCenter(unit.x, unit.y);
+      const wrap = bar.parentElement;
+      const w = wrap ? wrap.clientWidth : this.renderer.width;
+      const h = wrap ? wrap.clientHeight : this.renderer.height;
+      const yOff = Math.max(44, 52 * (this.renderer.zoom || 1));
+      const x = Math.max(80, Math.min(w - 80, pos.x));
+      const y = Math.max(54, Math.min(h - 16, pos.y - yOff));
+      bar.style.left = `${x.toFixed(1)}px`;
+      bar.style.top = `${y.toFixed(1)}px`;
     },
 
     updateLogAndScores() {
@@ -6037,6 +6602,7 @@
       resPanel.classList.add('hidden');
       modal.classList.remove('hidden');
 
+      const bossMax = isHades ? 165 : 150;
       const now = performance.now();
       this.bossTrialState = {
         active: true,
@@ -6046,16 +6612,16 @@
         isTitan,
         isHades,
         onDone,
-        bossHp: 100,
-        bossMaxHp: 100,
+        bossHp: bossMax,
+        bossMaxHp: bossMax,
         heroHp: 100,
         heroMaxHp: 100,
-        timeLeft: isHades ? 17.0 : 18.0,
-        needlePos: 0.5, // 0..1
+        timeLeft: isHades ? 22.0 : 24.0,
+        needlePos: 0.08, // 0..1
         needleDir: 1,
-        needleSpeed: isHades ? 1.12 : 1.05,
-        sweetMin: 0.37,
-        sweetMax: 0.63,
+        needleSpeed: isHades ? 1.25 : 1.18,
+        sweetMin: isHades ? 0.44 : 0.435,
+        sweetMax: isHades ? 0.56 : 0.565,
         furyTimer: 0, // >0 means rapid-mash Fury Window!
         combo: 0,
         flashTimer: 0,
@@ -6097,7 +6663,13 @@
         bt.furyTimer = Math.max(0, bt.furyTimer - dt);
         bt.needlePos = 0.5;
         if (bt.furyTimer === 0) {
-          bt.callout = bt.isTitan ? 'TITAN RECOVERED! TIME YOUR STRIKE!' : 'KRAKEN DIVING! TIME YOUR HARPOON!';
+          bt.needlePos = Math.random() < 0.5 ? 0.05 : 0.95;
+          bt.needleDir = bt.needlePos < 0.5 ? 1 : -1;
+          bt.callout = bt.isTitan
+            ? 'TITAN RECOVERED! TIME YOUR STRIKE!'
+            : bt.isHades
+            ? 'HADES RECOVERS! TIME YOUR STRIKE!'
+            : 'KRAKEN DIVING! TIME YOUR HARPOON!';
         }
       } else {
         bt.needlePos += bt.needleDir * bt.needleSpeed * dt;
@@ -6143,24 +6715,28 @@
       };
 
       if (bt.furyTimer > 0) {
-        // FURY MASH MODE: Every Spacebar press hammers rapid damage!
+        // FURY MASH MODE: Short burst of rapid Spacebar taps!
         bt.combo += 1;
-        const dmg = 5 + Math.min(4, Math.floor(bt.combo / 4));
+        const dmg = 4 + (bt.combo >= 8 ? 1 : 0);
         bt.bossHp = Math.max(0, bt.bossHp - dmg);
         bt.bossHitAnim = 0.16;
         bt.shakeTimer = 0.14;
         bt.flashTimer = 0.10;
-        bt.callout = bt.isTitan ? `⚡ FURY MASH! -${dmg} TITAN HP (×${bt.combo})` : `🔱 CANNON FURY! -${dmg} KRAKEN HP (×${bt.combo})`;
+        bt.callout = bt.isTitan
+          ? `⚡ FURY MASH! -${dmg} TITAN HP (×${bt.combo})`
+          : bt.isHades
+          ? `💀 STYGIAN FURY! -${dmg} HADES HP (×${bt.combo})`
+          : `🔱 CANNON FURY! -${dmg} KRAKEN HP (×${bt.combo})`;
         this.playSfx('hit');
-        spawnSparks(430, 105, bt.isTitan ? '#fde047' : '#22d3ee', 9);
+        spawnSparks(430, 105, bt.isTitan ? '#fde047' : bt.isHades ? '#e879f9' : '#22d3ee', 9);
       } else if (bt.needlePos >= bt.sweetMin && bt.needlePos <= bt.sweetMax) {
-        // PERFECT TIMING STRIKE -> Heavy hit + trigger 3.0s FURY MASH WINDOW!
+        // PERFECT TIMING STRIKE -> Hit + very short 1.05s FURY MASH WINDOW!
         bt.combo += 1;
-        const perfectCenter = Math.abs(bt.needlePos - 0.5) <= 0.05;
-        const dmg = perfectCenter ? 22 : 16;
+        const perfectCenter = Math.abs(bt.needlePos - 0.5) <= 0.025;
+        const dmg = perfectCenter ? 14 : 10;
         bt.bossHp = Math.max(0, bt.bossHp - dmg);
-        bt.furyTimer = 2.8;
-        bt.needleSpeed = Math.min(1.65, bt.needleSpeed + 0.12);
+        bt.furyTimer = 1.05;
+        bt.needleSpeed = Math.min(1.80, bt.needleSpeed + 0.10);
         bt.bossHitAnim = 0.32;
         bt.shakeTimer = 0.28;
         bt.flashTimer = 0.25;
@@ -6168,16 +6744,19 @@
           ? `💥 PERFECT CRITICAL! -${dmg} · MASH SPACE NOW!!`
           : `⚡ STAGGERED! -${dmg} · MASH SPACE NOW!!`;
         this.playSfx('god_power');
-        spawnSparks(430, 105, bt.isTitan ? '#fef08a' : '#67e8f9', 22);
+        spawnSparks(430, 105, bt.isTitan ? '#fef08a' : bt.isHades ? '#f0abfc' : '#67e8f9', 22);
       } else {
-        // MISSED TIMING -> Light glancing blow + Boss counter-attack!
+        // MISSED TIMING -> Take heavy Boss counter-attack!
         bt.combo = 0;
-        bt.bossHp = Math.max(1, bt.bossHp - 3);
         const bossDmg = 18;
         bt.heroHp = Math.max(0, bt.heroHp - bossDmg);
         bt.heroHitAnim = 0.32;
         bt.shakeTimer = 0.22;
-        bt.callout = bt.isTitan ? `🔥 MISSED! TITAN SLAMMED YOU (-${bossDmg} SHIELD)` : `🐙 MISSED! TENTACLE CRUSH (-${bossDmg} HULL)`;
+        bt.callout = bt.isTitan
+          ? `🔥 MISSED! TITAN SLAMMED YOU (-${bossDmg} SHIELD)`
+          : bt.isHades
+          ? `💀 MISSED! HADES BIDENT SLASH (-${bossDmg} SHIELD)`
+          : `🐙 MISSED! TENTACLE CRUSH (-${bossDmg} HULL)`;
         this.playSfx('error');
         spawnSparks(155, 130, '#f87171', 14);
       }
@@ -6202,6 +6781,11 @@
       document.getElementById('bt-callout').textContent = bt.callout;
       document.getElementById('bt-combo').textContent = `Combo ×${bt.combo}`;
 
+      const sweetZone = document.getElementById('bt-sweet-zone');
+      if (sweetZone) {
+        sweetZone.style.left = `${(bt.sweetMin * 100).toFixed(1)}%`;
+        sweetZone.style.width = `${((bt.sweetMax - bt.sweetMin) * 100).toFixed(1)}%`;
+      }
       const needle = document.getElementById('bt-needle');
       if (needle) needle.style.left = `${(bt.needlePos * 100).toFixed(1)}%`;
 
@@ -6729,8 +7313,7 @@
         bats: cloneBats(),
         blobs: cloneBlobs(),
         gatesSolved: Boolean(d.gatesSolved),
-        vaultSolved: Boolean(d.vaultSolved),
-        vaultClaimed: Boolean(d.vaultClaimed || (d.vaultGold && d.vaultGold.claimed)),
+        hadesGateSolved: Boolean(d.hadesGateSolved || d.vaultSolved),
         shrineDiscovered: Boolean(d.shrine && d.shrine.discovered),
         hadesDefeated: Boolean(d.hadesDefeated),
         hoverTile: null,
@@ -6780,7 +7363,7 @@
       const d = cd.dungeon;
       const g = (d.gates || []).find((gt) => gt.x === x && gt.y === y);
       if (!g) return false;
-      if (g.kind === 'vault') return !cd.vaultSolved;
+      if (g.kind === 'hades' || g.kind === 'vault') return !cd.hadesGateSolved;
       return !cd.gatesSolved;
     },
 
@@ -6857,7 +7440,7 @@
       const hpFill = document.getElementById('cd-hp-fill');
       const resetBtn = document.getElementById('btn-cd-reset');
       const mainPill = document.getElementById('cd-pill-main-gate');
-      const vaultPill = document.getElementById('cd-pill-vault');
+      const hadesPill = document.getElementById('cd-pill-hades-gate');
 
       if (nameEl) nameEl.textContent = cd.unitName;
       const pct = Math.max(0, Math.min(100, (cd.hp / Math.max(1, cd.maxHp)) * 100));
@@ -6876,17 +7459,16 @@
         mainPill.textContent = cd.gatesSolved ? '🔓 Main Gate: Open' : '⛓️ Main Gate: Locked';
         mainPill.className = `cd-pill ${cd.gatesSolved ? 'is-open' : 'is-locked'}`;
       }
-      if (vaultPill) {
-        const amt = (cd.dungeon.vaultGold && cd.dungeon.vaultGold.amount) || 6;
-        if (cd.vaultClaimed) {
-          vaultPill.textContent = `💰 Gold Vault: +${amt}g Claimed`;
-          vaultPill.className = 'cd-pill is-claimed';
-        } else if (cd.vaultSolved) {
-          vaultPill.textContent = `💰 Gold Vault: Open (+${amt}g!)`;
-          vaultPill.className = 'cd-pill is-open';
+      if (hadesPill) {
+        if (cd.hadesDefeated) {
+          hadesPill.textContent = '💀 Hades: Vanquished';
+          hadesPill.className = 'cd-pill is-claimed';
+        } else if (cd.hadesGateSolved) {
+          hadesPill.textContent = '💀 Hades Gate: Open';
+          hadesPill.className = 'cd-pill is-open';
         } else {
-          vaultPill.textContent = `💰 Gold Vault: Sealed (+${amt}g)`;
-          vaultPill.className = 'cd-pill is-vault';
+          hadesPill.textContent = '💀 Hades Gate: Sealed';
+          hadesPill.className = 'cd-pill is-hades';
         }
       }
 
@@ -6954,18 +7536,26 @@
 
     caveScreenToGrid(clientX, clientY) {
       const cd = this.caveDungeonState;
-      if (!cd || !cd.isoMetrics) return null;
+      if (!cd || !cd.perspMetrics) return null;
       const canvas = document.getElementById('cd-canvas');
       if (!canvas) return null;
       const rect = canvas.getBoundingClientRect();
       const mx = clientX - rect.left;
       const my = clientY - rect.top;
-      const { originX, originY, hw, hh } = cd.isoMetrics;
-      const rx = (mx - originX) / hw;
-      const ry = (my - originY) / hh;
-      const gx = Math.floor((rx + ry) / 2);
-      const gy = Math.floor((ry - rx) / 2);
-      if (gx < 0 || gy < 0 || gx >= cd.width || gy >= cd.height) return null;
+      const { cx, yTop, bottomW, stageH, topRatio, avgScale, cols, rows } = cd.perspMetrics;
+      const u = (my - yTop) / stageH;
+      if (u < -0.04 || u > 1.04) return null;
+      const uClamped = Math.max(0, Math.min(0.9999, u));
+      const a = 0.5 * (1 - topRatio);
+      const b = topRatio;
+      const c = -uClamped * avgScale;
+      const disc = b * b - 4 * a * c;
+      if (disc < 0) return null;
+      const v = a > 1e-6 ? (-b + Math.sqrt(disc)) / (2 * a) : uClamped;
+      const gy = Math.max(0, Math.min(rows - 1, Math.floor(v * rows)));
+      const s = topRatio + (1 - topRatio) * v;
+      const gx = Math.floor(cols * 0.5 + ((mx - cx) * cols) / (bottomW * s));
+      if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return null;
       return { x: gx, y: gy };
     },
 
@@ -7055,17 +7645,17 @@
         return;
       }
 
-      // Closed Main Gate or Vault Gate blocks movement
+      // Closed Main Gate or Stygian Hades Gate blocks movement
       const gateHere = (d.gates || []).find((g) => g.x === nx && g.y === ny);
       if (gateHere) {
-        const isVault = gateHere.kind === 'vault';
-        if ((isVault && !cd.vaultSolved) || (!isVault && !cd.gatesSolved)) {
+        const isHadesGate = gateHere.kind === 'hades' || gateHere.kind === 'vault';
+        if ((isHadesGate && !cd.hadesGateSolved) || (!isHadesGate && !cd.gatesSolved)) {
           this.playSfx('error');
           this.addCaveFloatText(
             nx,
             ny,
-            isVault ? '🔒 Push 🪨 onto Gold Plate!' : '⛓️ Push 🪨 onto Cyan Plate!',
-            isVault ? '#fde047' : '#67e8f9'
+            isHadesGate ? '🔒 Push 🪨 onto Stygian Plate!' : '⛓️ Push 🪨 onto Cyan Plate!',
+            isHadesGate ? '#c084fc' : '#67e8f9'
           );
           return;
         }
@@ -7080,10 +7670,9 @@
         const blockedByGate = this.isCaveGateClosedAt(cd, bx, by);
         const blockedByBoulder = cd.boulders.some((b) => b.x === bx && b.y === by);
         const blockedByShrine = d.shrine && bx === d.shrine.x && by === d.shrine.y;
-        const blockedByGold = d.vaultGold && !cd.vaultClaimed && bx === d.vaultGold.x && by === d.vaultGold.y;
         const blockedByPortal = (bx === d.portalA.x && by === d.portalA.y) || (bx === d.portalB.x && by === d.portalB.y);
         const blockedByChasm = cd.collapsed.has(`${bx},${by}`);
-        if (blockedByWall || blockedByGate || blockedByBoulder || blockedByShrine || blockedByGold || blockedByPortal || blockedByChasm) {
+        if (blockedByWall || blockedByGate || blockedByBoulder || blockedByShrine || blockedByPortal || blockedByChasm) {
           this.playSfx('error');
           return;
         }
@@ -7091,15 +7680,15 @@
         boulder.y = by;
         this.playSfx('move');
 
-        // Check if boulder activated a Cyan Main Plate or a Golden Vault Plate!
+        // Check if boulder activated a Cyan Main Plate or a Stygian Hades Plate!
         const plate = (d.plates || []).find((p) => p.x === bx && p.y === by);
         if (plate) {
-          if (plate.kind === 'vault' && !cd.vaultSolved) {
-            cd.vaultSolved = true;
+          if ((plate.kind === 'hades' || plate.kind === 'vault') && !cd.hadesGateSolved) {
+            cd.hadesGateSolved = true;
             this.playSfx('capture');
             cd.shakeTimer = 0.35;
-            this.addCaveFloatText(bx, by, '💰 GOLD VAULT UNLOCKED!', '#fde047');
-          } else if (plate.kind !== 'vault' && !cd.gatesSolved) {
+            this.addCaveFloatText(bx, by, '💀 HADES GATE UNLOCKED!', '#e879f9');
+          } else if (plate.kind !== 'hades' && plate.kind !== 'vault' && !cd.gatesSolved) {
             cd.gatesSolved = true;
             this.playSfx('capture');
             cd.shakeTimer = 0.38;
@@ -7118,14 +7707,6 @@
       cd.py = ny;
       this.revealCaveTorchlight(nx, ny);
       if (!boulder) this.playSfx('tile');
-
-      // Claim Vault Gold Hoard!
-      if (d.vaultGold && !cd.vaultClaimed && nx === d.vaultGold.x && ny === d.vaultGold.y) {
-        cd.vaultClaimed = true;
-        const amt = d.vaultGold.amount || 6;
-        this.playSfx('gold');
-        this.addCaveFloatText(nx, ny, `💰 +${amt} GOLD HOARD!`, '#fde047');
-      }
 
       // Stepping into a collapsed chasm -> fall, take -3 HP, respawn at entry ledge!
       if (cd.collapsed.has(`${nx},${ny}`)) {
@@ -7263,7 +7844,6 @@
         if (cd.collapsed.has(`${nx},${ny}`)) continue;
         if ((nx === d.portalA.x && ny === d.portalA.y) || (nx === d.portalB.x && ny === d.portalB.y)) continue;
         if (d.shrine && nx === d.shrine.x && ny === d.shrine.y) continue;
-        if (d.vaultGold && nx === d.vaultGold.x && ny === d.vaultGold.y) continue;
         if (cd.boulders.some((b) => b.x === nx && b.y === ny)) continue;
         if (cd.blobs.some((o) => o !== blob && ((o.x === nx && o.y === ny) || (o.toX === nx && o.toY === ny)))) continue;
         cands.push({ x: nx, y: ny });
@@ -7403,67 +7983,70 @@
       const cols = cd.width;
       const rows = cd.height;
 
-      // Exact 2:1 Isometric projection matching the Overworld, auto-fitted to full screen!
-      const hh = Math.max(11, Math.min((cssW - 44) / ((cols + rows) * 2), (cssH - 56) / (cols + rows + 2.4)));
-      const hw = hh * 2;
-      const wallH = hh * 1.55;
-      const originX = cssW / 2 - ((cols - rows) * hw) / 2;
-      const originY = (cssH - (cols + rows) * hh) / 2 + hh * 0.65;
-      cd.isoMetrics = { originX, originY, hw, hh, wallH, dpr };
+      // Option B · 3/4 Perspective Stage (subtle 3D foreshortening pitch)
+      const topRatio = 0.80;
+      const pitchY = 0.74;
+      const avgScale = 0.5 * (1 + topRatio);
+      const maxWFromH = (cssH - 46) / ((rows / cols) * pitchY + (topRatio * 0.62) / cols);
+      const bottomW = Math.max(260, Math.min(cssW - 48, maxWFromH));
+      const stageH = bottomW * (rows / cols) * pitchY;
+      const tileW0 = bottomW / cols;
+      const topWallPad = tileW0 * topRatio * 0.62;
+      const cx = cssW * 0.5;
+      const yTop = (cssH - (stageH + topWallPad)) * 0.5 + topWallPad;
+      cd.perspMetrics = { cx, yTop, bottomW, stageH, topRatio, avgScale, cols, rows, dpr };
 
-      const isoPt = (gx, gy) => ({
-        x: originX + (gx - gy) * hw,
-        y: originY + (gx + gy + 1) * hh,
-      });
-
-      const traceDiamond = (cx, cy, rhw, rhh) => {
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - rhh);
-        ctx.lineTo(cx + rhw, cy);
-        ctx.lineTo(cx, cy + rhh);
-        ctx.lineTo(cx - rhw, cy);
-        ctx.closePath();
+      const persp = (gx, gy, z = 0) => {
+        const v = gy / rows;
+        const s = topRatio + (1 - topRatio) * v;
+        const u = (v * (topRatio + 0.5 * (1 - topRatio) * v)) / avgScale;
+        return {
+          x: cx + ((gx - cols * 0.5) / cols) * bottomW * s,
+          y: yTop + u * stageH - z * tileW0 * s,
+          s,
+        };
       };
 
-      // Helper to draw an extruded 3D isometric block (used for high-contrast basalt walls & stone gates)
-      const drawIsoBlock = (cx, cy, h, topCol, leftCol, rightCol, rimCol, detailFn) => {
-        // Left face
+      const fillQuad = (p0, p1, p2, p3, fillStyle, strokeStyle, lineW) => {
         ctx.beginPath();
-        ctx.moveTo(cx - hw, cy - h);
-        ctx.lineTo(cx, cy + hh - h);
-        ctx.lineTo(cx, cy + hh);
-        ctx.lineTo(cx - hw, cy);
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(p3.x, p3.y);
         ctx.closePath();
-        ctx.fillStyle = leftCol;
-        ctx.fill();
+        if (fillStyle) {
+          ctx.fillStyle = fillStyle;
+          ctx.fill();
+        }
+        if (strokeStyle) {
+          ctx.strokeStyle = strokeStyle;
+          ctx.lineWidth = lineW || 1;
+          ctx.stroke();
+        }
+      };
 
-        // Right face
-        ctx.beginPath();
-        ctx.moveTo(cx + hw, cy - h);
-        ctx.lineTo(cx, cy + hh - h);
-        ctx.lineTo(cx, cy + hh);
-        ctx.lineTo(cx + hw, cy);
-        ctx.closePath();
-        ctx.fillStyle = rightCol;
-        ctx.fill();
+      const drawPerspBlock = (gx, gy, zHeight, topFill, frontFill, sideFill, rimStroke, detailFn) => {
+        const b0 = persp(gx, gy, 0);
+        const b1 = persp(gx + 1, gy, 0);
+        const b2 = persp(gx + 1, gy + 1, 0);
+        const b3 = persp(gx, gy + 1, 0);
+        const t0 = persp(gx, gy, zHeight);
+        const t1 = persp(gx + 1, gy, zHeight);
+        const t2 = persp(gx + 1, gy + 1, zHeight);
+        const t3 = persp(gx, gy + 1, zHeight);
 
-        // Top cap diamond
-        traceDiamond(cx, cy - h, hw, hh);
-        ctx.fillStyle = topCol;
-        ctx.fill();
-        ctx.strokeStyle = rimCol;
-        ctx.lineWidth = Math.max(1.2, hh * 0.07);
-        ctx.stroke();
+        // Visible inner perspective side face toward screen center
+        if (gx + 0.5 < cols * 0.5) {
+          fillQuad(t1, t2, b2, b1, sideFill, 'rgba(15, 23, 42, 0.55)', 1);
+        } else if (gx + 0.5 > cols * 0.5) {
+          fillQuad(t0, t3, b3, b0, sideFill, 'rgba(15, 23, 42, 0.55)', 1);
+        }
+        // Front south face
+        fillQuad(t3, t2, b2, b3, frontFill, 'rgba(15, 23, 42, 0.65)', 1);
+        // Top cap quad
+        fillQuad(t0, t1, t2, t3, topFill, rimStroke, Math.max(1.2, tileW0 * 0.032));
 
-        // Crisp front center vertical corner edge
-        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy + hh - h);
-        ctx.lineTo(cx, cy + hh);
-        ctx.stroke();
-
-        if (detailFn) detailFn(cx, cy, h);
+        if (detailFn) detailFn(t0, t1, t2, t3, b2);
       };
 
       if (cd.shakeTimer > 0) {
@@ -7471,154 +8054,122 @@
         ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
       }
 
-      // Deep subterranean backdrop
+      // Deep subterranean obsidian-navy backdrop
       const bgGrad = ctx.createRadialGradient(cssW / 2, cssH * 0.45, 40, cssW / 2, cssH * 0.5, Math.max(cssW, cssH) * 0.72);
-      bgGrad.addColorStop(0, '#141222');
-      bgGrad.addColorStop(1, '#05050a');
+      bgGrad.addColorStop(0, '#14152a');
+      bgGrad.addColorStop(1, '#070811');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, cssW, cssH);
 
+      // Subtle floor drop shadow beneath entire 3/4 stage
+      const sTL = persp(0, 0, 0);
+      const sTR = persp(cols, 0, 0);
+      const sBR = persp(cols, rows, 0);
+      const sBL = persp(0, rows, 0);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      fillQuad(
+        { x: sTL.x - 6, y: sTL.y + 8 },
+        { x: sTR.x + 6, y: sTR.y + 8 },
+        { x: sBR.x + 12, y: sBR.y + 16 },
+        { x: sBL.x - 12, y: sBL.y + 16 },
+        'rgba(0, 0, 0, 0.55)'
+      );
+
       const flicker = 1 + Math.sin(t * 11) * 0.03;
 
-      // ==================== PASS 1: FLAT FLOOR PLANE (HIGH-CONTRAST WARM FLAGSTONES) ====================
-      for (let sum = 0; sum <= cols + rows - 2; sum++) {
+      // ==================== PASS 1: FLAT 3/4 STAGE FLOOR ====================
+      for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
-          const y = sum - x;
-          if (y < 0 || y >= rows) continue;
           const cell = d.grid[y][x];
           if (cell === 'wall') continue;
 
-          const p = isoPt(x, y);
+          const p0 = persp(x, y, 0);
+          const p1 = persp(x + 1, y, 0);
+          const p2 = persp(x + 1, y + 1, 0);
+          const p3 = persp(x, y + 1, 0);
+          const pc = persp(x + 0.5, y + 0.5, 0);
+          const tw = (p2.x - p3.x);
+          const th = (p3.y - p0.y);
           const k = `${x},${y}`;
           const dist = Math.hypot(x - cd.visX, y - cd.visY);
-          const lit = Math.max(0.32, Math.min(1, 1.15 - dist * 0.13 * (1 / flicker)));
+          const lit = Math.max(0.45, Math.min(1, 1.12 - dist * 0.11 * (1 / flicker)));
 
           // Collapsed chasm pit
           if (cd.collapsed.has(k)) {
-            traceDiamond(p.x, p.y, hw, hh);
-            ctx.fillStyle = '#030207';
-            ctx.fill();
-            // Inner chasm cliff drop shadow
-            ctx.beginPath();
-            ctx.moveTo(p.x - hw * 0.92, p.y);
-            ctx.lineTo(p.x, p.y - hh * 0.92);
-            ctx.lineTo(p.x + hw * 0.92, p.y);
-            ctx.lineTo(p.x + hw * 0.72, p.y + hh * 0.22);
-            ctx.lineTo(p.x, p.y - hh * 0.52);
-            ctx.lineTo(p.x - hw * 0.72, p.y + hh * 0.22);
-            ctx.closePath();
-            ctx.fillStyle = '#1e1b29';
-            ctx.fill();
-            traceDiamond(p.x, p.y, hw * 0.96, hh * 0.96);
-            ctx.strokeStyle = 'rgba(248, 113, 113, 0.35)';
-            ctx.lineWidth = 1.4;
-            ctx.stroke();
+            fillQuad(p0, p1, p2, p3, '#05050a', 'rgba(248, 113, 113, 0.42)', 1.3);
+            const i0 = persp(x + 0.14, y + 0.14, 0);
+            const i1 = persp(x + 0.86, y + 0.14, 0);
+            const i2 = persp(x + 0.86, y + 0.86, 0);
+            const i3 = persp(x + 0.14, y + 0.86, 0);
+            fillQuad(p0, p1, i1, i0, '#181826');
+            fillQuad(i0, i1, i2, i3, '#020205');
             continue;
           }
 
-          // Bright, unmistakable carved sandstone-slate cavern floor tile!
+          // Clean slate-gray dungeon floor with warm torchlight tint near player
           const isEven = (x + y) % 2 === 0;
-          const rBase = isEven ? 104 : 92;
-          const gBase = isEven ? 110 : 98;
-          const bBase = isEven ? 124 : 112;
-          const warm = Math.max(0, 1 - dist / 4.2) * 28;
-          const cr = Math.round(Math.min(220, rBase * lit + warm));
-          const cg = Math.round(Math.min(210, gBase * lit + warm * 0.65));
-          const cb = Math.round(Math.min(200, bBase * lit + warm * 0.15));
+          const rBase = isEven ? 74 : 68;
+          const gBase = isEven ? 78 : 72;
+          const bBase = isEven ? 92 : 85;
+          const warm = Math.max(0, 1 - dist / 4.2) * 34;
+          const cr = Math.round(Math.min(185, rBase * lit + warm));
+          const cg = Math.round(Math.min(176, gBase * lit + warm * 0.72));
+          const cb = Math.round(Math.min(168, bBase * lit + warm * 0.22));
+          fillQuad(p0, p1, p2, p3, `rgb(${cr},${cg},${cb})`, `rgba(148, 163, 184, ${(0.24 * lit).toFixed(2)})`, 1);
 
-          traceDiamond(p.x, p.y, hw, hh);
-          ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
-          ctx.fill();
-
-          // Subtle inner stone bevel & crisp mortar seams
-          ctx.strokeStyle = `rgba(226, 232, 240, ${(0.22 * lit).toFixed(2)})`;
-          ctx.lineWidth = 1;
-          ctx.stroke();
-
-          // Soft ambient drop shadow cast from adjacent North-West / North-East walls onto floor
-          const wallNW = y > 0 && d.grid[y - 1][x] === 'wall';
-          const wallNE = x > 0 && d.grid[y][x - 1] === 'wall';
-          if (wallNW || wallNE) {
-            ctx.fillStyle = 'rgba(4, 4, 12, 0.28)';
-            if (wallNW) {
-              ctx.beginPath();
-              ctx.moveTo(p.x, p.y - hh);
-              ctx.lineTo(p.x + hw, p.y);
-              ctx.lineTo(p.x + hw * 0.68, p.y + hh * 0.16);
-              ctx.lineTo(p.x - hw * 0.32, p.y - hh * 0.84);
-              ctx.closePath();
-              ctx.fill();
-            }
-            if (wallNE) {
-              ctx.beginPath();
-              ctx.moveTo(p.x, p.y - hh);
-              ctx.lineTo(p.x - hw, p.y);
-              ctx.lineTo(p.x - hw * 0.68, p.y + hh * 0.16);
-              ctx.lineTo(p.x + hw * 0.32, p.y - hh * 0.84);
-              ctx.closePath();
-              ctx.fill();
-            }
-          }
-
-          // Cracked / Falling Floor Slab (distinct warm amber-terracotta with dark fissures!)
+          // Cracked / Falling Floor Slab (warm brown crate-like panel with dark X-fractures)
           if (d.cracked.some((c) => c.x === x && c.y === y)) {
             const shaking = cd.standingCrackedKey === k;
             const wob = shaking ? Math.sin(t * 45) * 2.2 : 0;
-            traceDiamond(p.x + wob, p.y, hw * 0.90, hh * 0.90);
-            ctx.fillStyle = shaking ? '#c2410c' : '#85583a';
-            ctx.fill();
-            ctx.strokeStyle = shaking ? '#fde047' : '#291a10';
-            ctx.lineWidth = shaking ? 2 : 1.5;
-            ctx.stroke();
-            // Jagged fracture lines
-            ctx.strokeStyle = shaking ? '#fef08a' : '#1a110a';
+            const c0 = persp(x + 0.12, y + 0.12, 0);
+            const c1 = persp(x + 0.88, y + 0.12, 0);
+            const c2 = persp(x + 0.88, y + 0.88, 0);
+            const c3 = persp(x + 0.12, y + 0.88, 0);
+            [c0, c1, c2, c3].forEach((pt) => { pt.x += wob; });
+            fillQuad(c0, c1, c2, c3, shaking ? '#c2410c' : '#6e4729', shaking ? '#fde047' : '#a16207', shaking ? 2 : 1.5);
+            ctx.strokeStyle = shaking ? '#fef08a' : '#261409';
             ctx.lineWidth = 1.6;
             ctx.beginPath();
-            ctx.moveTo(p.x - hw * 0.45 + wob, p.y - hh * 0.15);
-            ctx.lineTo(p.x + wob, p.y + hh * 0.05);
-            ctx.lineTo(p.x + hw * 0.48 + wob, p.y - hh * 0.12);
-            ctx.moveTo(p.x + wob, p.y + hh * 0.05);
-            ctx.lineTo(p.x - hw * 0.12 + wob, p.y + hh * 0.52);
-            ctx.moveTo(p.x + wob, p.y + hh * 0.05);
-            ctx.lineTo(p.x + hw * 0.25 + wob, p.y + hh * 0.44);
+            ctx.moveTo(c0.x, c0.y);
+            ctx.lineTo(c2.x, c2.y);
+            ctx.moveTo(c1.x, c1.y);
+            ctx.lineTo(c3.x, c3.y);
             ctx.stroke();
           }
 
-          // Rune Pressure Plates (Cyan = Main Gate, Gold = Vault Gate)
+          // Rune Pressure Plates (Cyan = Main Gate, Amethyst/Violet = Hades Gate)
           const plate = (d.plates || []).find((pl) => pl.x === x && pl.y === y);
           if (plate) {
-            const isVault = plate.kind === 'vault';
-            const solved = isVault ? cd.vaultSolved : cd.gatesSolved;
-            const col = isVault ? '#facc15' : '#22d3ee';
-            const fillCol = isVault
-              ? (solved ? 'rgba(250, 204, 21, 0.42)' : 'rgba(250, 204, 21, 0.22)')
-              : (solved ? 'rgba(34, 211, 238, 0.42)' : 'rgba(34, 211, 238, 0.22)');
-            traceDiamond(p.x, p.y, hw * 0.80, hh * 0.80);
-            ctx.fillStyle = fillCol;
-            ctx.fill();
-            ctx.strokeStyle = col;
-            ctx.lineWidth = 2.2;
-            ctx.stroke();
+            const isHades = plate.kind === 'hades' || plate.kind === 'vault';
+            const solved = isHades ? cd.hadesGateSolved : cd.gatesSolved;
+            const col = isHades ? '#c084fc' : '#22d3ee';
+            const fillCol = isHades
+              ? (solved ? 'rgba(192, 132, 252, 0.38)' : 'rgba(168, 85, 247, 0.18)')
+              : (solved ? 'rgba(34, 211, 238, 0.38)' : 'rgba(34, 211, 238, 0.18)');
+            const q0 = persp(x + 0.14, y + 0.14, 0);
+            const q1 = persp(x + 0.86, y + 0.14, 0);
+            const q2 = persp(x + 0.86, y + 0.86, 0);
+            const q3 = persp(x + 0.14, y + 0.86, 0);
+            fillQuad(q0, q1, q2, q3, fillCol, col, 2.2);
 
-            // Glowing concentric rune ring
-            const pulseR = solved ? 0.42 : (0.34 + Math.sin(t * 4.5) * 0.08);
+            const pulseR = solved ? 0.27 : (0.22 + Math.sin(t * 4.5) * 0.04);
             ctx.strokeStyle = col;
-            ctx.lineWidth = 1.8;
+            ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.ellipse(p.x, p.y, hw * pulseR, hh * pulseR, 0, 0, Math.PI * 2);
+            ctx.ellipse(pc.x, pc.y, tw * pulseR, th * pulseR, 0, 0, Math.PI * 2);
             ctx.stroke();
           }
 
           // Open Gate Recessed Threshold
           const gate = (d.gates || []).find((g) => g.x === x && g.y === y);
           if (gate && !this.isCaveGateClosedAt(cd, x, y)) {
-            const col = gate.kind === 'vault' ? 'rgba(250, 204, 21, 0.55)' : 'rgba(34, 211, 238, 0.55)';
-            traceDiamond(p.x, p.y, hw * 0.86, hh * 0.86);
-            ctx.fillStyle = gate.kind === 'vault' ? 'rgba(250, 204, 21, 0.14)' : 'rgba(34, 211, 238, 0.14)';
-            ctx.fill();
-            ctx.strokeStyle = col;
-            ctx.lineWidth = 2;
-            ctx.stroke();
+            const isHades = gate.kind === 'hades' || gate.kind === 'vault';
+            const col = isHades ? 'rgba(192, 132, 252, 0.6)' : 'rgba(34, 211, 238, 0.6)';
+            const g0 = persp(x + 0.08, y + 0.08, 0);
+            const g1 = persp(x + 0.92, y + 0.08, 0);
+            const g2 = persp(x + 0.92, y + 0.92, 0);
+            const g3 = persp(x + 0.08, y + 0.92, 0);
+            fillQuad(g0, g1, g2, g3, isHades ? 'rgba(168, 85, 247, 0.16)' : 'rgba(34, 211, 238, 0.14)', col, 2);
           }
 
           // Glowing Exit Portal A & Exit Portal B
@@ -7626,102 +8177,87 @@
           const isPB = x === d.portalB.x && y === d.portalB.y;
           if (isPA || isPB) {
             const pCol = isPA ? '#facc15' : '#34d399';
-            const pg = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, hw * 0.95);
+            const pg = ctx.createRadialGradient(pc.x, pc.y, 2, pc.x, pc.y, tw * 0.52);
             pg.addColorStop(0, isPA ? 'rgba(254, 240, 138, 0.92)' : 'rgba(167, 243, 208, 0.92)');
-            pg.addColorStop(0.65, isPA ? 'rgba(234, 179, 8, 0.35)' : 'rgba(16, 185, 129, 0.35)');
+            pg.addColorStop(0.65, isPA ? 'rgba(234, 179, 8, 0.34)' : 'rgba(16, 185, 129, 0.34)');
             pg.addColorStop(1, 'rgba(0,0,0,0)');
             ctx.fillStyle = pg;
             ctx.beginPath();
-            ctx.ellipse(p.x, p.y, hw * 0.95, hh * 0.95, 0, 0, Math.PI * 2);
+            ctx.ellipse(pc.x, pc.y, tw * 0.52, th * 0.52, 0, 0, Math.PI * 2);
             ctx.fill();
 
             ctx.strokeStyle = pCol;
             ctx.lineWidth = 2.4;
-            const ringScale = 0.62 + Math.sin(t * 4) * 0.07;
+            const ringScale = 0.36 + Math.sin(t * 4) * 0.035;
             ctx.beginPath();
-            ctx.ellipse(p.x, p.y, hw * ringScale, hh * ringScale, 0, 0, Math.PI * 2);
+            ctx.ellipse(pc.x, pc.y, tw * ringScale, th * ringScale, 0, 0, Math.PI * 2);
             ctx.stroke();
 
-            ctx.font = `800 ${Math.max(9, Math.round(hh * 0.42))}px Inter, sans-serif`;
+            ctx.font = `800 ${Math.max(9, Math.round(tw * 0.24))}px Inter, sans-serif`;
             ctx.textAlign = 'center';
             ctx.fillStyle = '#09090b';
-            ctx.fillText(isPA ? 'EXIT A' : 'EXIT B', p.x + 1, p.y + hh * 0.18 + 1);
+            ctx.fillText(isPA ? 'EXIT A' : 'EXIT B', pc.x + 1, pc.y + th * 0.12 + 1);
             ctx.fillStyle = '#ffffff';
-            ctx.fillText(isPA ? 'EXIT A' : 'EXIT B', p.x, p.y + hh * 0.18);
+            ctx.fillText(isPA ? 'EXIT A' : 'EXIT B', pc.x, pc.y + th * 0.12);
           }
 
-          // Hover diamond highlight
+          // Hover tile highlight
           if (cd.hoverTile && cd.hoverTile.x === x && cd.hoverTile.y === y) {
-            traceDiamond(p.x, p.y, hw * 0.92, hh * 0.92);
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
-            ctx.lineWidth = 2;
-            ctx.stroke();
+            const h0 = persp(x + 0.06, y + 0.06, 0);
+            const h1 = persp(x + 0.94, y + 0.06, 0);
+            const h2 = persp(x + 0.94, y + 0.94, 0);
+            const h3 = persp(x + 0.06, y + 0.94, 0);
+            fillQuad(h0, h1, h2, h3, 'rgba(255, 255, 255, 0.14)', 'rgba(253, 224, 71, 0.85)', 2);
           }
         }
       }
 
-      // Draw Magma Blob jump landing target rings on floor plane!
+      // Magma Blob jump landing target rings on floor plane
       for (const bl of cd.blobs) {
         if ((bl.state === 'windup' || bl.state === 'jump') && (bl.toX !== bl.fromX || bl.toY !== bl.fromY)) {
-          const tp = isoPt(bl.toX, bl.toY);
           const pulse = 0.55 + Math.sin(t * 22) * 0.35;
-          traceDiamond(tp.x, tp.y, hw * 0.78, hh * 0.78);
-          ctx.fillStyle = `rgba(249, 115, 22, ${(pulse * 0.28).toFixed(2)})`;
-          ctx.fill();
-          ctx.strokeStyle = `rgba(251, 146, 60, ${pulse.toFixed(2)})`;
-          ctx.lineWidth = 2.2;
-          ctx.stroke();
+          const l0 = persp(bl.toX + 0.12, bl.toY + 0.12, 0);
+          const l1 = persp(bl.toX + 0.88, bl.toY + 0.12, 0);
+          const l2 = persp(bl.toX + 0.88, bl.toY + 0.88, 0);
+          const l3 = persp(bl.toX + 0.12, bl.toY + 0.88, 0);
+          fillQuad(l0, l1, l2, l3, `rgba(249, 115, 22, ${(pulse * 0.28).toFixed(2)})`, `rgba(251, 146, 60, ${pulse.toFixed(2)})`, 2);
         }
       }
 
-      // ==================== PASS 2: 3D ELEVATED OBJECTS SORTED BACK-TO-FRONT (PAINTER'S ALGORITHM) ====================
+      // ==================== PASS 2: 3D ELEVATED OBJECTS SORTED BACK-TO-FRONT ====================
       const drawList = [];
 
-      // 2a. Tall 3D Isometric Basalt Walls
       for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
           if (d.grid[y][x] === 'wall') {
-            drawList.push({ depth: x + y, kind: 'wall', x, y });
+            drawList.push({ depth: y + 0.5, kind: 'wall', x, y });
           }
         }
       }
 
-      // 2b. Closed Stone Gates (Main Cyan & Vault Gold)
       for (const g of (d.gates || [])) {
         if (this.isCaveGateClosedAt(cd, g.x, g.y)) {
-          drawList.push({ depth: g.x + g.y + 0.05, kind: 'gate', gate: g, x: g.x, y: g.y });
+          drawList.push({ depth: g.y + 0.52, kind: 'gate', gate: g, x: g.x, y: g.y });
         }
       }
 
-      // 2c. Subtle Cracked Obsidian Stele (Hades Entrance)
       if (d.shrine) {
-        drawList.push({ depth: d.shrine.x + d.shrine.y + 0.15, kind: 'shrine', x: d.shrine.x, y: d.shrine.y });
+        drawList.push({ depth: d.shrine.y + 0.58, kind: 'shrine', x: d.shrine.x, y: d.shrine.y });
       }
 
-      // 2d. Vault Gold Chest Hoard
-      if (d.vaultGold && !cd.vaultClaimed) {
-        drawList.push({ depth: d.vaultGold.x + d.vaultGold.y + 0.14, kind: 'gold', x: d.vaultGold.x, y: d.vaultGold.y, amount: d.vaultGold.amount || 6 });
-      }
-
-      // 2e. Pushable 3D Boulders
       for (const b of cd.boulders) {
-        drawList.push({ depth: b.visX + b.visY + 0.18, kind: 'boulder', boulder: b });
+        drawList.push({ depth: b.visY + 0.60, kind: 'boulder', boulder: b });
       }
 
-      // 2f. Jumping Magma Blobs
       for (const bl of cd.blobs) {
-        drawList.push({ depth: bl.visX + bl.visY + 0.24, kind: 'blob', blob: bl });
+        drawList.push({ depth: bl.visY + 0.66, kind: 'blob', blob: bl });
       }
 
-      // 2g. Patrolling Cave Bats
       for (const bat of cd.bats) {
-        drawList.push({ depth: bat.x + bat.y + 0.35, kind: 'bat', bat });
+        drawList.push({ depth: bat.y + 0.72, kind: 'bat', bat });
       }
 
-      // 2h. Player's 3D Faction Platoon Sprite
-      drawList.push({ depth: cd.visX + cd.visY + 0.22, kind: 'player' });
+      drawList.push({ depth: cd.visY + 0.64, kind: 'player' });
 
       drawList.sort((a, b) => a.depth - b.depth);
 
@@ -7730,200 +8266,139 @@
 
       for (const item of drawList) {
         if (item.kind === 'wall') {
-          const p = isoPt(item.x, item.y);
-          const vary = ((item.x * 17 + item.y * 31) % 5) * (hh * 0.05);
-          const h = wallH + vary;
           const isOuter = item.x === 0 || item.y === 0 || item.x === cols - 1 || item.y === rows - 1;
-          drawIsoBlock(
-            p.x,
-            p.y,
-            h,
-            isOuter ? '#141220' : '#1b182b',
-            isOuter ? '#201c31' : '#2a2540',
-            isOuter ? '#0e0c18' : '#141122',
-            isOuter ? '#475569' : '#64748b',
-            (cx, cy, bh) => {
-              // Subtle rock strata highlight lines on left face & faceted crack on top
-              ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-              ctx.lineWidth = 1;
-              ctx.beginPath();
-              ctx.moveTo(cx - hw * 0.85, cy - bh * 0.45);
-              ctx.lineTo(cx - hw * 0.15, cy + hh * 0.55 - bh * 0.45);
-              ctx.stroke();
-              if (!isOuter && (item.x + item.y) % 3 === 0) {
-                // Subtle glowing mineral vein fleck on inner rock pillars
-                ctx.fillStyle = 'rgba(125, 211, 252, 0.25)';
-                ctx.beginPath();
-                ctx.arc(cx - hw * 0.38, cy - bh * 0.65, Math.max(1.4, hh * 0.08), 0, Math.PI * 2);
-                ctx.fill();
-              }
-            }
+          const vary = ((item.x * 17 + item.y * 31) % 3) * 0.025;
+          drawPerspBlock(
+            item.x,
+            item.y,
+            0.56 + vary,
+            isOuter ? '#121324' : '#17192f',
+            isOuter ? '#232645' : '#2a2d50',
+            isOuter ? '#1a1c36' : '#20223e',
+            isOuter ? '#475073' : '#58628a',
+            null
           );
         } else if (item.kind === 'gate') {
-          const p = isoPt(item.x, item.y);
-          const isVault = item.gate.kind === 'vault';
-          const accent = isVault ? '#facc15' : '#22d3ee';
-          drawIsoBlock(
-            p.x,
-            p.y,
-            wallH * 0.96,
-            isVault ? '#422006' : '#083344',
-            isVault ? '#713f12' : '#155e75',
-            isVault ? '#2c1504' : '#0e3a4d',
+          const isHadesGate = item.gate.kind === 'hades' || item.gate.kind === 'vault';
+          const accent = isHadesGate ? '#c084fc' : '#22d3ee';
+          drawPerspBlock(
+            item.x,
+            item.y,
+            0.54,
+            isHadesGate ? '#2e1065' : '#083344',
+            isHadesGate ? '#581c87' : '#155e75',
+            isHadesGate ? '#3b0764' : '#0e3a4d',
             accent,
-            (cx, cy, bh) => {
-              // Heavy iron portcullis bars + glowing rune diamond on front faces
-              ctx.strokeStyle = accent;
-              ctx.lineWidth = Math.max(1.5, hh * 0.08);
-              traceDiamond(cx, cy - bh, hw * 0.45, hh * 0.45);
-              ctx.stroke();
-              ctx.font = `800 ${Math.max(10, Math.round(hh * 0.55))}px Inter, sans-serif`;
+            (t0, t1, t2, t3) => {
+              const cxGate = (t0.x + t2.x) * 0.5;
+              const cyGate = (t0.y + t2.y) * 0.5;
+              const gw = (t2.x - t3.x);
+              ctx.font = `800 ${Math.max(10, Math.round(gw * 0.42))}px Inter, sans-serif`;
               ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
               ctx.fillStyle = accent;
-              ctx.fillText(isVault ? '💰' : '⛓️', cx, cy - bh + hh * 0.2);
+              ctx.fillText(isHadesGate ? '💀' : '⛓️', cxGate, cyGate);
+              ctx.textBaseline = 'alphabetic';
             }
           );
-        } else if (item.kind === 'gold') {
-          const p = isoPt(item.x, item.y);
-          const bob = Math.sin(t * 4) * 2;
-          // Golden aura on floor
-          const gg = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, hw * 0.72);
-          gg.addColorStop(0, 'rgba(250, 204, 21, 0.65)');
-          gg.addColorStop(1, 'rgba(250, 204, 21, 0)');
-          ctx.fillStyle = gg;
-          ctx.beginPath();
-          ctx.ellipse(p.x, p.y, hw * 0.72, hh * 0.72, 0, 0, Math.PI * 2);
-          ctx.fill();
-          // 3D Treasure Chest
-          const cw = hw * 0.48;
-          const ch = hh * 0.75;
-          ctx.fillStyle = 'rgba(0,0,0,0.45)';
-          ctx.beginPath();
-          ctx.ellipse(p.x, p.y + hh * 0.14, cw * 1.05, hh * 0.35, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#92400e';
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.roundRect(p.x - cw, p.y - ch + bob, cw * 2, ch * 1.1, 4);
-          ctx.fill();
-          ctx.stroke();
-          // Glowing gold lid band & clasp
-          ctx.fillStyle = '#fde047';
-          ctx.fillRect(p.x - cw, p.y - ch * 0.45 + bob, cw * 2, Math.max(2.5, hh * 0.14));
-          ctx.fillRect(p.x - 3, p.y - ch * 0.55 + bob, 6, 7);
-          ctx.font = `800 ${Math.max(10, Math.round(hh * 0.44))}px Inter, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#fef08a';
-          ctx.fillText(`+${item.amount}g`, p.x, p.y - ch - 5 + bob);
         } else if (item.kind === 'shrine') {
-          const p = isoPt(item.x, item.y);
-          const pulse = cd.hadesDefeated ? 0.12 : (0.35 + Math.sin(t * 3.2) * 0.22);
+          const pc = persp(item.x + 0.5, item.y + 0.62, 0);
+          const localW = tileW0 * pc.s;
+          const pulse = cd.hadesDefeated ? 0.14 : (0.42 + Math.sin(t * 3.2) * 0.22);
           if (!cd.hadesDefeated) {
-            const sg = ctx.createRadialGradient(p.x, p.y - hh * 0.4, 2, p.x, p.y - hh * 0.4, hw * 0.95);
+            const sg = ctx.createRadialGradient(pc.x, pc.y - localW * 0.35, 2, pc.x, pc.y - localW * 0.35, localW * 0.85);
             sg.addColorStop(0, `rgba(192, 132, 252, ${pulse.toFixed(2)})`);
             sg.addColorStop(1, 'rgba(88, 28, 135, 0)');
             ctx.fillStyle = sg;
             ctx.beginPath();
-            ctx.arc(p.x, p.y - hh * 0.4, hw * 0.95, 0, Math.PI * 2);
+            ctx.arc(pc.x, pc.y - localW * 0.35, localW * 0.85, 0, Math.PI * 2);
             ctx.fill();
           }
           // Ground shadow
-          ctx.fillStyle = 'rgba(0,0,0,0.5)';
+          ctx.fillStyle = 'rgba(0,0,0,0.52)';
           ctx.beginPath();
-          ctx.ellipse(p.x, p.y + hh * 0.08, hw * 0.48, hh * 0.34, 0, 0, Math.PI * 2);
+          ctx.ellipse(pc.x, pc.y + localW * 0.08, localW * 0.34, localW * 0.16, 0, 0, Math.PI * 2);
           ctx.fill();
-          // Sculpted Tall Obsidian Obelisk
-          const obH = wallH * 1.18;
-          const obW = hw * 0.34;
-          ctx.fillStyle = '#120d1f';
-          ctx.strokeStyle = cd.hadesDefeated ? '#475569' : '#a855f7';
-          ctx.lineWidth = 1.8;
+          // Glowing purple pointed Stygian Arch/Stele (matches Option B purple shard)
+          const obH = localW * 0.92;
+          const obW = localW * 0.24;
+          ctx.fillStyle = '#130b24';
+          ctx.strokeStyle = cd.hadesDefeated ? '#64748b' : '#c084fc';
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
-          ctx.moveTo(p.x, p.y - obH);
-          ctx.lineTo(p.x + obW, p.y - obH * 0.72);
-          ctx.lineTo(p.x + obW * 1.15, p.y + hh * 0.05);
-          ctx.lineTo(p.x, p.y + hh * 0.22);
-          ctx.lineTo(p.x - obW * 1.15, p.y + hh * 0.05);
-          ctx.lineTo(p.x - obW, p.y - obH * 0.72);
+          ctx.moveTo(pc.x, pc.y - obH);
+          ctx.lineTo(pc.x + obW, pc.y - obH * 0.62);
+          ctx.lineTo(pc.x + obW * 1.15, pc.y + localW * 0.06);
+          ctx.lineTo(pc.x, pc.y + localW * 0.12);
+          ctx.lineTo(pc.x - obW * 1.15, pc.y + localW * 0.06);
+          ctx.lineTo(pc.x - obW, pc.y - obH * 0.62);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
-          // Subtle violet Greek fissure & wisp
           if (!cd.hadesDefeated) {
-            ctx.strokeStyle = `rgba(232, 121, 249, ${(0.58 + Math.sin(t * 5) * 0.35).toFixed(2)})`;
-            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = `rgba(232, 121, 249, ${(0.65 + Math.sin(t * 5) * 0.3).toFixed(2)})`;
+            ctx.lineWidth = 1.8;
             ctx.beginPath();
-            ctx.moveTo(p.x, p.y - obH * 0.78);
-            ctx.lineTo(p.x - obW * 0.22, p.y - obH * 0.44);
-            ctx.lineTo(p.x + obW * 0.18, p.y - obH * 0.16);
+            ctx.moveTo(pc.x, pc.y - obH * 0.78);
+            ctx.lineTo(pc.x - obW * 0.26, pc.y - obH * 0.38);
+            ctx.lineTo(pc.x + obW * 0.22, pc.y - obH * 0.10);
             ctx.stroke();
-            const wispY = p.y - obH * 0.85 - ((t * 14) % 18);
-            ctx.fillStyle = 'rgba(216, 180, 254, 0.75)';
+            const wispY = pc.y - obH * 0.85 - ((t * 14) % 16);
+            ctx.fillStyle = 'rgba(233, 213, 255, 0.82)';
             ctx.beginPath();
-            ctx.arc(p.x + Math.sin(t * 4) * 4, wispY, 2.2, 0, Math.PI * 2);
+            ctx.arc(pc.x + Math.sin(t * 4) * 3.5, wispY, 2.2, 0, Math.PI * 2);
             ctx.fill();
           }
         } else if (item.kind === 'boulder') {
           const b = item.boulder;
-          const p = isoPt(b.visX, b.visY);
+          const pc = persp(b.visX + 0.5, b.visY + 0.58, 0);
+          const localW = tileW0 * pc.s;
           const onPlate = (d.plates || []).find((pl) => pl.x === b.x && pl.y === b.y);
-          const rad = hh * 0.76;
-          // Shadow
+          const onHadesPlate = onPlate && (onPlate.kind === 'hades' || onPlate.kind === 'vault');
+          const rad = localW * 0.32;
           ctx.fillStyle = 'rgba(0,0,0,0.48)';
           ctx.beginPath();
-          ctx.ellipse(p.x, p.y + hh * 0.18, rad * 1.12, hh * 0.42, 0, 0, Math.PI * 2);
+          ctx.ellipse(pc.x, pc.y + rad * 0.22, rad * 1.12, rad * 0.45, 0, 0, Math.PI * 2);
           ctx.fill();
-          // Sculpted 3D boulder sphere
-          const bg = ctx.createRadialGradient(p.x - rad * 0.35, p.y - rad * 0.78, rad * 0.15, p.x, p.y - rad * 0.35, rad * 1.15);
-          bg.addColorStop(0, onPlate ? (onPlate.kind === 'vault' ? '#fef08a' : '#cffafe') : '#d6d3d1');
+          const bg = ctx.createRadialGradient(pc.x - rad * 0.35, pc.y - rad * 0.72, rad * 0.14, pc.x, pc.y - rad * 0.32, rad * 1.15);
+          bg.addColorStop(0, onPlate ? (onHadesPlate ? '#f3e8ff' : '#cffafe') : '#e7e5e4');
           bg.addColorStop(0.55, '#78716c');
           bg.addColorStop(1, '#292524');
           ctx.fillStyle = bg;
           ctx.beginPath();
-          ctx.arc(p.x, p.y - rad * 0.36, rad, 0, Math.PI * 2);
+          ctx.arc(pc.x, pc.y - rad * 0.36, rad, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = onPlate ? (onPlate.kind === 'vault' ? '#facc15' : '#22d3ee') : '#1c1917';
-          ctx.lineWidth = onPlate ? 2.5 : 1.6;
+          ctx.strokeStyle = onPlate ? (onHadesPlate ? '#c084fc' : '#22d3ee') : '#1c1917';
+          ctx.lineWidth = onPlate ? 2.4 : 1.5;
           ctx.stroke();
         } else if (item.kind === 'blob') {
           const bl = item.blob;
-          const p = isoPt(bl.visX, bl.visY);
-          const airLift = bl.jumpZ * hh * 2.15;
-          const rad = hh * 0.62;
-          // Squash & stretch!
+          const pc = persp(bl.visX + 0.5, bl.visY + 0.58, 0);
+          const localW = tileW0 * pc.s;
+          const airLift = bl.jumpZ * localW * 0.85;
+          const rad = localW * 0.27;
           let sx = 1 + Math.sin(t * 7 + bl.homeX) * 0.07;
           let sy = 1 - Math.sin(t * 7 + bl.homeX) * 0.07;
-          if (bl.state === 'windup') {
-            sx = 1.32;
-            sy = 0.64;
-          } else if (bl.state === 'jump') {
-            sx = 0.80 + (1 - bl.jumpZ) * 0.15;
-            sy = 1.28 - (1 - bl.jumpZ) * 0.15;
-          } else if (bl.splash > 0) {
-            sx = 1 + bl.splash * 0.32;
-            sy = 1 - bl.splash * 0.25;
-          }
+          if (bl.state === 'windup') { sx = 1.32; sy = 0.64; }
+          else if (bl.state === 'jump') { sx = 0.82 + (1 - bl.jumpZ) * 0.15; sy = 1.26 - (1 - bl.jumpZ) * 0.15; }
+          else if (bl.splash > 0) { sx = 1 + bl.splash * 0.32; sy = 1 - bl.splash * 0.25; }
 
-          // Ground shadow (shrinks while jumping high!)
           const shScale = Math.max(0.45, 1 - bl.jumpZ * 0.45);
           ctx.fillStyle = 'rgba(0,0,0,0.48)';
           ctx.beginPath();
-          ctx.ellipse(p.x, p.y + hh * 0.16, rad * 1.15 * shScale, hh * 0.4 * shScale, 0, 0, Math.PI * 2);
+          ctx.ellipse(pc.x, pc.y + rad * 0.18, rad * 1.15 * shScale, rad * 0.42 * shScale, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Warm fiery floor glow beneath blob
-          const fg = ctx.createRadialGradient(p.x, p.y - airLift * 0.2, 2, p.x, p.y, hw * 0.72);
-          fg.addColorStop(0, 'rgba(249, 115, 22, 0.55)');
+          const fg = ctx.createRadialGradient(pc.x, pc.y - airLift * 0.2, 2, pc.x, pc.y, localW * 0.45);
+          fg.addColorStop(0, 'rgba(249, 115, 22, 0.52)');
           fg.addColorStop(1, 'rgba(239, 68, 68, 0)');
           ctx.fillStyle = fg;
           ctx.beginPath();
-          ctx.ellipse(p.x, p.y, hw * 0.72, hh * 0.72, 0, 0, Math.PI * 2);
+          ctx.ellipse(pc.x, pc.y, localW * 0.45, localW * 0.28, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Molten Lava Blob body
           ctx.save();
-          ctx.translate(p.x, p.y - airLift - rad * 0.35 * sy);
+          ctx.translate(pc.x, pc.y - airLift - rad * 0.35 * sy);
           ctx.scale(sx, sy);
           const mg = ctx.createRadialGradient(-rad * 0.25, -rad * 0.35, rad * 0.1, 0, 0, rad * 1.15);
           mg.addColorStop(0, bl.state === 'windup' ? '#ffffff' : '#fef08a');
@@ -7942,30 +8417,28 @@
           ctx.lineWidth = 1.4;
           ctx.stroke();
 
-          // Glowing fierce ember eyes
           ctx.fillStyle = '#fffbeb';
           ctx.beginPath();
-          ctx.arc(-rad * 0.3, -rad * 0.12, Math.max(1.8, rad * 0.16), 0, Math.PI * 2);
-          ctx.arc(rad * 0.3, -rad * 0.12, Math.max(1.8, rad * 0.16), 0, Math.PI * 2);
+          ctx.arc(-rad * 0.3, -rad * 0.12, Math.max(1.6, rad * 0.16), 0, Math.PI * 2);
+          ctx.arc(rad * 0.3, -rad * 0.12, Math.max(1.6, rad * 0.16), 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         } else if (item.kind === 'bat') {
           const bat = item.bat;
-          const p = isoPt(bat.x, bat.y);
-          const flyH = hh * 1.15 + Math.sin(t * 9 + bat.min) * 5;
-          const flap = Math.sin(t * 18 + bat.min * 2) * (hh * 0.34);
-          // Ground shadow directly beneath bat
+          const pc = persp(bat.x + 0.5, bat.y + 0.55, 0);
+          const localW = tileW0 * pc.s;
+          const flyH = localW * 0.46 + Math.sin(t * 9 + bat.min) * 4;
+          const flap = Math.sin(t * 18 + bat.min * 2) * (localW * 0.14);
           ctx.fillStyle = 'rgba(0,0,0,0.42)';
           ctx.beginPath();
-          ctx.ellipse(p.x, p.y + hh * 0.1, hw * 0.32, hh * 0.22, 0, 0, Math.PI * 2);
+          ctx.ellipse(pc.x, pc.y + localW * 0.08, localW * 0.18, localW * 0.08, 0, 0, Math.PI * 2);
           ctx.fill();
-          // Fluttering bat wings
-          const bx = p.x;
-          const by = p.y - flyH;
-          const ws = Math.max(12, hw * 0.42);
+          const bx = pc.x;
+          const by = pc.y - flyH;
+          const ws = Math.max(11, localW * 0.26);
           ctx.fillStyle = '#1e1b2e';
           ctx.strokeStyle = '#a855f7';
-          ctx.lineWidth = 1.4;
+          ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.moveTo(bx, by);
           ctx.quadraticCurveTo(bx - ws * 0.6, by - ws * 0.55 + flap, bx - ws, by + 2 + flap * 0.5);
@@ -7983,19 +8456,21 @@
           ctx.arc(bx + 3, by - 1, 1.8, 0, Math.PI * 2);
           ctx.fill();
         } else if (item.kind === 'player') {
-          const p = isoPt(cd.visX, cd.visY);
-          // Ground highlight ring under player so position on isometric grid is always crystal clear
-          traceDiamond(p.x, p.y, hw * 0.72, hh * 0.72);
-          ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
-          ctx.lineWidth = 2;
+          const pc = persp(cd.visX + 0.5, cd.visY + 0.58, 0);
+          const localW = tileW0 * pc.s;
+          // Golden ground highlight ring under player
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.ellipse(pc.x, pc.y + localW * 0.04, localW * 0.34, localW * 0.21, 0, 0, Math.PI * 2);
           ctx.stroke();
 
           const blinkHide = cd.invulnTimer > 0 && Math.floor(t * 16) % 2 === 0;
           if (!blinkHide) {
-            const spriteScale = Math.max(0.65, Math.min(1.25, hh / 24));
+            const spriteScale = Math.max(0.62, Math.min(1.22, localW / 46));
             unitRenderer.zoom = spriteScale;
-            const ux = p.x;
-            const uy = p.y + hh * 0.16;
+            const ux = pc.x;
+            const uy = pc.y + localW * 0.06;
             if (cd.classId === 'vanguard') unitRenderer.drawVanguard3D(ctx, ux, uy, spriteScale, cd.faction);
             else if (cd.classId === 'elite_vanguard') unitRenderer.drawEliteVanguard3D(ctx, ux, uy, spriteScale, cd.faction);
             else if (cd.classId === 'shieldwall') unitRenderer.drawShieldwall3D(ctx, ux, uy, spriteScale, cd.faction);
@@ -8012,9 +8487,9 @@
       }
 
       // ==================== PASS 3: WARM TORCHLIGHT BLOOM & FLOATING CALLOUTS ====================
-      const playerPt = isoPt(cd.visX, cd.visY);
-      const torch = ctx.createRadialGradient(playerPt.x, playerPt.y - hh * 0.5, hw * 0.3, playerPt.x, playerPt.y - hh * 0.5, hw * 4.2 * flicker);
-      torch.addColorStop(0, 'rgba(251, 191, 36, 0.15)');
+      const playerPt = persp(cd.visX + 0.5, cd.visY + 0.55, 0);
+      const torch = ctx.createRadialGradient(playerPt.x, playerPt.y - tileW0 * 0.2, tileW0 * 0.2, playerPt.x, playerPt.y - tileW0 * 0.2, tileW0 * 2.8 * flicker);
+      torch.addColorStop(0, 'rgba(251, 191, 36, 0.16)');
       torch.addColorStop(1, 'rgba(251, 191, 36, 0)');
       ctx.fillStyle = torch;
       ctx.fillRect(0, 0, cssW, cssH);
@@ -8023,28 +8498,28 @@
       if (d.shrine && !cd.hadesDefeated) {
         const sDist = Math.hypot(d.shrine.x - cd.visX, d.shrine.y - cd.visY);
         if (sDist <= 5.5) {
-          const sp = isoPt(d.shrine.x, d.shrine.y);
+          const sp = persp(d.shrine.x + 0.5, d.shrine.y + 0.5, 0.2);
           const wisp = 0.28 + Math.sin(t * 3.5) * 0.14;
-          const sg = ctx.createRadialGradient(sp.x, sp.y - hh * 0.6, 2, sp.x, sp.y - hh * 0.6, hw * 1.1);
+          const sg = ctx.createRadialGradient(sp.x, sp.y, 2, sp.x, sp.y, tileW0 * 0.75);
           sg.addColorStop(0, `rgba(192, 132, 252, ${wisp.toFixed(2)})`);
           sg.addColorStop(1, 'rgba(147, 51, 234, 0)');
           ctx.fillStyle = sg;
           ctx.beginPath();
-          ctx.arc(sp.x, sp.y - hh * 0.6, hw * 1.1, 0, Math.PI * 2);
+          ctx.arc(sp.x, sp.y, tileW0 * 0.75, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
       // Floating puzzle/combat callouts
-      ctx.font = `800 ${Math.max(12, Math.round(hh * 0.54))}px Inter, sans-serif`;
+      ctx.font = `800 ${Math.max(12, Math.round(tileW0 * 0.28))}px Inter, sans-serif`;
       ctx.textAlign = 'center';
       for (const f of cd.floatingTexts) {
-        const fp = isoPt(f.x, f.y);
+        const fp = persp(f.x + 0.5, f.y + 0.35, 0.35);
         ctx.globalAlpha = Math.max(0, Math.min(1, f.life));
         ctx.fillStyle = '#000000';
-        ctx.fillText(f.text, fp.x + 1.5, fp.y - hh * 1.3 - f.lift + 1.5);
+        ctx.fillText(f.text, fp.x + 1.5, fp.y - f.lift + 1.5);
         ctx.fillStyle = f.color;
-        ctx.fillText(f.text, fp.x, fp.y - hh * 1.3 - f.lift);
+        ctx.fillText(f.text, fp.x, fp.y - f.lift);
       }
       ctx.globalAlpha = 1;
 
@@ -8067,8 +8542,7 @@
         exitSide,
         finalHp: cd.hp,
         gatesSolved: cd.gatesSolved,
-        vaultSolved: cd.vaultSolved,
-        vaultClaimed: cd.vaultClaimed,
+        hadesGateSolved: cd.hadesGateSolved,
         shrineDiscovered: cd.shrineDiscovered,
         hadesDefeated: cd.hadesDefeated,
       });
@@ -8080,9 +8554,8 @@
 
       if (res && res.ok) {
         this.switchWorldView('overworld', res.targetX, res.targetY);
-        const goldMsg = res.vaultGoldAwarded > 0 ? ` (+${res.vaultGoldAwarded}g Vault Gold!)` : '';
         this.showToast(
-          `🕳️ ${cd.unitName} reached ${res.siteName} (${res.hp} HP)${goldMsg} — turn ended; they will emerge next turn!`,
+          `🕳️ ${cd.unitName} reached ${res.siteName} (${res.hp} HP) — turn ended; they will emerge next turn!`,
           'success'
         );
       }
@@ -8103,8 +8576,7 @@
         finalHp: 0,
         cause,
         gatesSolved: cd.gatesSolved,
-        vaultSolved: cd.vaultSolved,
-        vaultClaimed: cd.vaultClaimed,
+        hadesGateSolved: cd.hadesGateSolved,
         shrineDiscovered: cd.shrineDiscovered,
         hadesDefeated: cd.hadesDefeated,
       });

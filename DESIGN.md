@@ -1,9 +1,9 @@
-# Realms of Command — Game Design Document & Execution Plan
+# Realms of Command — Game Design & Technical Reference
 
-> **Genre:** Turn-Based Tactical Strategy (Polytopia × Stratego × Chess)  
+> **Genre:** Turn-Based Tactical Strategy (Polytopia × Stratego × Chess × Minecraft)  
 > **Players:** 1–6 Players (Human & AI Bots)  
 > **Platforms:** PC, Mac & Tablet (Responsive Web App)  
-> **Modes:** Solo vs. Bots (Instant Public Link), Pass-and-Play, Online Live & Async via Room Code  
+> **Modes:** Solo vs. Bots, Pass-and-Play, Online Live & Async via Room Code (`?room=CODE`)  
 
 ---
 
@@ -11,139 +11,162 @@
 
 | Inspiration | What We Take From It |
 |---|---|
-| **Polytopia** | Colorful readable square-grid map, fog of war, HP bars, attack/defense/counter-attack combat, neutral objectives, and escalating empire growth. |
+| **Polytopia** | Colorful 2:1 isometric square-grid map, fog of war, HP bars, attack/defense/counter-attack combat, neutral objectives, and escalating empire growth. |
 | **Stratego** | **Hidden Unit Identity**: enemy platoons appear only as a faction-colored mystery banner (`?`) until scouted by Infiltration, revealed by a power, approached up close, or engaged in battle. |
-| **Chess** | Deliberate tactical positioning, high-stakes piece roles (Shieldwall vs. Siege vs. Outriders), and optional **Regicide** (hunt the enemy General). |
-| **Minecraft** | **Expanding Frontier World**: the map is built from seamless seeded `8×8` terrain chunks. Pushing platoons into the fog at the edge of the known world generates brand-new lands, oceans, volcanoes, and neutral objectives on demand! |
+| **Chess** | Deliberate tactical positioning, high-stakes piece roles, **Royal Kings** (Chess King + Capital Jail capture/transfer/rescue), and **Supreme Generals** (Chess Queen unlocked after 3 platoons). |
+| **Minecraft** | **Expanding Frontier World**: seamless seeded `8×8` terrain chunks generated on demand as units push into the edge fog (plus Bounded & Archipelago map options). |
 
 ---
 
 ## 2. The 6 Playable Factions
 
-Every faction has distinct base stat modifiers and signature terrain or tactical traits:
-
 | Faction | Archetype | Stat Modifiers | Signature Trait |
 |---|---|---|---|
 | **1. Denmark** *(Vikings)* | Heavy Raiders | **+2 Attack**, **-1 Speed**, **+1 Sight** | **Swamp Mastery**: moves through Swamps with no speed or defense penalty. |
 | **2. Romans** *(Legions)* | Disciplined Phalanx | **+1 Sight**, **+1 Speed**, **+2 Defense**, **-1 Attack** | **Testudo Discipline**: elite battlefield defense & rapid marching. |
-| **3. Greeks** *(Hellenic League)* | Blessed by Olympus | Balanced base stats | **Powers of the Gods**: Greek Officers & Generals choose a Patron God (Zeus, Athena, Ares, Hermes, Apollo, Poseidon) granting unique active or passive blessings. |
+| **3. Greeks** *(Hellenic League)* | Blessed by Olympus | Balanced base stats | **Powers of the Gods**: Greek Supreme Generals choose an Olympian Patron God (Zeus, Athena, Ares, Hermes, Apollo, Poseidon). |
 | **4. Saxons** *(Shadowborn)* | Clandestine Rangers | **+2 Infiltration**, **+1 Range**, **+1 Ranged Attack** | **Shadow Doctrine**: extended Spy radius, stronger Sabotage, and lethal Ambush strikes from Forests/Darklands/Fog. |
-| **5. Druids** *(Verdant Circle)* | Wildland Scouts | **+1 Range**, **+1 Ranged Attack**, **-1 Defense** | **Swamp Mastery** + Exclusive **Verdant Wayfarers** platoon (long-range expedition force with high speed, long reach, and self-supplied regeneration, but low defense). |
-| **6. Puebloans** *(Cliffwalkers)* | Mountain Guardians | **+2 Defense**, **+1 Speed**, **-1 Attack** | **Mountain Mastery**: traverses Mountains at full speed (1 move cost instead of 3) and gains extra fortification defense in Mountains. |
+| **5. Druids** *(Verdant Circle)* | Wildland Scouts | **+1 Range**, **+1 Ranged Attack**, **-1 Defense** | **Swamp Mastery** + Exclusive **Verdant Wayfarers** platoon (long-range expedition unit with +2 HP/turn self-heal). |
+| **6. Puebloans** *(Cliffwalkers)* | Mountain Guardians | **+2 Defense**, **+1 Speed**, **-1 Attack** | **Mountain Mastery**: traverses Mountains at cost `1` (instead of `3`) and gains `+3` Mountain defense. |
 
 ---
 
-## 3. The 7 Terrains & World Rules
+## 3. Terrains & World Rules
 
-The map can be played in **Expanding Frontier Mode** (Minecraft-style infinite chunk expansion as units explore the edges) or **Bounded Mode** (Small `16×16`, Medium `24×24`, Large `32×32`).
+Playable in **Expanding Frontier Mode** (`8×8` chunks), **Bounded Mode** (Skirmish / Kingdom / Empire), **Archipelago** (island chains), or **Battle Setup** (place custom Capitals on a fixed map with optional **No Fog**).
 
 | Terrain | Move Cost | Defense Bonus | Special Rules |
 |---|---:|---:|---|
 | **Plains** | `1` | `+0` | Open ground for fast advances and clear sightlines. |
-| **Forests** | `2` | `+2` | Slows movement; boosts defense; grants **Ambush** bonus when striking from cover. |
-| **Mountains** | `3` *(1 for Puebloans)* | `+2` *(+3 Puebloans)* | Harsh cold terrain slows everyone except Puebloans. |
+| **Forests** | `1.5` | `+2` | Slows movement; boosts defense; grants **Ambush** bonus when striking from cover. |
+| **Mountains** | `3` *(1 for Puebloans)* | `+2` *(+3 Puebloans)* | Slows everyone except Puebloans. Mountain ranges house opposing **Mountain Cave Entrances** and a central **Mount Olympus Spire**. |
 | **Swamp** | `3` *(1 for Denmark & Druids)* | `-1` *(0 for Denmark/Druids)* | Mire bogs down troops unless they have Swamp Mastery. |
-| **Darklands** | `1` | `+1` | **Always Fog** for all players — units can only see **1 tile ahead** in or into Darklands. Enables **Ambush** bonus! |
-| **Ocean** | Impassable on foot (`1` by Ship) | `0` | Must build/embark a **Ship** (4 Gold) on a coastal tile to cross. **No water combat** — ships are pure transport and cannot attack or be attacked while at sea. |
-| **Volcano** | Impassable | — | Every round, each Volcano has a **1 in 30 chance** to erupt, spewing molten lava onto all units within 2 tiles (heavy damage adjacent, moderate damage 2 tiles away). |
+| **Darklands** | `1` | `+1` | **Always Fog** for all players — units can only see **1 tile ahead** in or into Darklands. Enables **Ambush** bonus. |
+| **Ocean** | Impassable on foot (`1` by Ship) | `0` | Embark a **Ship** (`4g`, ends turn) on adjacent coastal water. **No water combat** — ships are pure transport. Large oceans can spawn **Abyssal Whirlpools**. |
+| **Volcano** | Impassable | — | Embedded in volcano-enabled realms (none in Balanced, Great Plains, or Deep Wilds). **1 in 30 chance** per round to erupt (18 dmg within 1 tile, 11 dmg at 2 tiles). |
 
 ---
 
-## 4. Platoon Classes, Special Officers & Generals
+## 4. Platoon Classes, Special Officers & Supreme Generals
 
-### Enlisting & Naming Platoons
-- Each player starts with their **Capital (Flag)** and **1 customized starting Platoon** (named by the player, with their first Special Officer).
-- Players enlist additional platoons at their Capital or captured Outposts using **Gold**.
-- Every platoon can be given a custom name (e.g., *Iron Wolves*, *Athena's Vanguard*) or a fun generated callsign.
-
-### Platoon Roster
+### Platoon Roster (`DATA.CLASSES`)
 
 | Class | Cost | HP | ATK | DEF | SPD | SIGHT | RNG | INFIL | Role |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| **Vanguard** | 6g | 18 | 6 | 4 | 3 | 3 | 1 | 1 | Reliable front-line melee fighters. |
+| **Vanguard** | 6g | 18 | 6 | 4 | 3 | 3 | 1 | 1 | Reliable front-line melee fighters (players start with an Eagle Scout). |
+| **Elite Vanguard** | 9g | 18 | 8 | 4 | 4 | 3 | 1 | 1 | Upgraded heavy vanguard with higher attack and speed. |
 | **Shieldwall** | 7g | 24 | 4 | 7 | 2 | 2 | 1 | 0 | Tough defensive wall; anchors capitals & passes. |
 | **Marksmen** | 7g | 13 | 6 | 2 | 3 | 3 | 2 | 1 | Ranged archers who strike without taking melee counter-attacks. |
 | **Outriders** | 7g | 15 | 5 | 3 | 5 | 4 | 1 | 2 | High-speed cavalry scouts ideal for expanding the frontier and capturing objectives. |
 | **Shadow Corps** | 8g | 14 | 5 | 3 | 4 | 3 | 1 | 4 | Masters of **Spy**, **Ambush**, and **Sabotage**. |
-| **Siege / Catapult** | 10g | 14 | 9 | 2 | 2 | 2 | 3 | 0 | Slow, heavy artillery; deals bonus damage against Capitals, Outposts, and Shieldwalls. |
-| **Medics / Supply** | 7g | 15 | 2 | 4 | 3 | 3 | 1 | 1 | Heals adjacent friendly platoons (+6 HP) and clears Sabotage each turn. |
-| **Verdant Wayfarers** *(Druids Only)* | 9g | 14 | 6 | 1 | 5 | 4 | 3 | 2 | Long-range expedition unit: travels far, strikes from afar, and self-heals +2 HP every turn! |
+| **Siege / Catapult** | 10g | 14 | 9 | 2 | 2 | 2 | 3 | 0 | Slow, heavy artillery (+40% dmg vs Shieldwalls, Capitals, and Outposts). |
+| **Medics / Supply** | 7g | 15 | 2 | 4 | 3 | 3 | 1 | 1 | Heals adjacent friendly platoons (+6 HP) and clears Sabotage. |
+| **Verdant Wayfarers** *(Druids Only)* | 9g | 14 | 6 | 1 | 5 | 4 | 3 | 2 | Long-range expedition unit that self-heals +2 HP every turn. |
+| **Supreme General** | 10g | 28 | 8 | 6 | 4 | 4 | 1 | 2 | Unlocked after 3 enlisted platoons; 2-turn respawn cooldown if slain. |
+| **Royal King** | — | — | — | — | — | — | — | — | Chess King present from Turn 1; captured into enemy Capital Jail (`+20g`). |
+| **Guardian Giant** | Auto | 48 | 13 | 7 | 3 | — | 1 | 0 | Auto-summoned every **10 victories**; patrols assigned Capital/Village autonomously. |
 
-### Special Officers (Chosen at Platoon Creation)
-When enlisting any platoon, the player chooses **1 Officer Specialization** to permanently boost that platoon:
-- **Attack Officer** (+2 Attack)
-- **Defense Officer** (+2 Defense)
-- **Speed Officer** (+1 Speed)
-- **Sight Officer** (+2 Sight)
-- **Range Officer** (+1 Attack Range)
-- **Infiltration Officer** (+2 Infiltration)
+### Free Special Officers (`DATA.OFFICER_BUFFS`, Standard Platoons)
+Every enlisted platoon attaches **1 free Special Officer** (`+2 ATK`, `+2 DEF`, `+1 SPD`, `+2 SIGHT`, `+1 RNG`, or `+2 INFIL`).
 
-### Greek Patron Gods (Greeks Exclusive)
-Instead of a standard stat bump, Greek Officers & Generals choose a **Patron God**:
-- **Zeus** (*Thunderbolt*): Active ability (3-turn cooldown) — call down lightning on any visible enemy within 3 tiles for direct defense-piercing damage!
-- **Athena** (*Aegis Aura*): Passive +2 Defense to this platoon and +1 Defense to adjacent friendly platoons.
-- **Ares** (*Battle Rage*): Passive +2 Attack and +2 bonus damage when initiating combat.
-- **Hermes** (*Winged Sandals*): +2 Speed and ignores Forest slowdown.
-- **Apollo** (*Solar Flare*): +2 Sight and active ability (3-turn cooldown) revealing all hidden units & fog within 3 tiles (even peeking 2 tiles into Darklands!).
-- **Poseidon** (*Tidecaller*): Free Ship embarkation and +2 Speed while sailing across Ocean tiles.
-
-### Crafting the General
-- Once a player has built **3 or more platoons** (counting their starting platoon), they unlock **Craft General** (10 Gold, 1 per empire).
-- The player names their **General** and chooses a **Supreme Command Buff** (e.g., **+2 Attack**, **+2 Defense**, **+1 Speed**, **+1 Sight**, **+1 Range**, or **+2 Infiltration** — or a **Supreme God Blessing** for Greeks).
-- While the General lives on the battlefield, **every friendly platoon on the map** receives that army-wide command bonus! The General deploys as an elite high-HP Command Platoon.
+### Bespoke Faction Supreme Generals (`DATA.FACTION_GENERAL_POWERS`)
+Every faction has 4–6 unique **Supreme General Powers** granting an **army-wide passive buff** to all friendly units while alive plus a signature bonus (`thunderbolt` piercing strike, `solar_flare` reveal, adjacent `auraDefense`, `chargeBonus`, `freeShips` + sea speed, or `forestStrider`):
+- **Greeks (6):** Zeus, Athena, Ares, Hermes, Apollo, Poseidon
+- **Denmark (4):** Thor's Hammer, Odin's Fury, Valkyrie Wall, Longship Fleet
+- **Romans (4):** Ballista Barrage, Praetorian Testudo, Aquila Standard, Imperial Roads
+- **Saxons (4):** Longbow Storm, Phantom Blade, Raven Eyes, Mist Stride
+- **Druids (4):** Wrath of Thorns, Living Bark, Wild Hunt, Solstice Sight
+- **Puebloans (4):** Sun Spear, Obsidian Bastion, Canyon Fury, Sky Hawk
 
 ---
 
-## 5. Stratego Hidden Info, Fog & Infiltration
+## 5. UI Flows & Overworld Controls
 
-1. **Fog of War**: Unexplored tiles are hidden under fog. Explored tiles out of sight show terrain memory only. **Darklands** always restrict vision to **1 tile ahead**.
-2. **Mystery Banners (Stratego Rule)**: Enemy platoons within your sightline appear as a faction banner with a `?` icon until revealed. You see *someone* is there, not whether it's a Siege Catapult, Shadow Corps, or the enemy General!
-3. **Unmasking Enemies**: Moving adjacent (1 tile away), engaging in combat, using **Spy**, or triggering **Apollo's Solar Flare** permanently reveals that platoon's class, name, officer, and stats to you.
-4. **Clandestine Operations**:
-   - **Spy (Recon)**: Unmask all hidden enemy platoons within `1 + Infiltration` tiles.
-   - **Sabotage**: Debuff an enemy platoon within `1 + floor(Infiltration / 2)` tiles for 2 turns (`-2 Defense`, `-1 Speed`).
-   - **Ambush (Passive)**: Attacking from a **Forest**, **Darklands**, or while **Hidden** from the defender deals bonus Ambush damage (`+20%` standard, `+35%` for high Infiltration).
+### 3-Step Guided Enlist Platoon Wizard (`#enlist-modal`)
+- **Step 1 — Choose Unit**: Displays only the soldier class cards (`4×2` standard, `3×3` `.is-nine` for Druids' 9 classes — zero dead space). Clicking an affordable unit advances to Step 2.
+- **Step 2 — Special Officer**: Left column shows a large animated `2×` DPR hero canvas of the chosen unit (`drawEnlistHeroPreview`) + live stat grid (with hover preview); right column shows the `2×3` Special Officer cards. Clicking an Officer advances to Step 3.
+- **Step 3 — Confirm & Deploy**: Left column shows the finalized unit with aura & embers; right column shows final combined stats, Platoon Name (`🎲`), Deploy Location, treasury summary, and **Confirm & Enlist**.
+- **Repeat / Close Behavior**: After enlisting, if `player.gold >= minCost` and open spawn tiles exist, the modal loops back to **Step 1** with updated gold and a confirmation banner; otherwise it closes.
 
----
+### Option C2 Supreme General Creation Modal (`#general-modal`)
+- **Top Showcase**: Large animated General hero canvas (`#general-hero-canvas` using `drawGeneral3D` with power-matched aura & rising embers) on the left; faction pill, active power title, and **6-axis SVG Tactical Stat Radar** (`#general-radar-svg` comparing Vanguard vs. General vs. selected Army Aura) on the right.
+- **Middle Commission Row**: General Name input (`🎲` randomizer) and Deploy Location selector.
+- **Bottom Doctrine Cards**: 2-column grid (3-column `.is-six` for Greeks), each showing an emerald **Army-Wide Buff** tile and an amber **Signature Power** tile.
 
-## 6. Economy, Neutral Objectives & Win Conditions
+### Overworld Overhead Unit Actions (`#unit-map-actions`)
+- Clicking a controllable unit floats a compact circular icon toolbar **directly above that unit's head** on the map (hidden whenever no unit is selected or during cutscenes/pass-curtain/spectator mode):
+  - `☀️` Surface from Underworld, `⛺` Recover Full HP, `🛡️` Enlist at Base, `👑` Craft General at Base, `⛏️` Enter Gold Cave, `🕵️` Spy Recon, `💣` Sabotage, `➕` Heal Ally, Trial Powers (`⚡`/`🔱`), `💀` Stygian Drain `4×4`, General Active God/Faction Powers, and `🗿` Guardian Giant Reassign site popover.
+- The sidebar Inspector displays unit stats, HP, buffs/debuffs, and terrain info without duplicating unit power buttons.
 
-### Economy
-- **Steady Base Income**: Every player earns **+6 Gold** each turn automatically.
-- **Neutral Objectives** (found in the central frontier and inside newly expanded chunks):
-  - **Village**: +3 Gold/turn when captured; lets you enlist new platoons right on the frontier!
-  - **Ancient Forge**: +2 Gold/turn and +1 Attack to newly enlisted units.
-  - **Watchtower**: +2 Gold/turn and permanent 4-tile vision around the tower.
-  - **Supply Cache**: One-time +10 Gold treasure when claimed.
-
-### Selectable Win Conditions (Chosen at Match Setup)
-- **Conquest (Capital & Armies)**: Capture all enemy Capitals OR eliminate all enemy units.
-- **Capture the Flag / Capital**: Capture all enemy Capitals (Stratego / Polytopia style).
-- **Regicide (General's Fall)**: Eliminate every enemy General (or Capital if they haven't forged one yet).
-- **Score Victory (25 Turns)**: Highest empire score from objectives, territory explored, and battles won at Turn 25.
+### Enlarged Popup Modals (`public/styles.css`)
+All modals and `16:9` event artwork frames are scaled up to occupy generous screen space (`max-height: 94vh`, `640px–1120px` cards, `560px–660px` `.popup-art-frame` / `.sup-art-frame`).
 
 ---
 
-## 7. Technical Architecture & Execution Plan
+## 6. Victory Decrees, Economy, Caves, Bosses & Events
 
-```mermaid
-flowchart LR
-    UI["Responsive Web UI\n(HTML5 Canvas + Controls)\nPC / Mac / Tablet"] --> Engine["Deterministic Game Engine\n(Factions, Terrains, Chunks,\nCombat, Fog, AI Bots)"]
-    Engine --> Local["Local Play\nSolo vs Bots & Pass-and-Play"]
-    Engine --> Net["Multiplayer Client\n(Room Codes + Live SSE + Async)"]
-    Net --> Server["Lightweight Node.js Server\n(REST Turn API + SSE Push +\nJSON Disk Persistence)"]
+### Victory Decrees *(Setup Order)*
+1. **Regicide** *(Default)* — Capture every rival Royal King (`+20g` bounty per capture, locked in capturer's Capital Jail; transferred if a 3rd empire captures that Capital; rescued if own empire recaptures that Capital).
+2. **Capture the Flag / Capital** — Capture all enemy Capitals.
+3. **Conquest** — Eliminate every rival unit on the board.
+4. **Empire Score (25 Turns)** — Highest empire score at Turn 25.
+
+### Mountain Cave Dungeon Crawler (`Option B · 3/4 Perspective Stage`)
+- Every mountain range features 2 opposing Cave Entrances leading into a persistent `15×11` real-time **3/4 perspective trapezoidal stage** (`drawCaveDungeonCanvas` & `caveScreenToGrid` in `public/ui/app.js`, with extruded 3D basalt walls, slate floor grid, brown X-braced crumbling tiles, square-and-circle pressure plates, and bottom-right `WASD` hint badge).
+- **Mechanics**: Push boulders onto the **Cyan Plate** to open the mandatory **Main Gate**, and onto the **Stygian Plate** to open the **2nd Gate** guarding the Obsidian Stele (**Hades** battle). *Cave vault gold has been removed from the puzzle cavern.*
+- **Stakes**: Jumping magma blobs, patrolling bats, and crumbling chasms deal live HP damage; **permadeath** if HP hits 0; **Kings cannot enter**; exiting Portal A or B ends the unit's turn and emerges onto the Overworld next turn.
+
+### Boss Trials & Nomad Horde Blitz Defense (Timing-Then-Mash)
+- **Boss Trials** (`titan` on Mount Olympus → *Wrath of Zeus*; `kraken` in Whirlpool → *Poseidon's Tempest*; `hades` in Cave → single-use `4×4` *Stygian Drain*):
+  - Narrow center sweet zone (`12%` wide for Hades, `13%` wide for Titan/Kraken), faster sweeping needle (`1.25`/`1.18`, ramping up to `1.80`), higher boss HP (`165` Hades / `150` Titan & Kraken), and a short **`1.05s` Fury mash burst** requiring **3–4 skill hits + mash cycles** to defeat. Missing deals `0` boss damage and `18` shield damage to your unit.
+- **Nomad Horde Blitz Raids** (every 4–7 turns):
+  - Uses the same **Timing-Then-Mash** mechanic (`10.0s` timer, `13%` center zone, `1.15s` mash window per hit, `-1` score & `0.45s` stumble lockout on miss, max `27` shield score = `85%` damage mitigation via `ENGINE.resolveHordeDefense`).
+
+### Overworld Objectives & Random Events
+- **Neutral Sites**: Villages (`+3g/t`, deploy site), Ancient Forges (`+2g/t`, `+1 ATK` on enlist), Watchtowers (`+2g/t`, 4-tile vision), Gold Bounties (`+3–6g`), Native Peoples Camps (convert to unit), and **D6 Mountain Gold Caves** (1–6 locked-in turns, D6 Gold/turn, 15% `+5g` bonus on 2+ turns; Kings & Generals barred).
+- **Wild D20 Encounters**: Darklands (25% Shadow Cloak), Forests (10% Evil Sprite), Mountains (10% Demon Eagle) — roll `3+` on D20 (`Nat 20` heals + bonus gold).
+- **Supernatural Boons & Wild Mishaps** (every 2–3 turns; negative events never repeat per player, 2 negatives guarantee a positive next):
+  - Boons: Excalibur, Alien Tech, Phoenix Feather, Starfall Meteor, Chrono-Portal, Fairy Charm.
+  - Mishaps: Pooped Your Pants (visit Village/Capital to battle again), Famine (`-1 SPD` for 3 turns), Unit Rebellion — AWOL in Hawaii, Plague (`-10 HP`), Platoon Got Drunk (lose turn).
+
+---
+
+## 7. Event Artwork Status (`public/assets/events/`)
+
+All event art is `768px`-wide `16:9` JPEG.
+- **23 Wired & Present in `public/assets/events/`:**
+  - Original 9: `excalibur_{denmark,romans,greeks,saxons,druids,puebloans}.jpg`, `alien_tech.jpg`, `phoenix_feather.jpg`, `fae_relic.jpg`
+  - Newly Added 14: `capital_capture.jpg`, `village_captured.jpg`, `king_jailed.jpg`, `king_transferred.jpg`, `starfall_meteor.jpg`, `chrono_portal.jpg`, `pooped_denmark.jpg`, `pooped_romans.jpg`, `rebellion_denmark.jpg`, `rebellion_romans.jpg`, `rebellion_greeks.jpg`, `rebellion_saxons.jpg`, `rebellion_druids.jpg`, `drunk_denmark.jpg`
+- **16 Remaining to Generate** *(hit model image quota earlier; existing popups retain working SVG/composite fallbacks until wired)*:
+  - Milestones/Raids (6): `king_rescued.jpg`, `general_dead.jpg`, `victory_banner.jpg`, `plague.jpg`, `famine.jpg`, `horde_raid.jpg`
+  - Faction Bespoke (10): `pooped_{greeks,saxons,druids,puebloans}.jpg`, `rebellion_puebloans.jpg`, `drunk_{romans,greeks,saxons,druids,puebloans}.jpg`
+  - Batch helper script with all prompts: `scripts/generate-remaining-30-art.mjs`
+
+---
+
+## 8. Technical Architecture & File Map
+
 ```
-
-### Execution Milestones
-
-| Phase | Deliverables | Status |
-|---|---|---|
-| **Phase 1: Core Engine & Procedural Chunks** | Factions, 7 terrains, 8×8 seeded Minecraft-style chunk expansion, Stratego hidden banners, Darklands fog, Ships, Volcano 1/30 eruptions, Platoons, Officers, Generals, Greek Gods, Neutral Objectives, Combat & Infiltration. | **Building Now** |
-| **Phase 2: Tactical AI Bots** | Bot players that explore fog, expand chunks, capture objectives, enlist platoons & Generals, cross oceans by ship, use God powers & sabotage, and contest Capitals. | **Building Now** |
-| **Phase 3: Tabletop 2D Canvas UI** | High-DPI illustrated square-grid renderer with pan/zoom (mouse + tablet touch), animated combat/lava/lightning effects, custom Platoon & General creation modals, Fog & Mystery Banner visuals. | **Building Now** |
-| **Phase 4: Online Live & Async Multiplayer Server** | Zero-dependency Node.js server with 6-character Room Codes (`?room=CODE`), real-time SSE turn updates, and persistent disk saves so friends can play live OR asynchronously over days. | **Building Now** |
-| **Phase 5: Public Hosting & Playtesting** | Deploy to a free public URL (Render / Fly.io / Railway for full Online + Solo, or GitHub Pages / Cloudflare Pages for Solo vs Bots). Tune balance together after your first family matches! | **Ready to Deploy** |
-
-### Hosting Options for Your Public Link
-1. **All-in-One Free Online Play (Live + Async + Solo vs Bots)**: Deploy `/home/antigravity/realms-of-command` directly to **Render.com** (free Web Service) or **Fly.io** — `npm start` serves both the game UI and the Room Code multiplayer server on one public HTTPS URL!
-2. **Instant Static Public Link (Solo vs Bots + Pass-and-Play)**: Drop the `public/` folder onto **Cloudflare Pages**, **Netlify**, or **GitHub Pages** for instant global hosting with zero server required.
+realms-of-command/
+├── public/
+│   ├── index.html          # Main UI, setup screen, HUD, overhead map bar, & modals
+│   ├── styles.css          # War Council UI, enlarged modals, 3-step enlist, Option C2 general, cave HUD
+│   ├── engine/
+│   │   ├── data.js         # Factions, classes, terrains, general powers, victory decrees, events
+│   │   ├── mapGen.js       # Seeded 8×8 chunk gen, mountain ranges, 15×11 cave dungeon templates
+│   │   ├── gameEngine.js   # Deterministic state, combat, fog, caves, trials, horde, win conditions
+│   │   └── ai.js           # Easy / Medium / Hard tactical AI bots
+│   ├── ui/
+│   │   ├── renderer.js     # 2:1 isometric HTML5 Canvas renderer & 3D unit sprites
+│   │   ├── audio.js        # Web Audio SFX & orchestral track player
+│   │   ├── network.js      # Room-code REST + SSE client
+│   │   └── app.js          # Main controller, modals, cave Option B renderer, timing-mash minigames
+│   └── assets/             # splash-bg.jpg, factions/, encounters/, events/, audio/
+├── server/
+│   └── server.js           # Zero-dep Node HTTP/SSE multiplayer + static server (Render Start Command)
+├── tests/
+│   └── engine.test.js      # 49 deterministic engine & AI unit tests
+├── scripts/
+│   └── generate-remaining-30-art.mjs
+└── _context/               # Reference mockups & prior artifacts (NEVER bundle into live app)
+```

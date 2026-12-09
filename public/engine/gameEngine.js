@@ -940,7 +940,7 @@
 
     const player = getPlayer(state, unit.ownerId);
 
-    // Persist solved stone gates, optional vault gate/gold hoard, and shrine/Hades state on this mountain range's cave
+    // Persist solved stone gates, Stygian Hades gate, and shrine/Hades state on this mountain range's cave
     let vaultGoldAwarded = 0;
     if (uw.dungeon) {
       if (cfg.gatesSolved) {
@@ -949,20 +949,10 @@
           uw.dungeon.gates.forEach((g) => { if (!g.kind || g.kind === 'main') g.opened = true; });
         }
       }
-      if (cfg.vaultSolved) {
-        uw.dungeon.vaultSolved = true;
+      if (cfg.hadesGateSolved || cfg.vaultSolved) {
+        uw.dungeon.hadesGateSolved = true;
         if (Array.isArray(uw.dungeon.gates)) {
-          uw.dungeon.gates.forEach((g) => { if (g.kind === 'vault') g.opened = true; });
-        }
-      }
-      if (cfg.vaultClaimed && !uw.dungeon.vaultClaimed) {
-        uw.dungeon.vaultClaimed = true;
-        const amt = (uw.dungeon.vaultGold && uw.dungeon.vaultGold.amount) || 6;
-        if (uw.dungeon.vaultGold) uw.dungeon.vaultGold.claimed = true;
-        if (player) {
-          player.gold += amt;
-          vaultGoldAwarded = amt;
-          addLog(state, `💰 ${player.name}'s ${unit.name} unlocked the hidden cavern vault and claimed +${amt} Gold!`, 'objective');
+          uw.dungeon.gates.forEach((g) => { if (g.kind === 'hades' || g.kind === 'vault') g.opened = true; });
         }
       }
       if (cfg.shrineDiscovered && uw.dungeon.shrine) {

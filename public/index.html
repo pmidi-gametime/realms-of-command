@@ -34,6 +34,7 @@
     <main class="main-area">
       <div class="board-wrap">
         <canvas id="game-canvas"></canvas>
+        <div id="unit-map-actions" class="unit-map-actions hidden" role="toolbar" aria-label="Selected Unit Actions"></div>
         <div id="recap-banner" class="recap-banner hidden">
           <span id="recap-step" class="recap-step">1 / 3</span>
           <span id="recap-text" class="recap-text">Enemy movement recap...</span>
@@ -321,14 +322,14 @@
         <div class="hr-card hr-rule-panel">
           <div class="hr-rule-head">
             <span class="hr-rule-title">👑 Victory Decree</span>
-            <span id="hr-win-active-label" class="hr-rule-badge">Conquest</span>
+            <span id="hr-win-active-label" class="hr-rule-badge">Regicide</span>
           </div>
           <div id="setup-win-cards" class="hr-opt-stack">
-            <button type="button" class="wr-plaque hr-opt-card active" data-win="conquest" data-label="Conquest">
-              <span class="wr-plaque-icon hr-opt-icon">👑</span>
+            <button type="button" class="wr-plaque hr-opt-card active" data-win="regicide" data-label="Regicide">
+              <span class="wr-plaque-icon hr-opt-icon">🗡️</span>
               <span class="wr-plaque-copy hr-opt-copy">
-                <strong>Conquest</strong>
-                <small>Kill every rival unit on the board</small>
+                <strong>Regicide</strong>
+                <small>Capture every rival Royal King</small>
               </span>
             </button>
             <button type="button" class="wr-plaque hr-opt-card" data-win="capital" data-label="Capture the Flag">
@@ -338,11 +339,11 @@
                 <small>Hold every enemy Capital</small>
               </span>
             </button>
-            <button type="button" class="wr-plaque hr-opt-card" data-win="regicide" data-label="Regicide">
-              <span class="wr-plaque-icon hr-opt-icon">🗡️</span>
+            <button type="button" class="wr-plaque hr-opt-card" data-win="conquest" data-label="Conquest">
+              <span class="wr-plaque-icon hr-opt-icon">👑</span>
               <span class="wr-plaque-copy hr-opt-copy">
-                <strong>Regicide</strong>
-                <small>Capture every rival Royal King</small>
+                <strong>Conquest</strong>
+                <small>Kill every rival unit on the board</small>
               </span>
             </button>
             <button type="button" class="wr-plaque hr-opt-card" data-win="score" data-label="Score (25t)">
@@ -353,7 +354,7 @@
               </span>
             </button>
           </div>
-          <input type="hidden" id="setup-win-cond" value="conquest" />
+          <input type="hidden" id="setup-win-cond" value="regicide" />
         </div>
 
         <!-- COLUMN 2: MAP SCALE (+ BATTLEFIELD VISIBILITY IN BATTLE SETUP) -->
@@ -494,7 +495,7 @@
     </div>
   </div>
 
-  <!-- ENLIST PLATOON MODAL (WAR COUNCIL 2-STEP BLUEPRINT) -->
+  <!-- ENLIST PLATOON MODAL (3-STEP GUIDED WIZARD) -->
   <div id="enlist-modal" class="modal-backdrop hidden">
     <div class="modal-card enlist-modal-card">
       <div class="enlist-head">
@@ -505,7 +506,7 @@
               Enlist New Platoon
               <span id="enlist-fac-badge" class="enlist-fac-badge"></span>
             </h2>
-            <p class="enlist-sub">Combine a Soldier Class with a free Special Officer bonus before deploying</p>
+            <p id="enlist-head-sub" class="enlist-sub">Step 1: Choose a Soldier Class</p>
           </div>
         </div>
         <div class="enlist-head-right">
@@ -514,99 +515,182 @@
         </div>
       </div>
 
+      <!-- 3-STEP WIZARD PROGRESS STEPPER -->
+      <nav class="enlist-stepper" aria-label="Enlist Steps">
+        <button type="button" class="enlist-step-tab is-active" data-step="1" id="enlist-tab-1">
+          <span class="enlist-step-num">1</span>
+          <span>Choose Unit</span>
+        </button>
+        <span class="enlist-step-sep" aria-hidden="true">›</span>
+        <button type="button" class="enlist-step-tab is-locked" data-step="2" id="enlist-tab-2" disabled>
+          <span class="enlist-step-num">2</span>
+          <span>Special Officer</span>
+        </button>
+        <span class="enlist-step-sep" aria-hidden="true">›</span>
+        <button type="button" class="enlist-step-tab is-locked" data-step="3" id="enlist-tab-3" disabled>
+          <span class="enlist-step-num">3</span>
+          <span>Confirm &amp; Deploy</span>
+        </button>
+      </nav>
+
       <div class="modal-body enlist-body">
         <div id="enlist-status-note" class="enlist-status-note hidden"></div>
 
-        <!-- LIVE 2-PART COMBINED PLATOON BLUEPRINT BAR -->
-        <section class="enlist-blueprint" aria-label="Platoon Blueprint Preview">
-          <div class="enlist-bp-portrait">
-            <canvas id="enlist-bp-canvas" width="82" height="84"></canvas>
-          </div>
-          <div class="enlist-bp-center">
-            <div class="enlist-bp-recipe">
-              <span id="enlist-bp-class-chip" class="enlist-bp-chip"></span>
-              <span class="enlist-bp-plus">+</span>
-              <span id="enlist-bp-officer-chip" class="enlist-bp-chip is-officer"></span>
-            </div>
-            <div id="enlist-bp-stats" class="enlist-bp-stats"></div>
-          </div>
-          <div class="enlist-bp-meta">
-            <div>
-              <label class="enlist-bp-label" for="enlist-name-input">Platoon Name</label>
-              <div class="enlist-bp-input-row">
-                <input id="enlist-name-input" class="enlist-bp-input" type="text" placeholder="Name your platoon..." />
-                <button id="btn-random-platoon-name" class="enlist-bp-dice" type="button" title="Randomize platoon name">🎲</button>
-              </div>
-            </div>
-            <div>
-              <label class="enlist-bp-label" for="enlist-spawn-select">Deploy Location</label>
-              <select id="enlist-spawn-select" class="enlist-bp-select"></select>
-            </div>
-          </div>
-        </section>
-
-        <!-- STEP 1 OF 2: SOLDIER CLASS (4x2 WITH LIVE FACTION UNIT ART) -->
-        <section class="enlist-step-panel">
-          <div class="enlist-step-head">
-            <div class="enlist-step-head-left">
-              <span class="enlist-step-pill">Step 1 of 2</span>
-              <span class="enlist-step-title">Choose Soldier Class</span>
-            </div>
-            <span id="enlist-step1-readout" class="enlist-step-readout"></span>
-          </div>
+        <!-- STEP 1: UNIT CLASS GRID (4x2 or 3x3 for Druids, zero dead space) -->
+        <section id="enlist-view-1" class="enlist-view" aria-label="Choose Soldier Class">
           <div id="enlist-class-grid" class="enlist-class-grid"></div>
         </section>
 
-        <!-- STEP 2 OF 2: FREE SPECIAL OFFICER SPECIALIZATION (3x2) -->
-        <section class="enlist-step-panel is-step2">
-          <div class="enlist-step-head">
-            <div class="enlist-step-head-left">
-              <span class="enlist-step-pill is-step2">Step 2 of 2</span>
-              <span id="enlist-officer-title" class="enlist-step-title">Attach Special Officer Specialization</span>
-              <span class="enlist-free-tag">Free Bonus</span>
+        <!-- STEP 2: LARGE UNIT PREVIEW LEFT + 2ND ATTRIBUTE (SPECIAL OFFICER) RIGHT -->
+        <section id="enlist-view-2" class="enlist-view hidden" aria-label="Choose Special Officer">
+          <div class="enlist-split-stage">
+            <div class="enlist-hero-panel">
+              <div class="enlist-hero-canvas-wrap">
+                <canvas id="enlist-step2-canvas" width="260" height="184"></canvas>
+              </div>
+              <div class="enlist-hero-title-row">
+                <h3 id="enlist-s2-title" class="enlist-hero-name">Vanguard</h3>
+                <span id="enlist-s2-cost" class="enlist-hero-cost">6g</span>
+              </div>
+              <p id="enlist-s2-role" class="enlist-hero-role"></p>
+              <div id="enlist-s2-stats" class="enlist-stat-grid"></div>
             </div>
-            <span id="enlist-step2-readout" class="enlist-step-readout"></span>
+
+            <div class="enlist-officer-panel">
+              <div class="enlist-step-head">
+                <div class="enlist-step-head-left">
+                  <span class="enlist-step-pill is-step2">Step 2 of 3</span>
+                  <span id="enlist-officer-title" class="enlist-step-title">Choose Special Officer Bonus</span>
+                  <span class="enlist-free-tag">Free Bonus</span>
+                </div>
+              </div>
+              <div id="enlist-officer-grid" class="enlist-officer-grid"></div>
+            </div>
           </div>
-          <div id="enlist-officer-grid" class="enlist-officer-grid"></div>
+        </section>
+
+        <!-- STEP 3: FINAL UNIT & SIMPLE CONFIRM -->
+        <section id="enlist-view-3" class="enlist-view hidden" aria-label="Confirm and Deploy Platoon">
+          <div class="enlist-split-stage is-confirm">
+            <div class="enlist-hero-panel is-final">
+              <div class="enlist-hero-canvas-wrap">
+                <canvas id="enlist-step3-canvas" width="260" height="184"></canvas>
+              </div>
+              <div id="enlist-s3-recipe" class="enlist-bp-recipe" style="justify-content:center;"></div>
+              <p id="enlist-s3-role" class="enlist-hero-role"></p>
+            </div>
+
+            <div class="enlist-confirm-panel">
+              <div class="enlist-confirm-box">
+                <div class="enlist-confirm-label">Final Platoon Attributes</div>
+                <div id="enlist-s3-stats" class="enlist-stat-grid"></div>
+              </div>
+
+              <div class="enlist-confirm-fields">
+                <div>
+                  <label class="enlist-bp-label" for="enlist-name-input">Platoon Name</label>
+                  <div class="enlist-bp-input-row">
+                    <input id="enlist-name-input" class="enlist-bp-input" type="text" placeholder="Name your platoon..." />
+                    <button id="btn-random-platoon-name" class="enlist-bp-dice" type="button" title="Randomize platoon name">🎲</button>
+                  </div>
+                </div>
+                <div>
+                  <label class="enlist-bp-label" for="enlist-spawn-select">Deploy Location</label>
+                  <select id="enlist-spawn-select" class="enlist-bp-select"></select>
+                </div>
+              </div>
+
+              <div id="enlist-s3-cost-summary" class="enlist-cost-summary"></div>
+            </div>
+          </div>
         </section>
       </div>
 
       <div class="enlist-foot">
-        <span id="enlist-foot-hint" class="enlist-foot-hint"></span>
+        <div class="enlist-foot-left">
+          <button id="btn-enlist-back" class="enlist-btn-back hidden" type="button">← Back</button>
+          <span id="enlist-foot-hint" class="enlist-foot-hint"></span>
+        </div>
         <div class="enlist-foot-actions">
-          <button id="btn-close-enlist" class="enlist-btn-done modal-close" type="button">Done</button>
           <button id="btn-enlist-craft-general" class="btn btn-gold hidden" type="button">👑 Craft General (10g)</button>
-          <button id="btn-confirm-enlist" class="enlist-cta-btn" type="button">⚔️ Enlist Platoon</button>
+          <button id="btn-close-enlist" class="enlist-btn-done modal-close" type="button">Done</button>
+          <button id="btn-confirm-enlist" class="enlist-cta-btn hidden" type="button">⚔️ Confirm &amp; Enlist</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- CRAFT GENERAL MODAL -->
+  <!-- CRAFT GENERAL MODAL (OPTION C2: HERO SHOWCASE + RADAR + ATTRIBUTE TILES) -->
   <div id="general-modal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h2>👑 Craft Supreme General (10 Gold)</h2>
-        <button class="btn-icon modal-close" type="button">✕</button>
-      </div>
-      <div class="modal-body">
-        <p class="insp-note">Your Supreme General commands your entire army from the battlefield, granting an empire-wide buff to <strong>every friendly platoon</strong> while alive!</p>
-        <div class="setup-grid">
+    <div class="modal-card general-modal-card">
+      <div class="enlist-head">
+        <div class="enlist-head-left">
+          <div class="enlist-emblem" aria-hidden="true">👑</div>
           <div>
-            <label class="field-label" for="general-name-input">General's Name</label>
-            <input id="general-name-input" type="text" placeholder="Name your Supreme General..." />
-          </div>
-          <div>
-            <label class="field-label" for="general-spawn-select">Deploy Location</label>
-            <select id="general-spawn-select"></select>
+            <h2 class="enlist-title">
+              Craft Supreme General
+              <span id="general-fac-badge" class="enlist-fac-badge"></span>
+            </h2>
+            <p class="enlist-sub">Commands your entire army — grants an empire-wide buff to every friendly platoon while alive</p>
           </div>
         </div>
-        <span class="field-label">Choose Army-Wide Command Power</span>
-        <div id="general-buff-grid" class="pick-grid"></div>
+        <div class="enlist-head-right">
+          <span id="general-gold-pill" class="enlist-treasury-pill">💰 10g</span>
+          <button class="enlist-close-btn modal-close" type="button" aria-label="Close">✕</button>
+        </div>
       </div>
-      <div class="modal-foot">
-        <button class="btn btn-secondary modal-close" type="button">Cancel</button>
-        <button id="btn-confirm-general" class="btn btn-gold" type="button">👑 Forge Supreme General</button>
+
+      <div class="modal-body general-body">
+        <!-- 1. TOP SHOWCASE: LARGE GENERAL ART LEFT + POWER & 6-AXIS RADAR RIGHT -->
+        <section class="gen-showcase" aria-label="Supreme General Preview">
+          <div class="gen-hero-stage">
+            <canvas id="general-hero-canvas" width="260" height="190"></canvas>
+            <div id="general-hp-pill" class="gen-hp-pill">❤️ 28 HP · 🌐 Army-Wide Aura</div>
+          </div>
+
+          <div class="gen-radar-pane">
+            <div class="gen-radar-head">
+              <div class="gen-power-title-row">
+                <span id="general-power-pill" class="gen-power-title">⚡ Command Power</span>
+                <span id="general-power-sub" class="gen-power-sub"></span>
+              </div>
+              <div class="gen-radar-legend">
+                <span><i class="dot-van"></i> Vanguard</span>
+                <span><i class="dot-gen"></i> General</span>
+                <span><i class="dot-aura"></i> Aura Boost</span>
+              </div>
+            </div>
+            <div class="gen-radar-wrap">
+              <svg id="general-radar-svg" viewBox="0 0 280 180" width="280" height="180" aria-label="General Stat Comparison Radar"></svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. MIDDLE COMMISSION ROW: NAME + DEPLOY LOCATION -->
+        <section class="gen-commission-row">
+          <div>
+            <label class="enlist-bp-label" for="general-name-input">General's Name</label>
+            <div class="enlist-bp-input-row">
+              <input id="general-name-input" class="enlist-bp-input" type="text" placeholder="Name your Supreme General..." />
+              <button id="btn-random-general-name" class="enlist-bp-dice" type="button" title="Randomize General name">🎲</button>
+            </div>
+          </div>
+          <div>
+            <label class="enlist-bp-label" for="general-spawn-select">Deploy Location</label>
+            <select id="general-spawn-select" class="enlist-bp-select"></select>
+          </div>
+        </section>
+
+        <!-- 3. BOTTOM GRID: ATTRIBUTE-TILE COMMAND POWER CARDS -->
+        <div id="general-buff-grid" class="gen-power-grid"></div>
+      </div>
+
+      <div class="enlist-foot">
+        <span id="general-foot-hint" class="enlist-foot-hint"></span>
+        <div class="enlist-foot-actions">
+          <button class="enlist-btn-done modal-close" type="button">Cancel</button>
+          <button id="btn-confirm-general" class="enlist-cta-btn" type="button">👑 Forge Supreme General (10g)</button>
+        </div>
       </div>
     </div>
   </div>
@@ -618,6 +702,7 @@
         <h2 id="village-modal-title">🏘️ Village Captured!</h2>
       </div>
       <div class="modal-body">
+        <div id="village-capture-art" class="popup-art-frame" style="margin-bottom:12px;"></div>
         <p id="village-capture-sub" class="insp-note" style="margin-bottom:12px;">Name your new frontier village! You can enlist and deploy new platoons here (+3 Gold/turn).</p>
         <label id="village-name-label" class="field-label" for="village-name-input">Village Name</label>
         <div style="display:flex; gap:6px;">
@@ -798,21 +883,25 @@
           ⚡ <strong>1-Turn Steppe Blitz:</strong> Every 4–7 turns, fast mounted raiders charge straight across the realm, striking every land platoon in their path before vanishing off the map.
         </div>
 
-        <!-- SPACEBAR-MASH SHIELD-WALL DEFENSE MINIGAME (shown whenever your units are in the horde's path!) -->
+        <!-- TIMING-THEN-MASH SHIELD-WALL DEFENSE MINIGAME (shown whenever your units are in the horde's path!) -->
         <div id="horde-defense-panel" class="horde-defense-panel hidden">
           <div class="hd-top-row">
-            <span id="horde-rank-label" class="hd-rank-label">🛡️ PRESS SPACE TO RAISE SHIELDS!</span>
-            <span id="horde-timer-label" class="hd-timer-label">5.0s</span>
+            <span id="horde-rank-label" class="hd-rank-label">🎯 HIT THE CENTER ZONE, THEN MASH!</span>
+            <span id="horde-timer-label" class="hd-timer-label">10.0s</span>
           </div>
           <div class="hd-timer-track"><div id="horde-timer-fill" class="hd-timer-fill"></div></div>
-          <div class="hd-shield-row">
-            <span class="hd-shield-title">🛡️ Shield-Wall Mitigation</span>
+          <div class="hd-meter-row">
+            <span id="horde-phase-pill" class="hd-phase-pill">🎯 TIMING BRACE</span>
             <span id="horde-shield-pct" class="hd-shield-pct">0% BLOCKED</span>
+          </div>
+          <div id="horde-meter-track" class="bt-meter-track">
+            <div id="horde-sweet-zone" class="bt-sweet-zone"></div>
+            <div id="horde-needle" class="bt-needle"></div>
           </div>
           <div class="hd-shield-track"><div id="horde-shield-fill" class="hd-shield-fill"></div></div>
           <div class="hd-controls">
-            <button id="btn-horde-mash" class="btn btn-gold hd-mash-btn" type="button">🛡️ MASH SPACEBAR TO DEFEND!</button>
-            <span id="horde-mash-count" class="hd-mash-count">0 taps</span>
+            <button id="btn-horde-mash" class="btn btn-gold hd-mash-btn" type="button">🎯 TIMING BRACE! [SPACE]</button>
+            <span id="horde-mash-count" class="hd-mash-count">0 / 27</span>
           </div>
         </div>
 
@@ -905,7 +994,7 @@
           </div>
           <div class="rules-box">
             <h4>🕳️ Mountain Caves, Mount Olympus &amp; Whirlpools</h4>
-            Every mountain range has <strong>2 opposing Mountain Cave Entrances</strong> leading into a real-time <strong>puzzle cavern</strong> (boulders, crumbling floors, magma vents, bats &amp; a hidden path to battle <strong>Hades</strong>; permadeath if slain, Kings cannot enter; exiting ends your turn and emerges next turn), plus a central <strong>⚡ Mount Olympus Spire</strong> to fight a <strong>Titan</strong>! Sail a ship into an ocean <strong>🌀 Whirlpool</strong> to battle the <strong>Kraken</strong>!
+            Every mountain range has <strong>2 opposing Mountain Cave Entrances</strong> leading into a real-time <strong>3/4 perspective puzzle cavern</strong> (boulders, crumbling floors, magma vents, bats &amp; a second Stygian gate guarding the path to battle <strong>Hades</strong>; permadeath if slain, Kings cannot enter; exiting ends your turn and emerges next turn), plus a central <strong>⚡ Mount Olympus Spire</strong> to fight a <strong>Titan</strong>! Sail a ship into an ocean <strong>🌀 Whirlpool</strong> to battle the <strong>Kraken</strong>!
           </div>
           <div class="rules-box">
             <h4>⛺ Recover Health (Rest Full Turn)</h4>
@@ -957,7 +1046,7 @@
         <div class="cd-head-right">
           <div class="cd-status-pills">
             <span id="cd-pill-main-gate" class="cd-pill is-locked">⛓️ Main Gate: Locked</span>
-            <span id="cd-pill-vault" class="cd-pill is-vault">💰 Gold Vault: Sealed</span>
+            <span id="cd-pill-hades-gate" class="cd-pill is-hades">💀 Hades Gate: Sealed</span>
           </div>
           <div class="cd-hp-box" title="Permadeath: if HP hits 0 inside the cave, this unit is lost forever!">
             <div class="cd-hp-top">
@@ -973,6 +1062,13 @@
 
       <div class="cd-stage-wrap" id="cd-stage-wrap">
         <canvas id="cd-canvas"></canvas>
+
+        <!-- Option B Bottom-Right Key Hint Badge -->
+        <div class="cd-wasd-badge" aria-hidden="true">
+          <div class="cd-wasd-row"><span>W ↑</span></div>
+          <div class="cd-wasd-row"><span>← A</span><span>D →</span></div>
+          <div class="cd-wasd-row"><span>S ↓</span></div>
+        </div>
 
         <!-- Contextual Interact / Exit Prompt -->
         <div id="cd-prompt-bar" class="cd-prompt-bar hidden">
@@ -1012,17 +1108,17 @@
         <div class="cd-legend">
           <span><strong>WASD / Arrows / Click</strong> Move</span>
           <span>🪨→<strong style="color:#22d3ee;">Cyan Plate</strong> Main Gate</span>
-          <span>🪨→<strong style="color:#facc15;">Gold Plate</strong> +6g Vault</span>
+          <span>🪨→<strong style="color:#c084fc;">Stygian Plate</strong> Hades Sanctum</span>
           <span>🔥 Dodge Leaping Blobs &amp; 🦇 Bats</span>
           <span>🚪 Exit ends turn (emerges next turn)</span>
         </div>
         <div class="cd-dpad-wrap">
           <div class="cd-dpad" aria-label="Movement controls">
-            <button type="button" class="cd-dir-btn" data-dir="up" aria-label="Up-Right (W)" title="W / ↑">↗</button>
+            <button type="button" class="cd-dir-btn" data-dir="up" aria-label="Up (W)" title="W / ↑">↑</button>
             <div class="cd-dpad-mid">
-              <button type="button" class="cd-dir-btn" data-dir="left" aria-label="Up-Left (A)" title="A / ←">↖</button>
-              <button type="button" class="cd-dir-btn" data-dir="down" aria-label="Down-Left (S)" title="S / ↓">↙</button>
-              <button type="button" class="cd-dir-btn" data-dir="right" aria-label="Down-Right (D)" title="D / →">↘</button>
+              <button type="button" class="cd-dir-btn" data-dir="left" aria-label="Left (A)" title="A / ←">←</button>
+              <button type="button" class="cd-dir-btn" data-dir="down" aria-label="Down (S)" title="S / ↓">↓</button>
+              <button type="button" class="cd-dir-btn" data-dir="right" aria-label="Right (D)" title="D / →">→</button>
             </div>
           </div>
           <button id="btn-cd-action" class="cd-action-btn" type="button" disabled>Interact [E]</button>
@@ -1061,7 +1157,7 @@
 
   <!-- VICTORY & FINAL RANKINGS MODAL -->
   <div id="victory-modal" class="modal-backdrop hidden">
-    <div class="modal-card" style="max-width:520px; padding:26px; text-align:center;">
+    <div class="modal-card" style="max-width:740px; padding:28px; text-align:center;">
       <h2 id="victory-title" style="margin:0 0 8px;">🏆 Victory!</h2>
       <p id="victory-reason" class="insp-note" style="margin-bottom:10px;"></p>
       <div id="victory-rankings" class="victory-rankings"></div>

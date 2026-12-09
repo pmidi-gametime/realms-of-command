@@ -617,14 +617,14 @@
   // Persistent 15x11 Mountain Cave Dungeon Crawler layouts:
   // '#' = Tall 3D basalt wall, '.' = carved flagstone floor
   // 'A'/'B' = Exit Portals, 'G'/'P' = Mandatory Main Stone Gate & Cyan Plate (un-bypassable, solvable from both A and B!)
-  // 'g'/'p'/'$' = Optional Golden Vault Gate, Gold Plate & +6g Treasure Hoard
-  // 'O' = Pushable boulder, 'C' = Crumbling floor, 'M' = Jumping Magma Blob, 'S' = Subtle Obsidian Stele (Hades)
+  // 'g'/'p'/'S' = Optional Stygian Sanctum Gate, Violet Plate & Subtle Obsidian Stele (Hades Battle)
+  // 'O' = Pushable boulder, 'C' = Crumbling floor, 'M' = Jumping Magma Blob
   const CAVE_DUNGEON_TEMPLATES = [
     {
-      name: 'The Sunken Vault',
+      name: 'The Stygian Vault',
       grid: [
         '###############',
-        '#$g...#...#S..#',
+        '#Sg...#...#...#',
         '###...#.M.#...#',
         '#..p..#...#...#',
         '#..O..#..O..P.#',
@@ -644,7 +644,7 @@
       name: 'Chasm of Whispers',
       grid: [
         '###############',
-        '#S....#..p..g$#',
+        '#.....#..p..gS#',
         '#...M.#..O..###',
         '#..C..#.......#',
         '#..O.P#...M...#',
@@ -664,7 +664,7 @@
       name: 'Obsidian Switchback',
       grid: [
         '###############',
-        '#.....#.....#S#',
+        '#.....#.....#.#',
         '#.M...#..O..#.#',
         '#..O..#..P..#.#',
         '#..P..#..M....#',
@@ -672,7 +672,7 @@
         '#.....#..C....#',
         '#..#..#..O.p..#',
         '#..#..#...#####',
-        '#.....#...g.$##',
+        '#.....#...g.S##',
         '###############',
       ],
       bats: [
@@ -684,7 +684,7 @@
       name: 'Hall of Twin Pillars',
       grid: [
         '###############',
-        '#....M#...###$#',
+        '#....M#...###S#',
         '#.##..#.M.###g#',
         '#..O..#.......#',
         '#..P..#..p.O..#',
@@ -692,7 +692,7 @@
         '#..C..#..O.P..#',
         '#..#..#...###.#',
         '#..#..#..M....#',
-        '#S....#..C....#',
+        '#.....#..C....#',
         '###############',
       ],
       bats: [
@@ -714,7 +714,6 @@
     let portalA = { x: 1, y: 5 };
     let portalB = { x: W - 2, y: 5 };
     let shrine = null;
-    let vaultGold = null;
     const boulders = [];
     const plates = [];
     const gates = [];
@@ -732,12 +731,11 @@
           if (ch === 'A') portalA = { x, y };
           else if (ch === 'B') portalB = { x, y };
           else if (ch === 'S') shrine = { x, y, discovered: false };
-          else if (ch === '$') vaultGold = { x, y, amount: 6, claimed: false };
           else if (ch === 'O') boulders.push({ id: `b_${boulders.length}`, x, y, homeX: x, homeY: y });
           else if (ch === 'P') plates.push({ id: `pm_${plates.length}`, x, y, kind: 'main' });
-          else if (ch === 'p') plates.push({ id: `pv_${plates.length}`, x, y, kind: 'vault' });
+          else if (ch === 'p') plates.push({ id: `ph_${plates.length}`, x, y, kind: 'hades' });
           else if (ch === 'G') gates.push({ id: `gm_${gates.length}`, x, y, kind: 'main', opened: false });
-          else if (ch === 'g') gates.push({ id: `gv_${gates.length}`, x, y, kind: 'vault', opened: false });
+          else if (ch === 'g') gates.push({ id: `gh_${gates.length}`, x, y, kind: 'hades', opened: false });
           else if (ch === 'C') cracked.push({ x, y });
           else if (ch === 'M') {
             blobs.push({
@@ -779,7 +777,7 @@
       portalA,
       portalB,
       shrine,
-      vaultGold,
+      vaultGold: null,
       boulders,
       plates,
       gates,
@@ -788,8 +786,7 @@
       traps: blobs, // Alias preserved for backwards compatibility
       bats,
       gatesSolved: false,
-      vaultSolved: false,
-      vaultClaimed: false,
+      hadesGateSolved: false,
       hadesDefeated: false,
     };
   }
