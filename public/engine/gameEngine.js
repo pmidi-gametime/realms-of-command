@@ -439,7 +439,7 @@
       addLog(state, `Uncharted waters discovered! (${expanded.length} new map chunk${expanded.length > 1 ? 's' : ''})`, 'explore');
     }
     let bossTrial = null;
-    if (tile.objective === 'whirlpool' && !tile.krakenDefeated && !unit.krakenPower && !unit.autonomous) {
+    if (tile.objective === 'whirlpool' && tile.terrain === 'ocean' && !tile.krakenDefeated && !unit.krakenPower && !unit.autonomous) {
       if (player.isBot) {
         resolveBossTrial(state, unit.id, 'kraken', nextRng(state) < 0.35, tile.x, tile.y);
       } else {
@@ -1574,7 +1574,7 @@
             siteName: tile.siteName || 'Mount Olympus Spire',
           };
         }
-      } else if (tile.objective === 'whirlpool' && unit.inShip && !tile.krakenDefeated && !unit.krakenPower) {
+      } else if (tile.objective === 'whirlpool' && tile.terrain === 'ocean' && unit.inShip && !tile.krakenDefeated && !unit.krakenPower) {
         if (player.isBot) {
           resolveBossTrial(state, unit.id, 'kraken', nextRng(state) < 0.35, tile.x, tile.y);
         } else {

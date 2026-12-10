@@ -1821,11 +1821,18 @@
       if (t.terrain === 'volcano') t.terrain = 'plains';
       if (t.terrain !== 'ocean') landCount++;
     }
+    let displacedWhirlpool = false;
     if (landCount < 5) {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1]]) {
         const t = state.tiles[tileKey(sx + dx, sy + dy)];
         if (t && (t.terrain === 'ocean' || t.terrain === 'volcano')) {
           t.terrain = 'plains';
+          if (t.objective === 'whirlpool') {
+            t.objective = null;
+            t.siteName = null;
+            t.krakenDefeated = false;
+            displacedWhirlpool = true;
+          }
         }
       }
     }
@@ -1834,6 +1841,26 @@
     const startNeighbor = state.tiles[tileKey(sx + 1, sy)] || state.tiles[tileKey(sx - 1, sy)];
     if (startNeighbor && (startNeighbor.terrain === 'ocean' || startNeighbor.terrain === 'volcano' || startNeighbor.terrain === 'darklands')) {
       startNeighbor.terrain = 'plains';
+      if (startNeighbor.objective === 'whirlpool') {
+        startNeighbor.objective = null;
+        startNeighbor.siteName = null;
+        startNeighbor.krakenDefeated = false;
+        displacedWhirlpool = true;
+      }
+    }
+
+    // Final sweep: never allow any whirlpool/Kraken on non-ocean terrain
+    for (const tk in state.tiles) {
+      const t = state.tiles[tk];
+      if (t && t.objective === 'whirlpool' && t.terrain !== 'ocean') {
+        t.objective = null;
+        t.siteName = null;
+        t.krakenDefeated = false;
+        displacedWhirlpool = true;
+      }
+    }
+    if (displacedWhirlpool) {
+      ensureWhirlpoolsInLargeWaters(state);
     }
   }
 

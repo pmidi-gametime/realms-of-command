@@ -2176,7 +2176,7 @@
           ctx.textBaseline = 'middle';
           ctx.fillText(gateTxt, bx, badgeY + 0.5);
         }
-      } else if (tile.objective === 'whirlpool') {
+      } else if (tile.objective === 'whirlpool' && tile.terrain === 'ocean') {
         // Animated Abyssal Whirlpool maelstrom + writhing Kraken silhouette tentacles!
         const wy = cy + hh * 0.28;
         const rot = this.time * 2.4;
