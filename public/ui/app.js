@@ -7800,54 +7800,125 @@
       }
 
       if (bt.isTitan) {
-        // MOUNT OLYMPUS SKY & GOLDEN MARBLE TEMPLE ARENA
+        // MOUNT OLYMPUS STORM SANCTUARY & GOLDEN MARBLE TEMPLE ARENA
         const sky = ctx.createLinearGradient(0, 0, 0, h);
-        sky.addColorStop(0, '#0f172a');
-        sky.addColorStop(0.5, '#1e3a5f');
+        sky.addColorStop(0, '#090d1a');
+        sky.addColorStop(0.45, '#1e294b');
+        sky.addColorStop(0.82, '#451a1a');
         sky.addColorStop(1, '#78350f');
         ctx.fillStyle = sky;
         ctx.fillRect(0, 0, w, h);
 
-        // Glowing sun-aura behind Olympus clouds
-        const sun = ctx.createRadialGradient(w * 0.5, h * 0.25, 10, w * 0.5, h * 0.25, 220);
-        sun.addColorStop(0, 'rgba(254, 240, 138, 0.42)');
+        // Radiant Olympian sun-aura & storm halo
+        const sun = ctx.createRadialGradient(w * 0.56, h * 0.26, 12, w * 0.56, h * 0.26, 240);
+        sun.addColorStop(0, 'rgba(254, 240, 138, 0.45)');
+        sun.addColorStop(0.5, 'rgba(245, 158, 11, 0.16)');
         sun.addColorStop(1, 'rgba(250, 204, 21, 0)');
         ctx.fillStyle = sun;
         ctx.fillRect(0, 0, w, h);
 
-        // Greek marble temple pillars silhouette
-        ctx.fillStyle = 'rgba(226, 232, 240, 0.16)';
-        for (const px of [44, 96, 494, 546]) {
-          ctx.fillRect(px, 34, 18, 145);
-          ctx.fillRect(px - 4, 28, 26, 8);
+        // Distant Olympus mountain crags
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.62)';
+        ctx.beginPath();
+        ctx.moveTo(0, h - 42);
+        ctx.lineTo(95, 92);
+        ctx.lineTo(220, 136);
+        ctx.lineTo(350, 74);
+        ctx.lineTo(485, 124);
+        ctx.lineTo(w, 86);
+        ctx.lineTo(w, h - 42);
+        ctx.closePath();
+        ctx.fill();
+
+        // Fluted Greek marble Doric temple columns with capitals
+        for (const px of [38, 92, 502, 554]) {
+          ctx.fillStyle = 'rgba(226, 232, 240, 0.16)';
+          ctx.fillRect(px, 32, 20, h - 74);
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
+          ctx.fillRect(px - 5, 25, 30, 8);
+          ctx.fillRect(px - 4, h - 49, 28, 7);
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(px + 6, 34); ctx.lineTo(px + 6, h - 50);
+          ctx.moveTo(px + 14, 34); ctx.lineTo(px + 14, h - 50);
+          ctx.stroke();
         }
 
-        // Golden marble cloud floor
+        // Golden marble temple plinth floor with gold trim
         ctx.fillStyle = '#e2e8f0';
         ctx.fillRect(0, h - 42, w, 42);
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(0, h - 32, w, 32);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(0, h - 42, w, 3.5);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(0, h - 28, w, 28);
 
-        // Hero Platoon champion on left
+        // Detailed Hero Champion on left
         const hx = 148 + (bt.heroHitAnim > 0 ? -12 : bt.bossHitAnim > 0 ? 18 : 0);
         const hy = h - 42;
+        const capeWave = Math.sin(t * 7) * 4;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(hx, hy + 2, 24, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#991b1b';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(hx - 8, hy - 54);
+        ctx.quadraticCurveTo(hx - 26, hy - 28 + capeWave, hx - 32, hy - 4 - capeWave);
+        ctx.lineTo(hx - 8, hy - 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(hx - 10, hy - 20, 7, 20);
+        ctx.fillRect(hx + 3, hy - 20, 7, 20);
+        ctx.fillStyle = '#1e3a8a';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(hx - 15, hy - 56, 30, 38, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(hx - 15, hy - 26, 30, 4.5);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.arc(hx, hy - 68, 12.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(hx + 1, hy - 70, 9, 4);
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.moveTo(hx - 3, hy - 80);
+        ctx.quadraticCurveTo(hx - 16, hy - 88 + capeWave * 0.5, hx - 21, hy - 72);
+        ctx.quadraticCurveTo(hx - 9, hy - 74, hx - 1, hy - 78);
+        ctx.closePath();
+        ctx.fill();
         ctx.fillStyle = '#1d4ed8';
-        ctx.beginPath();
-        ctx.roundRect(hx - 18, hy - 54, 36, 42, 8);
-        ctx.fill();
-        ctx.fillStyle = '#fde68a';
-        ctx.beginPath();
-        ctx.arc(hx, hy - 66, 13, 0, Math.PI * 2);
-        ctx.fill();
-        // Glowing golden Zeus spear/shield
         ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.moveTo(hx + 16, hy - 44);
+        ctx.arc(hx + 12, hy - 38, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 3.8;
+        ctx.beginPath();
+        ctx.moveTo(hx + 6, hy - 28);
         ctx.lineTo(hx + 46, hy - 74);
         ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(hx + 46, hy - 74);
+        ctx.lineTo(hx + 37, hy - 71);
+        ctx.lineTo(hx + 43, hy - 64);
+        ctx.closePath();
+        ctx.fill();
 
-        // Towering Molten-Bronze Olympian Titan on right
+        // COLOSSAL BRONZE-AND-MAGMA OLYMPIAN TITAN ON RIGHT
         ctx.save();
         if (bt.finished && bt.won) {
           const deadAngle = (bt.deathAnim || 1) * 1.46;
@@ -7862,28 +7933,156 @@
           ctx.translate(-438, -(h - 42));
         }
         const bx = 438 + (bt.bossHitAnim > 0 ? 10 : 0);
-        const by = h - 42 + Math.sin(t * 3.5) * 4;
-        ctx.fillStyle = bt.bossHitAnim > 0 ? '#fef08a' : '#7c2d12';
+        const by = h - 42 + Math.sin(t * 3.5) * 3.5;
+        const hitFlash = bt.bossHitAnim > 0;
+        const bronzeDark = hitFlash ? '#fef08a' : '#451a03';
+        const bronzeMid = hitFlash ? '#fef9c3' : '#92400e';
+        const bronzeLight = hitFlash ? '#ffffff' : '#d97706';
+        const veinCol = bt.furyTimer > 0 ? '#38bdf8' : '#fb923c';
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
         ctx.beginPath();
-        ctx.roundRect(bx - 52, by - 122, 104, 118, 20);
+        ctx.ellipse(bx, h - 40, 62, 9, 0, 0, Math.PI * 2);
         ctx.fill();
-        // Molten glowing chest veins
-        ctx.strokeStyle = bt.furyTimer > 0 ? '#38bdf8' : '#fb923c';
+
+        // Towering Olympian Thunder-Hammer
+        ctx.save();
+        ctx.translate(bx - 52, by - 88);
+        ctx.rotate(-0.22 + Math.sin(t * 3.5) * 0.04);
+        ctx.fillStyle = '#78350f';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(-4, -56, 8, 134);
+        ctx.strokeRect(-4, -56, 8, 134);
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.roundRect(-24, -74, 48, 26, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = veinCol;
+        ctx.beginPath();
+        ctx.arc(0, -61, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Greaves
+        ctx.fillStyle = bronzeDark;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(bx - 38, by - 46, 28, 46, 6);
+        ctx.roundRect(bx + 10, by - 46, 28, 46, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = bronzeLight;
+        ctx.beginPath();
+        ctx.arc(bx - 24, by - 26, 7, 0, Math.PI * 2);
+        ctx.arc(bx + 24, by - 26, 7, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crimson & Gold Pteruges War-Kilt
+        ctx.fillStyle = '#7f1d1d';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(bx - 44, by - 58, 88, 22, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Sculpted Bronze Cuirass
+        ctx.fillStyle = bronzeMid;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(bx - 52, by - 118);
+        ctx.lineTo(bx + 52, by - 118);
+        ctx.lineTo(bx + 42, by - 56);
+        ctx.lineTo(bx - 42, by - 56);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Magma/Aether Fissures & Core Crystal
+        ctx.strokeStyle = veinCol;
         ctx.lineWidth = 3.5;
         ctx.beginPath();
-        ctx.moveTo(bx - 26, by - 96);
-        ctx.lineTo(bx, by - 64);
-        ctx.lineTo(bx + 26, by - 96);
+        ctx.moveTo(bx - 30, by - 104);
+        ctx.lineTo(bx - 8, by - 84);
+        ctx.lineTo(bx - 22, by - 66);
+        ctx.moveTo(bx + 30, by - 104);
+        ctx.lineTo(bx + 8, by - 84);
+        ctx.lineTo(bx + 22, by - 66);
         ctx.stroke();
-        // Titan horned head & glowing eyes
-        ctx.fillStyle = bt.bossHitAnim > 0 ? '#fffbeb' : '#9a3412';
+        ctx.fillStyle = '#fef08a';
         ctx.beginPath();
-        ctx.arc(bx, by - 134, 24, 0, Math.PI * 2);
+        ctx.moveTo(bx, by - 96);
+        ctx.lineTo(bx + 11, by - 84);
+        ctx.lineTo(bx, by - 70);
+        ctx.lineTo(bx - 11, by - 84);
+        ctx.closePath();
         ctx.fill();
+
+        // Spiked Pauldrons
+        for (const side of [-1, 1]) {
+          const sx = bx + side * 52;
+          const sy = by - 110;
+          ctx.fillStyle = bronzeLight;
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 20, Math.PI * 0.9, Math.PI * 0.1);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.moveTo(sx + side * 8, sy - 14);
+          ctx.lineTo(sx + side * 24, sy - 28);
+          ctx.lineTo(sx + side * 16, sy - 6);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Horned Corinthian War-Helm
+        ctx.fillStyle = bronzeMid;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(bx, by - 136, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(bx - 6, by - 159);
+        ctx.quadraticCurveTo(bx + 14, by - 178, bx + 28, by - 148);
+        ctx.quadraticCurveTo(bx + 10, by - 154, bx + 4, by - 158);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.moveTo(bx - 20, by - 142);
+        ctx.quadraticCurveTo(bx - 42, by - 158, bx - 34, by - 174);
+        ctx.quadraticCurveTo(bx - 28, by - 156, bx - 16, by - 148);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(bx + 20, by - 142);
+        ctx.quadraticCurveTo(bx + 42, by - 158, bx + 34, by - 174);
+        ctx.quadraticCurveTo(bx + 28, by - 156, bx + 16, by - 148);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(bx - 14, by - 141, 28, 7);
+        ctx.fillRect(bx - 3, by - 134, 6, 14);
         ctx.fillStyle = bt.furyTimer > 0 ? '#7dd3fc' : '#fef08a';
         ctx.beginPath();
-        ctx.arc(bx - 8, by - 137, 4.5, 0, Math.PI * 2);
-        ctx.arc(bx + 8, by - 137, 4.5, 0, Math.PI * 2);
+        ctx.arc(bx - 8, by - 137.5, 4.2, 0, Math.PI * 2);
+        ctx.arc(bx + 8, by - 137.5, 4.2, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.restore();
