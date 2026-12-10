@@ -5857,19 +5857,6 @@
       this.playSfx('select');
       this.ui.setupNoFog = !this.ui.setupNoFog;
       this.state.noFog = this.ui.setupNoFog;
-      if (
-        canAct &&
-        !this.recap.active &&
-        !this.ui.passCurtainFor &&
-        ENGINE.canCraftGeneral &&
-        ENGINE.canCraftGeneral(this.state, viewer.id)
-      ) {
-        const noticeKey = `${this.state.turn}_${viewer.id}`;
-        if (this._lastPromoteGeneralNoticeKey !== noticeKey) {
-          this._lastPromoteGeneralNoticeKey = noticeKey;
-          this.showPromoteGeneralNotice(viewer.id);
-        }
-      }
       this.updateBattleSetupBar();
       this.showToast(
         this.ui.setupNoFog
@@ -6061,6 +6048,20 @@
         genBtn.textContent = `👑 General (${viewer.platoonsBuilt}/${DATA.GENERAL_UNLOCK_PLATOONS})`;
         genBtn.disabled = true;
         genBtn.classList.remove('glow-gold');
+      }
+
+      if (
+        canAct &&
+        !this.recap.active &&
+        !this.ui.passCurtainFor &&
+        ENGINE.canCraftGeneral &&
+        ENGINE.canCraftGeneral(this.state, viewer.id)
+      ) {
+        const noticeKey = `${this.state.turn}_${viewer.id}`;
+        if (this._lastPromoteGeneralNoticeKey !== noticeKey) {
+          this._lastPromoteGeneralNoticeKey = noticeKey;
+          this.showPromoteGeneralNotice(viewer.id);
+        }
       }
 
       // Online room pill
@@ -7335,7 +7336,10 @@
       };
 
       document.querySelectorAll('.modal-close').forEach((btn) => {
-        btn.onclick = () => btn.closest('.modal-backdrop').classList.add('hidden');
+        btn.onclick = () => {
+          btn.closest('.modal-backdrop').classList.add('hidden');
+          if (this.state) this.updateAllHUD();
+        };
       });
 
       document.querySelectorAll('.side-tab').forEach((tab) => {
