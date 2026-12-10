@@ -74,7 +74,7 @@ export const PROMPTS = [
     category: 'Section 3 — Major Milestone (Pre-Ledger Victory, Universal)',
     aspectRatio: '16:9',
     prompt:
-      'Hyper-realistic grand historical oil painting (no specific faction markings, heraldry, or insignia — universal across all factions) of triumphant medieval warriors raising gleaming golden war standards atop a sunlit mountain citadel overlooking a vast conquered realm of valleys and rivers at golden hour, dramatic sunbeams breaking through parted storm clouds, epic painterly realism, zero text, no words, no letters.',
+      'Hyper-realistic grand historical oil painting with NO people, NO humans, NO silhouettes, and NO specific faction markings, heraldry, or insignia — completely universal across all civilizations: a magnificent royal victory treasure hoard overflowing with gleaming gold coins, jeweled golden chalices, ruby-and-emerald encrusted ornaments, and a radiant golden imperial crown resting atop an ornate gilded chest on sunlit marble steps inside a grand stone mountain citadel overlook, warm golden-hour sunbeams streaming through parted storm clouds and tall stone arches, dramatic painterly realism, zero text, no words, no letters.',
   },
   {
     id: 'defeat_banner',

@@ -1,7 +1,622 @@
-<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>Popup Art Audit</title>
-<style>body{margin:0;padding:24px;font-family:system-ui,sans-serif;background:#0b0f19;color:#e2e8f0}h2{color:#facc15;font-size:15px;border-bottom:1px solid #1e293b;padding-bottom:6px;margin-top:24px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}.card{background:#131a2a;border:1px solid #243047;border-radius:10px;overflow:hidden}.frame{aspect-ratio:16/10;background:#070a12;display:flex;align-items:center;justify-content:center;position:relative}.frame img{width:100%;height:100%;object-fit:cover}.tag{position:absolute;top:6px;right:6px;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:#0f172a;color:#4ade80}.warn{color:#fbbf24}.miss{color:#f87171}.meta{padding:8px 10px;font-size:12px}.path{color:#94a3b8;font-size:11px;font-family:monospace}</style>
-</head><body><h1 style="margin:0;color:#fde68a">Popup Art Audit</h1><div id="app"></div><script>
-const G=[["Cutscenes & Gaps",[["Capital Captured","assets/events/capital_capture.jpg","JPG"],["Village Captured","assets/events/village_captured.jpg","JPG"],["King Jailed","assets/events/king_jailed.jpg","JPG"],["King Transferred","assets/events/king_transferred.jpg","JPG"],["King Rescued (SVG)",null,"SVG"],["General Fallen (SVG)",null,"SVG"],["Horde Raid (Placeholder)","assets/splash-bg.jpg","PLACEHOLDER"]]],["Remaining Needed to Generate (17)",[["Pre-Ledger Victory (Generic, All Factions)","assets/events/victory_banner.jpg","NEEDED"],["Pre-Ledger Defeat (Generic, All Factions)","assets/events/defeat_banner.jpg","NEEDED"],["King Rescued","assets/events/king_rescued.jpg","NEEDED"],["General Fallen","assets/events/general_dead.jpg","NEEDED"],["Plague","assets/events/plague.jpg","NEEDED"],["Famine","assets/events/famine.jpg","NEEDED"],["Nomad Horde Raid","assets/events/horde_raid.jpg","NEEDED"],["Pooped (Greeks)","assets/events/pooped_greeks.jpg","NEEDED"],["Pooped (Saxons)","assets/events/pooped_saxons.jpg","NEEDED"],["Pooped (Druids)","assets/events/pooped_druids.jpg","NEEDED"],["Pooped (Puebloans)","assets/events/pooped_puebloans.jpg","NEEDED"],["AWOL in Hawaii (Puebloans)","assets/events/rebellion_puebloans.jpg","NEEDED"],["Got Drunk (Romans)","assets/events/drunk_romans.jpg","NEEDED"],["Got Drunk (Greeks)","assets/events/drunk_greeks.jpg","NEEDED"],["Got Drunk (Saxons)","assets/events/drunk_saxons.jpg","NEEDED"],["Got Drunk (Druids)","assets/events/drunk_druids.jpg","NEEDED"],["Got Drunk (Puebloans)","assets/events/drunk_puebloans.jpg","NEEDED"]]],["Encounters & Cave",[["Gold Cave","assets/encounters/gold_cave.jpg","JPG"],["Shadow Cloak","assets/encounters/shadow_cloak.jpg","JPG"],["Evil Sprite","assets/encounters/evil_sprite.jpg","JPG"],["Demon Eagle","assets/encounters/demon_eagle.jpg","JPG"]]],["Relics & Wired Events",[["Alien Tech","assets/events/alien_tech.jpg","JPG"],["Phoenix Feather","assets/events/phoenix_feather.jpg","JPG"],["Fae Relic","assets/events/fae_relic.jpg","JPG"],["Starfall Meteor","assets/events/starfall_meteor.jpg","JPG"],["Chrono Portal","assets/events/chrono_portal.jpg","JPG"],["Excalibur Denmark","assets/events/excalibur_denmark.jpg","JPG"],["Excalibur Romans","assets/events/excalibur_romans.jpg","JPG"],["Excalibur Greeks","assets/events/excalibur_greeks.jpg","JPG"],["Excalibur Saxons","assets/events/excalibur_saxons.jpg","JPG"],["Excalibur Druids","assets/events/excalibur_druids.jpg","JPG"],["Excalibur Puebloans","assets/events/excalibur_puebloans.jpg","JPG"],["Pooped Denmark","assets/events/pooped_denmark.jpg","JPG"],["Pooped Romans","assets/events/pooped_romans.jpg","JPG"],["Rebellion Denmark","assets/events/rebellion_denmark.jpg","JPG"],["Rebellion Romans","assets/events/rebellion_romans.jpg","JPG"],["Rebellion Greeks","assets/events/rebellion_greeks.jpg","JPG"],["Rebellion Saxons","assets/events/rebellion_saxons.jpg","JPG"],["Rebellion Druids","assets/events/rebellion_druids.jpg","JPG"],["Drunk Denmark","assets/events/drunk_denmark.jpg","JPG"]]]];
-const app=document.getElementById("app");
-G.forEach(([sec,list])=>{app.insertAdjacentHTML("beforeend",`<h2>${sec}</h2><div class="grid">${list.map(([t,s,k])=>`<div class="card"><div class="frame"><span class="tag ${k!=="JPG"?"warn":""}">${k}</span>${s?`<img src="../public/${s}" onerror="this.outerHTML='<div style=color:#f87171;font-weight:700>MISSING</div>'">`:`<div style="color:#fbbf24;font-weight:700;font-size:12px">Inline SVG in app.js</div>`}</div><div class="meta"><div><b>${t}</b></div><div class="path">${s||"ui/app.js"}</div></div></div>`).join("")}</div>`);});
-</script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Realms of Command — Complete Popup &amp; Game Art Audit (51 / 51)</title>
+  <style>
+    :root {
+      --bg-deep: #0b0f17;
+      --bg-panel: #141b26;
+      --bg-card: #1b2432;
+      --border: #334155;
+      --border-soft: rgba(148, 163, 184, 0.2);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --gold: #facc15;
+      --emerald: #10b981;
+      --crimson: #ef4444;
+      --sky: #38bdf8;
+      --serif: Georgia, 'Palatino Linotype', serif;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at 18% 0%, rgba(234, 179, 8, 0.08), transparent 42%),
+        radial-gradient(circle at 85% 12%, rgba(56, 189, 248, 0.08), transparent 45%),
+        var(--bg-deep);
+      color: var(--text-main);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(11, 15, 23, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-soft);
+      padding: 14px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 18px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 18px;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .brand p {
+      margin: 3px 0 0;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .status-summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 99px;
+      background: #17202e;
+      border: 1px solid var(--border-soft);
+      color: #cbd5e1;
+      white-space: nowrap;
+    }
+
+    .pill.is-ok {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.4);
+      color: #6ee7b7;
+    }
+
+    .pill.is-err {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .controls-bar {
+      max-width: 1440px;
+      margin: 18px auto 0;
+      padding: 0 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+    }
+
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .f-btn {
+      border: 1px solid var(--border-soft);
+      background: var(--bg-panel);
+      color: var(--text-muted);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+
+    .f-btn:hover { color: #f8fafc; border-color: #475569; }
+
+    .f-btn.is-active {
+      background: rgba(234, 179, 8, 0.18);
+      border-color: rgba(250, 204, 21, 0.5);
+      color: #fef08a;
+    }
+
+    .search-box {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-soft);
+      border-radius: 9px;
+      color: var(--text-main);
+      font-family: var(--sans);
+      font-size: 13px;
+      padding: 7px 12px;
+      min-width: 240px;
+      outline: none;
+    }
+
+    .search-box:focus { border-color: rgba(250, 204, 21, 0.55); }
+
+    main {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 18px 22px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+
+    .cat-section.hidden { display: none; }
+
+    .cat-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-soft);
+      margin-bottom: 14px;
+    }
+
+    .cat-header h2 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 18px;
+      color: var(--gold);
+    }
+
+    .cat-header span {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .art-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 15px;
+    }
+
+    .art-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 13px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+      cursor: pointer;
+    }
+
+    .art-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(250, 204, 21, 0.45);
+    }
+
+    .art-card.is-broken {
+      border-color: rgba(239, 68, 68, 0.65);
+    }
+
+    .thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #0d131d;
+      overflow: hidden;
+    }
+
+    .thumb-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .badge-top-left {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 99px;
+      background: rgba(11, 15, 23, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc;
+      backdrop-filter: blur(4px);
+    }
+
+    .badge-new {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 3px 7px;
+      border-radius: 99px;
+      background: rgba(234, 179, 8, 0.92);
+      color: #111827;
+    }
+
+    .card-body {
+      padding: 11px 13px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex: 1;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .card-trigger {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .card-meta {
+      margin-top: auto;
+      padding-top: 7px;
+      border-top: 1px solid rgba(148, 163, 184, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #7dd3fc;
+    }
+
+    .dim-tag {
+      color: #6ee7b7;
+      font-weight: 700;
+    }
+
+    .dim-tag.is-err { color: #fca5a5; }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(5, 8, 14, 0.9);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .lightbox.is-open { display: flex; }
+
+    .lightbox-inner {
+      max-width: 1040px;
+      width: 100%;
+      background: #161e2b;
+      border: 1px solid rgba(250, 204, 21, 0.42);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.75);
+    }
+
+    .lightbox-inner img {
+      width: 100%;
+      max-height: 74vh;
+      object-fit: contain;
+      background: #090d14;
+      display: block;
+    }
+
+    .lightbox-bar {
+      padding: 13px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .lightbox-bar h3 { margin: 0; font-size: 15px; color: #f8fafc; }
+    .lightbox-bar p { margin: 3px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .close-btn {
+      background: #283342;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>🎨 Realms of Command — Complete Game &amp; Popup Art Audit</h1>
+      <p>All 51 visual assets verified across popups, cutscenes, encounters, and factions (click any painting to inspect full size)</p>
+    </div>
+    <div class="status-summary">
+      <span id="pill-loaded" class="pill is-ok">Checking 51 images…</span>
+      <span id="pill-errors" class="pill">0 Missing</span>
+      <span class="pill">40 Events · 4 Encounters · 6 Factions · 1 Splash</span>
+    </div>
+  </header>
+
+  <div class="controls-bar">
+    <div class="filter-row" id="cat-filters">
+      <button class="f-btn is-active" data-cat="all" type="button">All Categories (51)</button>
+      <button class="f-btn" data-cat="outcome" type="button">Outcome Cutscenes (2)</button>
+      <button class="f-btn" data-cat="milestones" type="button">Conquest &amp; Royal Milestones (5)</button>
+      <button class="f-btn" data-cat="disasters" type="button">Disasters &amp; Raids (3)</button>
+      <button class="f-btn" data-cat="boons" type="button">Mythic Boons &amp; Relics (5)</button>
+      <button class="f-btn" data-cat="mishaps" type="button">Faction Mishaps &amp; Rebellions (24)</button>
+      <button class="f-btn" data-cat="encounters" type="button">Tile Encounters (4)</button>
+      <button class="f-btn" data-cat="factions" type="button">Factions &amp; Splash (7)</button>
+    </div>
+    <input id="search-input" class="search-box" type="search" placeholder="Filter by filename, faction, or event…" />
+  </div>
+
+  <main id="audit-main"></main>
+
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true">
+    <div class="lightbox-inner">
+      <img id="lb-img" src="" alt="" />
+      <div class="lightbox-bar">
+        <div>
+          <h3 id="lb-title"></h3>
+          <p id="lb-desc"></p>
+        </div>
+        <button id="lb-close" class="close-btn" type="button">Close (Esc)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const CATEGORIES = [
+        {
+          id: 'outcome',
+          title: '1. Pre-Ledger Match Outcome Cutscenes (2)',
+          subtitle: 'Generic non-faction paintings shown in #outcome-cutscene-modal immediately before the Option A Royal Ledger'
+        },
+        {
+          id: 'milestones',
+          title: '2. Conquest & Royal Milestones (5)',
+          subtitle: 'Universal event banners triggered when capturing settlements or capturing, transferring, or rescuing a Royal King'
+        },
+        {
+          id: 'disasters',
+          title: '3. Grim Disasters & Nomad Raids (3)',
+          subtitle: 'Universal catastrophe and raid event banners'
+        },
+        {
+          id: 'boons',
+          title: '4. Mythic Boons & Supernatural Relics (5)',
+          subtitle: 'Universal supernatural event banners (plus 6 faction-bespoke Excalibur variants below)'
+        },
+        {
+          id: 'mishaps',
+          title: '5. Faction-Bespoke Mishaps, Rebellions & Excalibur (24)',
+          subtitle: 'Tailored across all 6 realms: Denmark, Romans, Greeks, Druids, Saxons, and Puebloans'
+        },
+        {
+          id: 'encounters',
+          title: '6. Exploration & Boss Tile Encounters (4)',
+          subtitle: 'Popup paintings in public/assets/encounters/ for caves, sprites, cloaks, and demon eagle trials'
+        },
+        {
+          id: 'factions',
+          title: '7. Faction Portraits & Title Splash (7)',
+          subtitle: 'Realm key art in public/assets/factions/ plus the main title & fallback splash painting'
+        }
+      ];
+
+      const ITEMS = [
+        // 1. Outcome Cutscenes
+        { cat: 'outcome', title: 'Pre-Ledger Victory Banner', path: 'events/victory_banner.jpg', tag: 'Generic · All Factions', isNew: true, trigger: 'playOutcomeCutscene(true) — Triumph over the realm before Option A Royal Ledger.' },
+        { cat: 'outcome', title: 'Pre-Ledger Defeat Banner', path: 'events/defeat_banner.jpg', tag: 'Generic · All Factions', isNew: true, trigger: 'playOutcomeCutscene(false) — Fallen empire cutscene before Option A Royal Ledger.' },
+
+        // 2. Milestones
+        { cat: 'milestones', title: 'Capital Captured', path: 'events/capital_capture.jpg', tag: 'Universal', isNew: false, trigger: 'Triggered when an enemy capital city is conquered.' },
+        { cat: 'milestones', title: 'Village Captured', path: 'events/village_captured.jpg', tag: 'Universal', isNew: false, trigger: 'Triggered when a neutral or rival village is claimed.' },
+        { cat: 'milestones', title: 'Royal King Jailed', path: 'events/king_jailed.jpg', tag: 'Universal · Regicide', isNew: false, trigger: 'Triggered when a rival King is captured and imprisoned.' },
+        { cat: 'milestones', title: 'Imprisoned King Transferred', path: 'events/king_transferred.jpg', tag: 'Universal', isNew: false, trigger: 'Triggered when a jailed King changes captor.' },
+        { cat: 'milestones', title: 'Royal King Rescued', path: 'events/king_rescued.jpg', tag: 'Universal', isNew: true, trigger: 'Triggered when an allied force liberates their captured King.' },
+
+        // 3. Disasters & Raids
+        { cat: 'disasters', title: 'Plague Outbreak', path: 'events/plague.jpg', tag: 'Universal Disaster', isNew: true, trigger: 'Triggered on pestilence / plague supernatural event.' },
+        { cat: 'disasters', title: 'Severe Famine', path: 'events/famine.jpg', tag: 'Universal Disaster', isNew: true, trigger: 'Triggered on crop failure / famine event.' },
+        { cat: 'disasters', title: 'Nomad Horde Raid', path: 'events/horde_raid.jpg', tag: 'Universal Raid', isNew: true, trigger: 'Triggered when wandering raiders strike settlements or armies.' },
+
+        // 4. Mythic Boons & Relics
+        { cat: 'boons', title: 'Chrono-Portal Anomaly', path: 'events/chrono_portal.jpg', tag: 'Universal Boon', isNew: false, trigger: 'Triggered on Chrono-Boots / time-rift supernatural event.' },
+        { cat: 'boons', title: 'Starfall Meteor', path: 'events/starfall_meteor.jpg', tag: 'Universal Boon', isNew: false, trigger: 'Triggered on Starfall Aegis / meteor strike event.' },
+        { cat: 'boons', title: 'Fae Forest Blessing', path: 'events/fae_relic.jpg', tag: 'Universal Boon', isNew: false, trigger: 'Triggered on Fae Blessing supernatural relic event.' },
+        { cat: 'boons', title: 'Phoenix Feather', path: 'events/phoenix_feather.jpg', tag: 'Universal Boon', isNew: false, trigger: 'Triggered on Phoenix Feather resurrection / rebirth boon.' },
+        { cat: 'boons', title: 'Ancient Alien Tech', path: 'events/alien_tech.jpg', tag: 'Universal Boon', isNew: false, trigger: 'Triggered on enigmatic monolith / alien artifact discovery.' },
+
+        // 5. Faction-Bespoke (General Dead + 6 Excalibur + 6 Rebellion + 6 Pooped + 6 Drunk = 25 -> 24 bespoke + general_dead)
+        { cat: 'mishaps', title: 'Commander / General Slain', path: 'events/general_dead.jpg', tag: 'Universal Milestone', isNew: true, trigger: 'Triggered when a faction General falls in battle.' },
+        { cat: 'mishaps', title: 'Excalibur — Denmark', path: 'events/excalibur_denmark.jpg', tag: '🪓 Denmark', isNew: false, trigger: 'Denmark discovers the mythic blade.' },
+        { cat: 'mishaps', title: 'Excalibur — Romans', path: 'events/excalibur_romans.jpg', tag: '🦅 Romans', isNew: false, trigger: 'Roman Empire discovers the mythic blade.' },
+        { cat: 'mishaps', title: 'Excalibur — Greeks', path: 'events/excalibur_greeks.jpg', tag: '⚡ Greeks', isNew: false, trigger: 'Greek City-States discover the mythic blade.' },
+        { cat: 'mishaps', title: 'Excalibur — Druids', path: 'events/excalibur_druids.jpg', tag: '🌿 Druids', isNew: false, trigger: 'Emerald Druids discover the mythic blade.' },
+        { cat: 'mishaps', title: 'Excalibur — Saxons', path: 'events/excalibur_saxons.jpg', tag: '🏹 Saxons', isNew: false, trigger: 'Saxon Realm discovers the mythic blade.' },
+        { cat: 'mishaps', title: 'Excalibur — Puebloans', path: 'events/excalibur_puebloans.jpg', tag: '☀️ Puebloans', isNew: false, trigger: 'Puebloan Confederacy discovers the mythic blade.' },
+
+        { cat: 'mishaps', title: 'Peasant Rebellion — Denmark', path: 'events/rebellion_denmark.jpg', tag: '🪓 Denmark', isNew: false, trigger: 'Civil uprising event for Denmark.' },
+        { cat: 'mishaps', title: 'Plebeian Rebellion — Romans', path: 'events/rebellion_romans.jpg', tag: '🦅 Romans', isNew: false, trigger: 'Civil uprising event for Romans.' },
+        { cat: 'mishaps', title: 'Civic Rebellion — Greeks', path: 'events/rebellion_greeks.jpg', tag: '⚡ Greeks', isNew: false, trigger: 'Civil uprising event for Greeks.' },
+        { cat: 'mishaps', title: 'Grove Rebellion — Druids', path: 'events/rebellion_druids.jpg', tag: '🌿 Druids', isNew: false, trigger: 'Civil uprising event for Druids.' },
+        { cat: 'mishaps', title: 'Shire Rebellion — Saxons', path: 'events/rebellion_saxons.jpg', tag: '🏹 Saxons', isNew: false, trigger: 'Civil uprising event for Saxons.' },
+        { cat: 'mishaps', title: 'Mesa Rebellion — Puebloans', path: 'events/rebellion_puebloans.jpg', tag: '☀️ Puebloans', isNew: true, trigger: 'Civil uprising event for Puebloans.' },
+
+        { cat: 'mishaps', title: 'Dysentery Mishap — Denmark', path: 'events/pooped_denmark.jpg', tag: '🪓 Denmark', isNew: false, trigger: 'Camp sickness mishap for Denmark.' },
+        { cat: 'mishaps', title: 'Dysentery Mishap — Romans', path: 'events/pooped_romans.jpg', tag: '🦅 Romans', isNew: false, trigger: 'Camp sickness mishap for Romans.' },
+        { cat: 'mishaps', title: 'Dysentery Mishap — Greeks', path: 'events/pooped_greeks.jpg', tag: '⚡ Greeks', isNew: true, trigger: 'Camp sickness mishap for Greeks.' },
+        { cat: 'mishaps', title: 'Dysentery Mishap — Druids', path: 'events/pooped_druids.jpg', tag: '🌿 Druids', isNew: true, trigger: 'Camp sickness mishap for Druids.' },
+        { cat: 'mishaps', title: 'Dysentery Mishap — Saxons', path: 'events/pooped_saxons.jpg', tag: '🏹 Saxons', isNew: true, trigger: 'Camp sickness mishap for Saxons.' },
+        { cat: 'mishaps', title: 'Dysentery Mishap — Puebloans', path: 'events/pooped_puebloans.jpg', tag: '☀️ Puebloans', isNew: true, trigger: 'Camp sickness mishap for Puebloans.' },
+
+        { cat: 'mishaps', title: 'Drunken Revelry — Denmark', path: 'events/drunk_denmark.jpg', tag: '🪓 Denmark', isNew: false, trigger: 'Tavern / mead hall mishap for Denmark.' },
+        { cat: 'mishaps', title: 'Drunken Revelry — Romans', path: 'events/drunk_romans.jpg', tag: '🦅 Romans', isNew: true, trigger: 'Wine-hall revelry mishap for Romans.' },
+        { cat: 'mishaps', title: 'Drunken Revelry — Greeks', path: 'events/drunk_greeks.jpg', tag: '⚡ Greeks', isNew: true, trigger: 'Symposium wine mishap for Greeks.' },
+        { cat: 'mishaps', title: 'Drunken Revelry — Druids', path: 'events/drunk_druids.jpg', tag: '🌿 Druids', isNew: true, trigger: 'Fermented brew mishap for Druids.' },
+        { cat: 'mishaps', title: 'Drunken Revelry — Saxons', path: 'events/drunk_saxons.jpg', tag: '🏹 Saxons', isNew: true, trigger: 'Ale-hall revelry mishap for Saxons.' },
+        { cat: 'mishaps', title: 'Drunken Revelry — Puebloans', path: 'events/drunk_puebloans.jpg', tag: '☀️ Puebloans', isNew: true, trigger: 'Ceremonial feast mishap for Puebloans.' },
+
+        // 6. Tile Encounters
+        { cat: 'encounters', title: 'Treasure Gold Cave', path: 'encounters/gold_cave.jpg', tag: 'Cave D6 Roll', isNew: false, trigger: 'resolveCaveRoll() — Cave exploration D6 encounter popup.' },
+        { cat: 'encounters', title: 'Mischievous Evil Sprite', path: 'encounters/evil_sprite.jpg', tag: 'D20 Encounter', isNew: false, trigger: 'resolveEncounter() — Forest/wilderness sprite encounter.' },
+        { cat: 'encounters', title: 'Shadow Cloak Ambush', path: 'encounters/shadow_cloak.jpg', tag: 'D20 Encounter', isNew: false, trigger: 'resolveEncounter() — Cloaked figure wilderness encounter.' },
+        { cat: 'encounters', title: 'Demon Eagle Boss Trial', path: 'encounters/demon_eagle.jpg', tag: 'Boss Trial', isNew: false, trigger: 'resolveBossTrial() — Mythic Demon Eagle guardian boss popup.' },
+
+        // 7. Factions & Splash
+        { cat: 'factions', title: 'Kingdom of Denmark', path: 'factions/denmark.jpg', tag: '🪓 Faction Art', isNew: false, trigger: 'Setup card, codex, and diplomacy portrait for Denmark.' },
+        { cat: 'factions', title: 'Roman Empire', path: 'factions/romans.jpg', tag: '🦅 Faction Art', isNew: false, trigger: 'Setup card, codex, and diplomacy portrait for Romans.' },
+        { cat: 'factions', title: 'Greek City-States', path: 'factions/greeks.jpg', tag: '⚡ Faction Art', isNew: false, trigger: 'Setup card, codex, and diplomacy portrait for Greeks.' },
+        { cat: 'factions', title: 'Emerald Druids', path: 'factions/druids.jpg', tag: '🌿 Faction Art', isNew: false, trigger: 'Setup card, codex, and diplomacy portrait for Druids.' },
+        { cat: 'factions', title: 'Saxon Realm', path: 'factions/saxons.jpg', tag: '🏹 Faction Art', isNew: false, trigger: 'Setup card, codex, and diplomacy portrait for Saxons.' },
+        { cat: 'factions', title: 'Puebloan Confederacy', path: 'factions/puebloans.jpg', tag: '☀️ Faction Art', isNew: false, trigger: 'Setup card, codex, and diplomacy portrait for Puebloans.' },
+        { cat: 'factions', title: 'Main Splash & Fallback Canvas', path: 'splash-bg.jpg', tag: 'Title & Fallback', isNew: false, trigger: 'Main menu hero background and global fallback image.' }
+      ];
+
+      const main = document.getElementById('audit-main');
+      const pillLoaded = document.getElementById('pill-loaded');
+      const pillErrors = document.getElementById('pill-errors');
+      let loadedCount = 0;
+      let errorCount = 0;
+      let activeCat = 'all';
+      let searchTerm = '';
+
+      function updateCounters() {
+        pillLoaded.textContent = `${loadedCount} / ${ITEMS.length} Loaded`;
+        pillErrors.textContent = `${errorCount} Missing`;
+        pillErrors.className = errorCount > 0 ? 'pill is-err' : 'pill is-ok';
+      }
+
+      function render() {
+        main.innerHTML = '';
+        loadedCount = 0;
+        errorCount = 0;
+
+        CATEGORIES.forEach((cat) => {
+          const catItems = ITEMS.filter((it) => {
+            if (it.cat !== cat.id) return false;
+            if (activeCat !== 'all' && activeCat !== cat.id) return false;
+            if (!searchTerm) return true;
+            const hay = `${it.title} ${it.path} ${it.tag} ${it.trigger}`.toLowerCase();
+            return hay.includes(searchTerm);
+          });
+
+          if (!catItems.length) return;
+
+          const sec = document.createElement('section');
+          sec.className = 'cat-section';
+          sec.innerHTML = `
+            <div class="cat-header">
+              <h2>${cat.title}</h2>
+              <span>${cat.subtitle}</span>
+            </div>
+            <div class="art-grid"></div>
+          `;
+          const grid = sec.querySelector('.art-grid');
+
+          catItems.forEach((item) => {
+            const src = `../public/assets/${item.path}`;
+            const card = document.createElement('article');
+            card.className = 'art-card';
+            card.innerHTML = `
+              <div class="thumb-wrap">
+                <img src="${src}" alt="${item.title}" loading="lazy" />
+                <span class="badge-top-left">${item.tag}</span>
+                ${item.isNew ? '<span class="badge-new">New Batch</span>' : ''}
+              </div>
+              <div class="card-body">
+                <div class="card-title"><span>${item.title}</span></div>
+                <div class="card-trigger">${item.trigger}</div>
+                <div class="card-meta">
+                  <span>assets/${item.path}</span>
+                  <span class="dim-tag">Loading…</span>
+                </div>
+              </div>
+            `;
+
+            const img = card.querySelector('img');
+            const dimTag = card.querySelector('.dim-tag');
+
+            img.addEventListener('load', () => {
+              loadedCount += 1;
+              dimTag.textContent = `${img.naturalWidth}×${img.naturalHeight}`;
+              updateCounters();
+            });
+
+            img.addEventListener('error', () => {
+              errorCount += 1;
+              card.classList.add('is-broken');
+              dimTag.textContent = 'MISSING';
+              dimTag.classList.add('is-err');
+              updateCounters();
+            });
+
+            card.addEventListener('click', () => {
+              document.getElementById('lb-img').src = src;
+              document.getElementById('lb-title').textContent = `${item.title} (${item.tag})`;
+              document.getElementById('lb-desc').textContent = `public/assets/${item.path} — ${item.trigger}`;
+              document.getElementById('lightbox').classList.add('is-open');
+            });
+
+            grid.appendChild(card);
+          });
+
+          main.appendChild(sec);
+        });
+      }
+
+      document.querySelectorAll('#cat-filters .f-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeCat = btn.getAttribute('data-cat');
+          document.querySelectorAll('#cat-filters .f-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+          render();
+        });
+      });
+
+      document.getElementById('search-input').addEventListener('input', (e) => {
+        searchTerm = e.target.value.trim().toLowerCase();
+        render();
+      });
+
+      const lb = document.getElementById('lightbox');
+      document.getElementById('lb-close').addEventListener('click', () => lb.classList.remove('is-open'));
+      lb.addEventListener('click', (e) => { if (e.target === lb) lb.classList.remove('is-open'); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lb.classList.remove('is-open'); });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
