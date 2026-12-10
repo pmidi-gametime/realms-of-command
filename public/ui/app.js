@@ -2402,6 +2402,14 @@
       modal.classList.remove('hidden');
     },
 
+    hasActiveOverworldHordeAnim() {
+      if (!this.renderer || !Array.isArray(this.renderer.animations)) return false;
+      const now = this.renderer.time || 0;
+      return this.renderer.animations.some(
+        (a) => a && a.evt && a.evt.type === 'horde_raid' && (now - a.start) < (a.duration || 5.4)
+      );
+    },
+
     checkPendingHordeRaids() {
       if (!this.state || this.state.winnerId || this.recap.active || this.ui.passCurtainFor || this.hordeModalActive || this.supernaturalActive) return false;
       if (!this.state.pendingHordeRaids || this.state.pendingHordeRaids.length === 0) return false;
@@ -2411,6 +2419,27 @@
 
       const raid = this.state.pendingHordeRaids.find((r) => !(r.seenByPlayer && r.seenByPlayer[curr.id]));
       if (!raid) return false;
+
+      // Wait until the overworld horse-stampede animation finishes + 1.0s beat before opening the minigame!
+      if (this.hasActiveOverworldHordeAnim() || this._hordePostAnimDelayPending) {
+        if (!this._hordeAnimWaitTimer && !this._hordePostAnimDelayPending) {
+          this._hordeAnimWaitTimer = setInterval(() => {
+            if (!this.hasActiveOverworldHordeAnim()) {
+              clearInterval(this._hordeAnimWaitTimer);
+              this._hordeAnimWaitTimer = null;
+              this._hordePostAnimDelayPending = true;
+              setTimeout(() => {
+                this._hordePostAnimDelayPending = false;
+                if (this.state && !this.state.winnerId && !this.hordeModalActive) {
+                  this.checkPendingHordeRaids();
+                }
+              }, 1000);
+            }
+          }, 120);
+        }
+        return true;
+      }
+
       this.openHordeRaidModal(raid, curr.id);
       return true;
     },
@@ -10319,10 +10348,15 @@
 
       if (action === 'horde_raid') {
         const targets = units.slice(0, 2);
-        const victims = (targets.length > 0 ? targets : [{ id: 'tl_unit_1', name: 'Vanguard Shieldwall', hp: 20, maxHp: 20 }]).map((u, idx) => ({
+        const centerUnit = targets[0] || { id: 'tl_unit_1', name: 'Vanguard Shieldwall', x: 0, y: 0, hp: 20, maxHp: 20 };
+        const cx = centerUnit.x || 0;
+        const cy = centerUnit.y || 0;
+        const victims = (targets.length > 0 ? targets : [centerUnit]).map((u, idx) => ({
           unitId: u.id,
           ownerId: p1.id,
           name: u.name,
+          x: u.x ?? cx,
+          y: u.y ?? cy,
           baseDamage: idx === 0 ? 12 : 8,
           damage: idx === 0 ? 12 : 8,
           afterHp: Math.max(1, (u.hp || 20) - (idx === 0 ? 12 : 8)),
@@ -10341,7 +10375,44 @@
           victims,
           targetPlayerId: p1.id,
         };
-        this.openHordeRaidModal(raid, p1.id);
+
+        // Play the 5.4s overworld horse stampede across the map first, pause 1.0s, then launch the parry minigame
+        const riders = Array.from({ length: 8 }, (_, idx) => {
+          const laneOffset = (idx - 3.5) * 1.15;
+          return {
+            fromX: cx - 7 + (idx % 2) * 0.6,
+            fromY: cy + laneOffset - 1.5,
+            toX: cx + 7,
+            toY: cy + laneOffset + 1.5,
+            delay: idx * 0.14,
+            hit: idx < victims.length,
+          };
+        });
+        this.renderer.centerOnTile(cx, cy, true);
+        this.playSfx('horn');
+        this.showToast('🐎 Steppe Iron-Wolf Horde stampeding across the overworld...', 'error');
+        this.renderer.spawnAnimation({
+          type: 'horde_raid',
+          color: '#b91c1c',
+          accent: '#facc15',
+          riders,
+        }, 5.4);
+
+        if (this._hordeAnimWaitTimer) {
+          clearInterval(this._hordeAnimWaitTimer);
+          this._hordeAnimWaitTimer = null;
+        }
+        this._hordeAnimWaitTimer = setInterval(() => {
+          if (!this.hasActiveOverworldHordeAnim()) {
+            clearInterval(this._hordeAnimWaitTimer);
+            this._hordeAnimWaitTimer = null;
+            setTimeout(() => {
+              if (!this.hordeModalActive) {
+                this.openHordeRaidModal(raid, p1.id);
+              }
+            }, 1000);
+          }
+        }, 120);
         return;
       }
 
