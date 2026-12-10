@@ -10376,16 +10376,23 @@
           targetPlayerId: p1.id,
         };
 
-        // Play the 5.4s overworld horse stampede across the map first, pause 1.0s, then launch the parry minigame
-        const riders = Array.from({ length: 8 }, (_, idx) => {
-          const laneOffset = (idx - 3.5) * 1.1;
+        // Authentic engine wide-map scattered stampede across the entire overworld!
+        const angle = Math.random() * Math.PI * 2;
+        const ux = Math.cos(angle);
+        const uy = Math.sin(angle);
+        const px = -uy;
+        const py = ux;
+        const halfSweep = 16;
+        const laneSpacing = 1.95;
+        const riders = Array.from({ length: 7 }, (_, i) => {
+          const laneOffset = (i - 3) * laneSpacing + (Math.random() - 0.5) * 0.65;
           return {
-            startX: cx - 8 + (idx % 2) * 0.7,
-            startY: cy + laneOffset - 1.5,
-            endX: cx + 8,
-            endY: cy + laneOffset + 1.5,
-            delay: idx * 0.045,
-            lane: idx,
+            startX: Math.round(cx - ux * halfSweep + px * laneOffset),
+            startY: Math.round(cy - uy * halfSweep + py * laneOffset),
+            endX: Math.round(cx + ux * halfSweep + px * laneOffset),
+            endY: Math.round(cy + uy * halfSweep + py * laneOffset),
+            lane: i,
+            delay: (i % 3) * 0.06 + Math.random() * 0.05,
           };
         });
         this.renderer.centerOnTile(cx, cy, true);
