@@ -6337,11 +6337,13 @@
         const obj = tile.objective ? DATA.OBJECTIVES[tile.objective] : null;
         const owner = tile.ownerId ? ENGINE.getPlayer(this.state, tile.ownerId) : null;
         const prisoners = wid === 'overworld' && tile.objective === 'capital' ? ENGINE.getJailedKingsAt(this.state, x, y) : [];
+        const viewerPlayer = ENGINE.getPlayer(this.state, viewerId) || ENGINE.getCurrentPlayer(this.state);
         const canEnlistHere =
           wid === 'overworld' &&
           !isSpec &&
           this.isMyTurnToControl() &&
-          tile.ownerId === ENGINE.getCurrentPlayer(this.state).id &&
+          viewerPlayer &&
+          tile.ownerId === viewerPlayer.id &&
           (tile.objective === 'capital' || tile.objective === 'village');
         const hasAliveGenHere = owner ? Boolean(ENGINE.getPlayerGeneral(this.state, owner.id)) : false;
         const genCdHere = owner ? (owner.generalCooldown || 0) : 0;
@@ -6371,7 +6373,7 @@
           ${wid === 'overworld' && tile.objective === 'cave' ? `<div class="action-grid" style="margin-top:10px;"><button class="btn btn-sm btn-gold" id="act-tile-cave-info">⛏️ Cave Overview</button></div>` : ''}
           ${(() => {
             if (!canEnlistHere) return '';
-            const enlistCheck = this.canPlayerEnlistAny(viewer);
+            const enlistCheck = this.canPlayerEnlistAny(viewerPlayer);
             const enlistDisabled = !enlistCheck.ok;
             const enlistTitle = enlistDisabled ? this.escapeHtml(enlistCheck.reason) : 'Enlist a new platoon at this settlement';
             return `<div class="action-grid" style="margin-top:10px;"><button class="btn btn-sm btn-gold" id="act-tile-enlist" ${enlistDisabled ? 'disabled' : ''} title="${enlistTitle}">🛡️ Enlist Platoon Here</button>${genUnlockedHere ? `<button class="btn btn-sm btn-gold${canCraftGeneralHere ? ' glow-gold' : ''}" id="act-tile-general" ${!canCraftGeneralHere ? 'disabled' : ''}>${genHereLabel}</button>` : ''}</div>`;
