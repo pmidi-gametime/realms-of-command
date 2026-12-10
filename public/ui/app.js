@@ -6041,9 +6041,10 @@
 
     // ======================== HUD & INSPECTOR ========================
     getMinEnlistCost(player) {
-      if (!player || !DATA.UNIT_CLASSES) return 999;
+      const classes = (DATA && (DATA.CLASSES || DATA.UNIT_CLASSES)) || {};
+      if (!player) return 999;
       let minCost = Infinity;
-      for (const c of Object.values(DATA.UNIT_CLASSES)) {
+      for (const c of Object.values(classes)) {
         if (c.isKing || c.isGeneral || c.isGiant) continue;
         if (c.factionOnly && c.factionOnly !== player.factionId) continue;
         if (typeof c.cost === 'number' && c.cost < minCost) minCost = c.cost;
