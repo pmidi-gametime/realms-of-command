@@ -10318,13 +10318,27 @@
       }
 
       if (action === 'horde_raid') {
+        const targets = units.slice(0, 2);
+        const victims = (targets.length > 0 ? targets : [{ id: 'tl_unit_1', name: 'Vanguard Shieldwall', hp: 20, maxHp: 20 }]).map((u, idx) => ({
+          unitId: u.id,
+          ownerId: p1.id,
+          name: u.name,
+          baseDamage: idx === 0 ? 12 : 8,
+          damage: idx === 0 ? 12 : 8,
+          afterHp: Math.max(1, (u.hp || 20) - (idx === 0 ? 12 : 8)),
+          pendingDefense: true,
+        }));
         const raid = {
+          id: `tl_raid_${Date.now()}`,
+          tribeId: 'steppe_wolves',
           tribeName: 'Steppe Iron-Wolf Horde',
           icon: '🐎',
+          color: '#b91c1c',
+          accent: '#facc15',
           turn: st.turn || 5,
-          riderCount: 6,
-          flavor: 'Thundering hooves shake the frontier as mounted raiders charge across open ground!',
-          casualties: [],
+          riderCount: 14,
+          flavor: 'Thundering hooves shake the frontier as 14 mounted warbands charge your shieldwall! Time your parries as each rider enters the zone!',
+          victims,
           targetPlayerId: p1.id,
         };
         this.openHordeRaidModal(raid, p1.id);
