@@ -2565,37 +2565,53 @@
     return { ok: false, error: 'Unknown god power' };
   }
 
-  function getBatchSpawnTiles(state, playerId, anchorX, anchorY, maxCount) {
+  function isPassableLandSpawn(state, tx, ty) {
+    const tile = getTile(state, tx, ty, 'overworld');
+    if (!tile || !DATA.TERRAINS[tile.terrain] || !DATA.TERRAINS[tile.terrain].passable) return false;
+    if (tile.terrain === 'ocean' || tile.terrain === 'volcano') return false;
+    if (getUnitAt(state, tx, ty, 'overworld')) return false;
+    return true;
+  }
+
+  function findClosestSpawnTilesAround(state, anchorX, anchorY, maxCount, excludeSet) {
     const out = [];
-    const seen = new Set();
-    const addIfValid = (tx, ty) => {
+    const seen = excludeSet || new Set();
+    if (typeof anchorX !== 'number' || typeof anchorY !== 'number') return out;
+
+    const tryAdd = (tx, ty) => {
       if (out.length >= maxCount) return;
-      const key = `${tx},${ty}`;
-      if (seen.has(key)) return;
-      const tile = getTile(state, tx, ty, 'overworld');
-      if (!tile || !DATA.TERRAINS[tile.terrain] || !DATA.TERRAINS[tile.terrain].passable) return;
-      if (getUnitAt(state, tx, ty, 'overworld')) return;
-      seen.add(key);
+      const k = tileKey(tx, ty);
+      if (seen.has(k)) return;
+      if (!isPassableLandSpawn(state, tx, ty)) return;
+      seen.add(k);
       out.push({ x: tx, y: ty });
     };
 
-    if (typeof anchorX === 'number' && typeof anchorY === 'number') {
-      addIfValid(anchorX, anchorY);
-    }
-    for (const s of getEnlistSpawnTiles(state, playerId)) {
-      addIfValid(s.x, s.y);
-    }
-    if (typeof anchorX === 'number' && typeof anchorY === 'number') {
-      for (let rad = 1; rad <= 2; rad++) {
-        for (let dy = -rad; dy <= rad; dy++) {
-          for (let dx = -rad; dx <= rad; dx++) {
-            if (Math.max(Math.abs(dx), Math.abs(dy)) !== rad) continue;
-            addIfValid(anchorX + dx, anchorY + dy);
-          }
+    // 1. Center tile of chosen settlement first
+    tryAdd(anchorX, anchorY);
+    if (out.length >= maxCount) return out;
+
+    // 2. Expand outward ring by ring as far as needed, sorted by Euclidean distance
+    const maxRadius = Math.max(state.width || 40, state.height || 40);
+    for (let rad = 1; rad <= maxRadius && out.length < maxCount; rad++) {
+      const ring = [];
+      for (let dy = -rad; dy <= rad; dy++) {
+        for (let dx = -rad; dx <= rad; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== rad) continue;
+          ring.push({ x: anchorX + dx, y: anchorY + dy, d2: dx * dx + dy * dy });
         }
+      }
+      ring.sort((a, b) => a.d2 - b.d2);
+      for (const cell of ring) {
+        tryAdd(cell.x, cell.y);
+        if (out.length >= maxCount) break;
       }
     }
     return out;
+  }
+
+  function getBatchSpawnTiles(state, playerId, anchorX, anchorY, maxCount) {
+    return findClosestSpawnTilesAround(state, anchorX, anchorY, maxCount);
   }
 
   function getEnlistSpawnTiles(state, playerId) {
@@ -2603,30 +2619,20 @@
       (t) => DATA.OBJECTIVES[t.objective] && DATA.OBJECTIVES[t.objective].canEnlist
     );
     const valid = [];
-    const seen = {};
+    const seen = new Set();
 
     for (const base of owned) {
       const siteName = base.siteName || DATA.OBJECTIVES[base.objective].name;
       const baseKey = tileKey(base.x, base.y);
-      if (!getUnitAt(state, base.x, base.y)) {
-        const k = tileKey(base.x, base.y);
-        if (!seen[k]) {
-          seen[k] = true;
-          valid.push({ x: base.x, y: base.y, source: base.objective, siteName, baseKey });
-        }
-      } else {
-        // If base is occupied, allow spawning on an adjacent open passable land tile
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const nx = base.x + dx;
-          const ny = base.y + dy;
-          const nt = getTile(state, nx, ny);
-          const nk = tileKey(nx, ny);
-          if (nt && nt.terrain !== 'ocean' && nt.terrain !== 'volcano' && !getUnitAt(state, nx, ny) && !seen[nk]) {
-            seen[nk] = true;
-            valid.push({ x: nx, y: ny, source: base.objective, siteName, baseKey });
-            break;
-          }
-        }
+      const found = findClosestSpawnTilesAround(state, base.x, base.y, 1, seen);
+      if (found.length) {
+        valid.push({
+          x: found[0].x,
+          y: found[0].y,
+          source: base.objective,
+          siteName,
+          baseKey,
+        });
       }
     }
     return valid;
