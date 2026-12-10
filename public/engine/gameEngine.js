@@ -833,11 +833,13 @@
     return { ok: true, siteName: clean };
   }
 
-  function findOpenTileNear(state, cx, cy, worldId) {
+  function findOpenTileNear(state, cx, cy, worldId, excludeCenter) {
     const wid = worldId || 'overworld';
-    const center = getTile(state, cx, cy, wid);
-    if (center && DATA.TERRAINS[center.terrain] && DATA.TERRAINS[center.terrain].passable && !getUnitAt(state, cx, cy, wid)) {
-      return { x: cx, y: cy };
+    if (!excludeCenter) {
+      const center = getTile(state, cx, cy, wid);
+      if (center && DATA.TERRAINS[center.terrain] && DATA.TERRAINS[center.terrain].passable && !getUnitAt(state, cx, cy, wid)) {
+        return { x: cx, y: cy };
+      }
     }
     for (let rad = 1; rad <= 3; rad++) {
       for (let dy = -rad; dy <= rad; dy++) {
@@ -918,7 +920,7 @@
       MAP.ensureChunksAround(state, tile.targetX, tile.targetY, 6);
     }
 
-    const dest = findOpenTileNear(state, tile.targetX, tile.targetY, 'overworld');
+    const dest = findOpenTileNear(state, tile.targetX, tile.targetY, 'overworld', true);
     const prevUw = state.underworlds && state.underworlds[wid];
     unit.worldId = 'overworld';
     unit.x = dest.x;
@@ -950,7 +952,7 @@
     const uw = state.underworlds && state.underworlds[wid];
     const ex = entryX !== undefined ? entryX : unit.x;
     const ey = entryY !== undefined ? entryY : unit.y;
-    const dest = findOpenTileNear(state, ex, ey, 'overworld');
+    const dest = findOpenTileNear(state, ex, ey, 'overworld', true);
     unit.worldId = 'overworld';
     unit.x = dest.x;
     unit.y = dest.y;
@@ -1098,7 +1100,7 @@
       if (state.mapMode === 'expanding') {
         MAP.ensureChunksAround(state, em.targetX, em.targetY, 6);
       }
-      const dest = findOpenTileNear(state, em.targetX, em.targetY, 'overworld');
+      const dest = findOpenTileNear(state, em.targetX, em.targetY, 'overworld', true);
       u.worldId = 'overworld';
       u.x = dest.x;
       u.y = dest.y;
@@ -1740,8 +1742,7 @@
   }
 
   function findCaveExitTile(state, cx, cy) {
-    if (!getUnitAt(state, cx, cy)) return { x: cx, y: cy };
-    for (let rad = 1; rad <= 2; rad++) {
+    for (let rad = 1; rad <= 3; rad++) {
       for (let dy = -rad; dy <= rad; dy++) {
         for (let dx = -rad; dx <= rad; dx++) {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== rad) continue;
