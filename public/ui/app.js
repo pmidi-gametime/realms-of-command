@@ -7029,13 +7029,71 @@
       const splashNameForm = document.getElementById('splash-name-form');
       const splashNameBackBtn = document.getElementById('btn-splash-name-back');
 
+      // Track held 'T' + 'E' keys for secret War Lab Test Mode on "Enter War Council"
+      this._heldKeys = this._heldKeys || new Set();
+      if (!this._teKeyListenersBound) {
+        this._teKeyListenersBound = true;
+        window.addEventListener('keydown', (ev) => {
+          if (ev && ev.key) this._heldKeys.add(ev.key.toLowerCase());
+        });
+        window.addEventListener('keyup', (ev) => {
+          if (ev && ev.key) this._heldKeys.delete(ev.key.toLowerCase());
+        });
+        window.addEventListener('blur', () => {
+          this._heldKeys.clear();
+        });
+      }
+
       if (splashEnterBtn) {
         splashEnterBtn.onclick = (e) => {
           e.stopPropagation();
+          const isTestCombo = this._heldKeys && this._heldKeys.has('t') && this._heldKeys.has('e');
+          if (isTestCombo) {
+            this._heldKeys.clear();
+            this.playSfx('god_power');
+            this.openTestLab();
+            return;
+          }
           this.playSfx('select');
           this.openSplashNamePrompt();
         };
       }
+
+      const tlReopenBtn = document.getElementById('btn-war-lab-reopen');
+      if (tlReopenBtn) {
+        tlReopenBtn.onclick = () => {
+          this.playSfx('select');
+          this.openTestLab();
+        };
+      }
+      const tlSandboxMapBtn = document.getElementById('btn-tl-sandbox-map');
+      if (tlSandboxMapBtn) {
+        tlSandboxMapBtn.onclick = () => {
+          document.getElementById('test-lab-modal')?.classList.add('hidden');
+          document.getElementById('btn-war-lab-reopen')?.classList.remove('hidden');
+        };
+      }
+      const tlExitSplashBtn = document.getElementById('btn-tl-exit-splash');
+      if (tlExitSplashBtn) {
+        tlExitSplashBtn.onclick = () => {
+          this.testModeActive = false;
+          document.getElementById('test-lab-modal')?.classList.add('hidden');
+          document.getElementById('btn-war-lab-reopen')?.classList.add('hidden');
+          this.playSplashIntro(true);
+        };
+      }
+      const tlFactionSel = document.getElementById('tl-faction-select');
+      if (tlFactionSel) {
+        tlFactionSel.onchange = () => {
+          this.ensureTestLabSandbox(tlFactionSel.value, true);
+        };
+      }
+      document.querySelectorAll('.tl-launch-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const act = btn.dataset.tlAction;
+          if (act) this.runTestLabAction(act);
+        };
+      });
       if (splashEl) {
         splashEl.onclick = (e) => {
           if (!this.splashState.active) return;
@@ -10124,6 +10182,209 @@
       this.updateAllHUD();
       if (gDeaths.length > 0 || !this.checkPendingGeneralDeaths(onDone)) {
         if (onDone) onDone();
+      }
+    },
+
+
+    // ======================== SECRET DEVELOPER TEST MODE (WAR LAB) ========================
+    ensureTestLabSandbox(factionId, forceRebuild) {
+      const chosenFac = factionId || document.getElementById('tl-faction-select')?.value || 'denmark';
+      if (!forceRebuild && this.state && this.testModeActive && this.state.players && this.state.players[0]?.factionId === chosenFac) {
+        return;
+      }
+      const otherFactions = Object.keys(DATA.FACTIONS).filter((fid) => fid !== chosenFac);
+      const specs = [
+        { name: 'War Lab Tester', factionId: chosenFac, isBot: false },
+        { name: 'Bot Rival I', factionId: otherFactions[0] || 'romans', isBot: true },
+        { name: 'Bot Rival II', factionId: otherFactions[1] || 'greeks', isBot: true },
+      ];
+      const st = ENGINE.createMatch({
+        playerSpecs: specs,
+        mapMode: 'medium',
+        noFog: true,
+        autoPlaceCapitals: true,
+      });
+      if (st && st.players && st.players[0]) {
+        st.players[0].gold = 5000;
+        st.noFog = true;
+      }
+      this.testModeActive = true;
+      if (this.splashState && this.splashState.active) {
+        this.splashState.active = false;
+        this.splashState.introDone = true;
+        document.getElementById('splash-screen')?.classList.add('hidden');
+      }
+      document.getElementById('setup-modal')?.classList.add('hidden');
+      this.loadState(st, true);
+      document.getElementById('btn-war-lab-reopen')?.classList.remove('hidden');
+    },
+
+    openTestLab() {
+      const chosenFac = document.getElementById('tl-faction-select')?.value || 'denmark';
+      this.ensureTestLabSandbox(chosenFac, false);
+      document.getElementById('test-lab-modal')?.classList.remove('hidden');
+      document.getElementById('btn-war-lab-reopen')?.classList.remove('hidden');
+    },
+
+    runTestLabAction(action) {
+      const chosenFac = document.getElementById('tl-faction-select')?.value || 'denmark';
+      this.ensureTestLabSandbox(chosenFac, false);
+      const st = this.state;
+      const p1 = st.players[0];
+      const units = st.units.filter((u) => u.ownerId === p1.id && u.hp > 0);
+      const hero = units.find((u) => u.isGeneral) || units[0];
+      const labModal = document.getElementById('test-lab-modal');
+      const returnToLab = () => {
+        if (this.testModeActive) {
+          this.updateAllHUD();
+          labModal?.classList.remove('hidden');
+        }
+      };
+
+      if (action === 'cheat_gold') {
+        p1.gold += 5000;
+        st.noFog = true;
+        this.updateAllHUD();
+        this.showToast('💰 Granted +5,000g & disabled Fog of War!', 'success');
+        return;
+      }
+      if (action === 'cheat_regen') {
+        this.ensureTestLabSandbox(chosenFac, true);
+        this.showToast('🎲 Fresh sandbox match generated!', 'success');
+        return;
+      }
+
+      labModal?.classList.add('hidden');
+
+      if (action === 'boss_titan' || action === 'boss_hades' || action === 'boss_kraken') {
+        const type = action === 'boss_titan' ? 'titan' : action === 'boss_hades' ? 'hades' : 'kraken';
+        const trial = {
+          type,
+          unitId: hero ? hero.id : 'test_unit',
+          unitName: hero ? hero.name : 'War Lab Champion',
+          factionId: p1.factionId,
+          classId: hero ? hero.classId : 'vanguard',
+          x: hero ? hero.x : 0,
+          y: hero ? hero.y : 0,
+        };
+        this.openBossTrialModal(trial, returnToLab);
+        return;
+      }
+
+      if (action === 'cave_dungeon') {
+        const rangeIds = st.underworlds ? Object.keys(st.underworlds) : [];
+        const rid = rangeIds[0];
+        if (!rid || !hero) {
+          this.showToast('No mountain cavern on this seed — regenerating sandbox...', 'info');
+          this.ensureTestLabSandbox(chosenFac, true);
+          return this.runTestLabAction('cave_dungeon');
+        }
+        this.openCaveDungeon(hero.id, { tunnelRangeId: rid, fromSide: 'A' }, returnToLab);
+        return;
+      }
+
+      if (action === 'cave_d6') {
+        const job = {
+          playerId: p1.id,
+          unitId: hero ? hero.id : 'test_unit',
+          unitName: hero ? hero.name : 'Gold Miner Platoon',
+          factionId: p1.factionId,
+          classId: hero ? hero.classId : 'vanguard',
+          x: hero ? hero.x : 0,
+          y: hero ? hero.y : 0,
+          turnNumber: 2,
+          totalTurns: 2,
+          isFinalTurn: true,
+        };
+        this.openCaveRollModal(job, returnToLab);
+        return;
+      }
+
+      if (action === 'horde_raid') {
+        const raid = {
+          tribeName: 'Steppe Iron-Wolf Horde',
+          icon: '🐎',
+          turn: st.turn || 5,
+          riderCount: 6,
+          flavor: 'Thundering hooves shake the frontier as mounted raiders charge across open ground!',
+          casualties: [],
+          targetPlayerId: p1.id,
+        };
+        this.openHordeRaidModal(raid, p1.id);
+        return;
+      }
+
+      if (action === 'enc_shadow' || action === 'enc_sprite' || action === 'enc_eagle') {
+        const enemyMap = {
+          enc_shadow: { id: 'shadow_cloak', name: 'Shadow Cloak', terrain: 'forest', flavor: 'A wraith-cloaked assassin steps out from the ancient pines!' },
+          enc_sprite: { id: 'evil_sprite', name: 'Evil Sprite', terrain: 'hills', flavor: 'Cackling swamp-wisps swirl around your column with wicked hexes!' },
+          enc_eagle: { id: 'demon_eagle', name: 'Demon Eagle', terrain: 'mountain', flavor: 'A colossal obsidian-winged raptor dives from the jagged crags!' },
+        };
+        const info = enemyMap[action];
+        const enc = {
+          id: `tl_enc_${Date.now()}`,
+          playerId: p1.id,
+          unitId: hero ? hero.id : 'test_unit',
+          unitName: hero ? hero.name : 'Vanguard Platoon',
+          factionId: p1.factionId,
+          classId: hero ? hero.classId : 'vanguard',
+          enemyId: info.id,
+          enemyName: info.name,
+          terrain: info.terrain,
+          flavor: info.flavor,
+          x: hero ? hero.x : 0,
+          y: hero ? hero.y : 0,
+        };
+        this.openEncounterModal(enc);
+        return;
+      }
+
+      if (action === 'sup_excalibur' || action === 'sup_apollo' || action === 'sup_random') {
+        const eventId = action === 'sup_excalibur' ? 'excalibur' : action === 'sup_apollo' ? 'apollo_flare' : 'fountain_youth';
+        const ev = {
+          id: `tl_sup_${Date.now()}`,
+          eventId,
+          playerId: p1.id,
+          unitId: hero ? hero.id : 'test_unit',
+          unitName: hero ? hero.name : 'Champion Platoon',
+          factionId: p1.factionId,
+          classId: hero ? hero.classId : 'vanguard',
+          badge: eventId === 'excalibur' ? 'LEGENDARY BLADE DISCOVERED' : eventId === 'apollo_flare' ? 'DIVINE INTERVENTION' : 'ANCIENT BLESSING',
+          title: eventId === 'excalibur' ? 'Sword in the Stone!' : eventId === 'apollo_flare' ? "Apollo's Solar Flare!" : 'Waters of Renewal!',
+          flavor: 'A miraculous omen descends upon your forces in the War Lab!',
+          buffSummary: '+3 ATK & Full HP Restored',
+          theme: 'theme-excalibur',
+          x: hero ? hero.x : 0,
+          y: hero ? hero.y : 0,
+        };
+        this.openSupernaturalModal(ev);
+        return;
+      }
+
+      if (action === 'cs_general_death') {
+        const gen = units.find((u) => u.isGeneral) || hero;
+        this.playGeneralDeathCutscene([
+          {
+            id: `tl_gd_${Date.now()}`,
+            unitName: gen ? gen.name : 'Valkyrie Commander',
+            factionId: p1.factionId,
+            killerName: 'Imperial Praetorian',
+            killerFactionId: 'romans',
+            x: gen ? gen.x : 0,
+            y: gen ? gen.y : 0,
+          },
+        ], returnToLab);
+        return;
+      }
+
+      if (action === 'modal_enlist') {
+        this.openEnlistModal();
+        return;
+      }
+
+      if (action === 'modal_general') {
+        this.openGeneralModal();
+        return;
       }
     },
 
