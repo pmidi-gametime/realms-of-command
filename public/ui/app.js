@@ -6040,6 +6040,30 @@
     },
 
     // ======================== HUD & INSPECTOR ========================
+    getMinEnlistCost(player) {
+      if (!player || !DATA.UNIT_CLASSES) return 999;
+      let minCost = Infinity;
+      for (const c of Object.values(DATA.UNIT_CLASSES)) {
+        if (c.isKing || c.isGeneral || c.isGiant) continue;
+        if (c.factionOnly && c.factionOnly !== player.factionId) continue;
+        if (typeof c.cost === 'number' && c.cost < minCost) minCost = c.cost;
+      }
+      return Number.isFinite(minCost) ? minCost : 999;
+    },
+
+    canPlayerEnlistAny(player) {
+      if (!this.state || !player) return { ok: false, reason: 'Unavailable' };
+      const minCost = this.getMinEnlistCost(player);
+      if ((player.gold || 0) < minCost) {
+        return { ok: false, reason: `Need at least ${minCost}g to enlist (Have ${player.gold || 0}g)` };
+      }
+      const spawns = ENGINE.getEnlistSpawnTiles(this.state, player.id);
+      if (!spawns.length) {
+        return { ok: false, reason: 'No open deployment tiles available' };
+      }
+      return { ok: true, minCost, spawns };
+    },
+
     updateAllHUD() {
       if (!this.state) return;
       const isSetup = this.state.setupPhase === 'placing_capitals';
@@ -6074,7 +6098,12 @@
         : `💰 ${viewer.gold}g (+${viewerIncome}/t)`;
 
       const canAct = !isSetup && !isSpec && this.isMyTurnToControl();
-      document.getElementById('btn-enlist').disabled = !canAct;
+      const enlistBtn = document.getElementById('btn-enlist');
+      if (enlistBtn) {
+        const enlistCheck = canAct ? this.canPlayerEnlistAny(viewer) : { ok: false, reason: '' };
+        enlistBtn.disabled = !canAct || !enlistCheck.ok;
+        enlistBtn.title = !canAct ? '' : (enlistCheck.ok ? 'Enlist a new platoon' : enlistCheck.reason);
+      }
       const endTurnBtn = document.getElementById('btn-end-turn');
       endTurnBtn.disabled = !canAct;
       endTurnBtn.classList.toggle('hidden', isSpec || isSetup);
@@ -6313,7 +6342,13 @@
           ${obj ? `<div class="insp-spec"><strong>${obj.icon} ${this.escapeHtml(tile.siteName || obj.name)}</strong>${tile.siteName ? ` (${obj.name})` : ''}${isNeutralSpecial ? ' · Open to All Factions' : owner ? ` · Owned by ${this.escapeHtml(owner.name)}` : ' · Neutral — move onto it to capture!'}<br/>${obj.desc}</div>` : ''}
           ${caveMinersHtml ? `<div class="insp-spec" style="margin-top:8px;">${caveMinersHtml}</div>` : ''}
           ${wid === 'overworld' && tile.objective === 'cave' ? `<div class="action-grid" style="margin-top:10px;"><button class="btn btn-sm btn-gold" id="act-tile-cave-info">⛏️ Cave Overview</button></div>` : ''}
-          ${canEnlistHere ? `<div class="action-grid" style="margin-top:10px;"><button class="btn btn-sm btn-gold" id="act-tile-enlist">🛡️ Enlist Platoon Here</button>${genUnlockedHere ? `<button class="btn btn-sm btn-gold${canCraftGeneralHere ? ' glow-gold' : ''}" id="act-tile-general" ${!canCraftGeneralHere ? 'disabled' : ''}>${genHereLabel}</button>` : ''}</div>` : ''}
+          ${(() => {
+            if (!canEnlistHere) return '';
+            const enlistCheck = this.canPlayerEnlistAny(viewer);
+            const enlistDisabled = !enlistCheck.ok;
+            const enlistTitle = enlistDisabled ? this.escapeHtml(enlistCheck.reason) : 'Enlist a new platoon at this settlement';
+            return `<div class="action-grid" style="margin-top:10px;"><button class="btn btn-sm btn-gold" id="act-tile-enlist" ${enlistDisabled ? 'disabled' : ''} title="${enlistTitle}">🛡️ Enlist Platoon Here</button>${genUnlockedHere ? `<button class="btn btn-sm btn-gold${canCraftGeneralHere ? ' glow-gold' : ''}" id="act-tile-general" ${!canCraftGeneralHere ? 'disabled' : ''}>${genHereLabel}</button>` : ''}</div>`;
+          })()}
           ${jailHtml}
         `;
         const tileEnlistBtn = document.getElementById('act-tile-enlist');
