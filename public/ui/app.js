@@ -5334,7 +5334,7 @@
                     : '';
                   return `
                     <button type="button" class="enlist-batch-btn ${qty === n ? 'is-active' : ''}" data-batch-qty="${n}" ${canAffordN ? '' : 'disabled'} title="${reason}">
-                      ${n === 1 ? `1× (${nCost}g)` : `+${n - 1} · ${n}× (${nCost}g)`}
+                      ${n}× (${nCost}g)
                     </button>
                   `;
                 }).join('')}
