@@ -7541,8 +7541,39 @@
       const bt = this.bossTrialState;
       if (!bt) return;
       if (bt.finished) {
-        if (bt.won && bt.deathAnim < 1) {
-          bt.deathAnim = Math.min(1, bt.deathAnim + dt * 2.4);
+        if (bt.deathAnim < 1) {
+          bt.deathAnim = Math.min(1, bt.deathAnim + dt * 2.1);
+        }
+        if (bt.won && !bt.dissolveSpawned) {
+          bt.dissolveSpawned = true;
+          const cx = bt.isHades ? 432 : 438;
+          const baseY = bt.isTitan || bt.isHades ? 188 : 178;
+          const cols = bt.isTitan
+            ? ['#fef08a', '#fbbf24', '#fb923c', '#38bdf8', '#ffffff']
+            : bt.isHades
+            ? ['#f5d0fe', '#d946ef', '#a855f7', '#fde047', '#c084fc']
+            : ['#67e8f9', '#38bdf8', '#c084fc', '#fef08a', '#a5f3fc'];
+          for (let i = 0; i < 95; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 28 + Math.random() * 95;
+            bt.particles.push({
+              x: cx + (Math.random() - 0.5) * 96,
+              y: baseY - Math.random() * 145,
+              vx: Math.cos(angle) * speed * 0.85 + (Math.random() - 0.5) * 30,
+              vy: -38 - Math.random() * 115,
+              size: 2.2 + Math.random() * 5.0,
+              life: 0.75 + Math.random() * 0.65,
+              color: cols[i % cols.length],
+            });
+          }
+        }
+        for (let i = bt.particles.length - 1; i >= 0; i--) {
+          const pt = bt.particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.vy *= 0.96;
+          pt.life -= dt * 0.75;
+          if (pt.life <= 0) bt.particles.splice(i, 1);
         }
         return;
       }
@@ -7857,6 +7888,13 @@
         const hx = 148 + (bt.heroHitAnim > 0 ? -12 : bt.bossHitAnim > 0 ? 18 : 0);
         const hy = h - 42;
         const capeWave = Math.sin(t * 7) * 4;
+        ctx.save();
+        if (bt.finished && !bt.won) {
+          const heroDeadAngle = -(bt.deathAnim || 1) * 1.46;
+          ctx.translate(hx, hy);
+          ctx.rotate(heroDeadAngle);
+          ctx.translate(-hx, -hy);
+        }
         ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
         ctx.beginPath();
         ctx.ellipse(hx, hy + 2, 24, 5.5, 0, 0, Math.PI * 2);
@@ -7917,14 +7955,14 @@
         ctx.lineTo(hx + 43, hy - 64);
         ctx.closePath();
         ctx.fill();
+        ctx.restore();
 
         // COLOSSAL BRONZE-AND-MAGMA OLYMPIAN TITAN ON RIGHT
+        const titanAlpha = (bt.finished && bt.won) ? Math.max(0, 1 - (bt.deathAnim || 0) * 1.45) : 1;
         ctx.save();
+        ctx.globalAlpha = titanAlpha;
         if (bt.finished && bt.won) {
-          const deadAngle = (bt.deathAnim || 1) * 1.46;
-          ctx.translate(438, h - 42);
-          ctx.rotate(deadAngle);
-          ctx.translate(-438, -(h - 42));
+          ctx.translate(0, -(bt.deathAnim || 0) * 18);
         } else if (bt.intermissionTimer > 0) {
           const p = 1 - (bt.intermissionTimer / bt.intermissionTotal);
           const fallAngle = p < 0.55 ? Math.min(1.15, (p / 0.25) * 1.15) : Math.max(0, 1.15 * (1 - (p - 0.55) / 0.35));
@@ -8119,63 +8157,168 @@
         ctx.fillStyle = aura;
         ctx.fillRect(0, 0, w, h);
 
-        // Jagged obsidian stalactites & basalt pillars
-        ctx.fillStyle = 'rgba(12, 8, 22, 0.85)';
-        for (const px of [38, 102, 488, 550]) {
-          ctx.fillRect(px, 20, 20, 160);
+        // Jagged obsidian stalactites hanging from cavern ceiling
+        ctx.fillStyle = '#090514';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, 32);
+        ctx.lineTo(65, 16);
+        ctx.lineTo(135, 44);
+        ctx.lineTo(205, 14);
+        ctx.lineTo(285, 38);
+        ctx.lineTo(360, 12);
+        ctx.lineTo(445, 34);
+        ctx.lineTo(525, 16);
+        ctx.lineTo(w, 30);
+        ctx.lineTo(w, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Carved obsidian pillars with glowing violet rune veins
+        for (const px of [36, 98, 492, 552]) {
+          ctx.fillStyle = 'rgba(12, 8, 22, 0.88)';
+          ctx.fillRect(px, 18, 22, h - 60);
+          ctx.fillStyle = 'rgba(168, 85, 247, 0.25)';
+          ctx.fillRect(px - 4, 16, 30, 7);
+          ctx.strokeStyle = 'rgba(192, 132, 252, 0.35)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(px + 11, 32);
+          ctx.lineTo(px + 11, h - 52);
+          ctx.stroke();
         }
+
         // Cerberus 3 pairs of glowing crimson-violet eyes lurking in the shadows behind Hades
         const cPulse = 0.65 + Math.sin(t * 4) * 0.25;
         ctx.fillStyle = `rgba(244, 63, 94, ${cPulse.toFixed(2)})`;
-        for (const [ex, ey] of [[498, 122], [508, 122], [524, 114], [534, 114], [546, 126], [556, 126]]) {
+        for (const [ex, ey] of [[502, 122], [512, 122], [526, 113], [536, 113], [548, 125], [558, 125]]) {
           ctx.beginPath();
           ctx.arc(ex, ey, 2.5, 0, Math.PI * 2);
           ctx.fill();
         }
 
         // Drifting ghostly Styx soul wisps
-        for (let sIdx = 0; sIdx < 14; sIdx++) {
+        for (let sIdx = 0; sIdx < 16; sIdx++) {
           const sx = ((sIdx * 47 + t * 28) % (w + 20)) - 10;
-          const sy = h - 38 - ((sIdx * 19 + t * 22) % 110) + Math.sin(t * 2 + sIdx) * 8;
-          ctx.fillStyle = 'rgba(216, 180, 254, 0.35)';
+          const sy = h - 42 - ((sIdx * 19 + t * 22) % 115) + Math.sin(t * 2 + sIdx) * 8;
+          ctx.fillStyle = 'rgba(216, 180, 254, 0.38)';
           ctx.beginPath();
-          ctx.arc(sx, sy, 2.2 + (sIdx % 3), 0, Math.PI * 2);
+          ctx.arc(sx, sy, 2 + (sIdx % 3), 0, Math.PI * 2);
           ctx.fill();
         }
 
         // Basalt bridge over the glowing River Styx
         ctx.fillStyle = '#1e1b2e';
         ctx.fillRect(0, h - 42, w, 42);
-        ctx.fillStyle = 'rgba(168, 85, 247, 0.45)';
+        ctx.fillStyle = '#a855f7';
+        ctx.fillRect(0, h - 42, w, 3);
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.48)';
         ctx.fillRect(0, h - 14, w, 14);
+        ctx.strokeStyle = 'rgba(233, 213, 255, 0.45)';
+        ctx.lineWidth = 1.5;
+        for (let r = 0; r < 5; r++) {
+          const rx = ((r * 130 + t * 42) % (w + 60)) - 30;
+          ctx.beginPath();
+          ctx.moveTo(rx, h - 7);
+          ctx.lineTo(rx + 36, h - 7);
+          ctx.stroke();
+        }
 
-        // Hero platoon silhouette on left
+        // Detailed Player Champion on left (faction surcoat, cape, helm, shield & Stygian greatsword)
         const hx = 148 + (bt.bossHitAnim > 0 ? 18 : 0) - (bt.heroHitAnim > 0 ? 16 : 0);
         const hy = h - 42;
         const fac = DATA.FACTIONS[bt.trial.factionId] || DATA.FACTIONS.denmark;
-        ctx.fillStyle = fac.color;
+        const facColor = fac.color || '#dc2626';
+        const capeWave = Math.sin(t * 7) * 4;
+        ctx.save();
+        if (bt.finished && !bt.won) {
+          const heroDeadAngle = -(bt.deathAnim || 1) * 1.46;
+          ctx.translate(hx, hy);
+          ctx.rotate(heroDeadAngle);
+          ctx.translate(-hx, -hy);
+        }
+        ctx.fillStyle = 'rgba(9, 5, 20, 0.5)';
         ctx.beginPath();
-        ctx.roundRect(hx - 18, hy - 66, 36, 52, 8);
+        ctx.ellipse(hx, hy + 2, 24, 5.5, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#f8fafc';
+        ctx.fillStyle = facColor;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.arc(hx, hy - 78, 13, 0, Math.PI * 2);
+        ctx.moveTo(hx - 8, hy - 56);
+        ctx.quadraticCurveTo(hx - 27, hy - 30 + capeWave, hx - 34, hy - 4 - capeWave);
+        ctx.lineTo(hx - 8, hy - 6);
+        ctx.closePath();
         ctx.fill();
-        // Glowing blade
-        ctx.strokeStyle = bt.furyTimer > 0 ? '#f0abfc' : '#e2e8f0';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(hx + 16, hy - 48);
-        ctx.lineTo(hx + 44, hy - 74);
         ctx.stroke();
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(hx - 10, hy - 22, 7, 22);
+        ctx.fillRect(hx + 3, hy - 22, 7, 22);
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(hx - 15, hy - 58, 30, 38, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = facColor;
+        ctx.fillRect(hx - 7, hy - 56, 14, 34);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(hx - 15, hy - 27, 30, 4.5);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.arc(hx, hy - 70, 12.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(hx + 1, hy - 72, 9, 4);
+        ctx.fillStyle = '#e9d5ff';
+        ctx.fillRect(hx + 3, hy - 71, 5, 2);
+        ctx.fillStyle = facColor;
+        ctx.beginPath();
+        ctx.moveTo(hx - 3, hy - 82);
+        ctx.quadraticCurveTo(hx - 16, hy - 90 + capeWave * 0.5, hx - 21, hy - 74);
+        ctx.quadraticCurveTo(hx - 9, hy - 76, hx - 1, hy - 80);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = facColor;
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(hx + 11, hy - 39, 14.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(hx + 11, hy - 39, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.save();
+        ctx.translate(hx + 16, hy - 44);
+        ctx.rotate(-0.72 + (bt.bossHitAnim > 0 ? 0.35 : 0));
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(-3, -2, 6, 12);
+        ctx.fillRect(-9, -4, 18, 4);
+        ctx.fillStyle = bt.furyTimer > 0 ? '#f5d0fe' : '#e2e8f0';
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-4, -4);
+        ctx.lineTo(-3, -46);
+        ctx.lineTo(0, -54);
+        ctx.lineTo(3, -46);
+        ctx.lineTo(4, -4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        ctx.restore();
 
         // HADES, LORD OF THE UNDERWORLD (right)
+        const hadesAlpha = (bt.finished && bt.won) ? Math.max(0, 1 - (bt.deathAnim || 0) * 1.45) : 1;
         ctx.save();
+        ctx.globalAlpha = hadesAlpha;
         if (bt.finished && bt.won) {
-          const deadAngle = (bt.deathAnim || 1) * 1.46;
-          ctx.translate(432, h - 42);
-          ctx.rotate(deadAngle);
-          ctx.translate(-432, -(h - 42));
+          ctx.translate(0, -(bt.deathAnim || 0) * 18);
         } else if (bt.intermissionTimer > 0) {
           const p = 1 - (bt.intermissionTimer / bt.intermissionTotal);
           const fallAngle = p < 0.55 ? Math.min(1.15, (p / 0.25) * 1.15) : Math.max(0, 1.15 * (1 - (p - 0.55) / 0.35));
@@ -8185,55 +8328,169 @@
         }
         const bx = 432 + (bt.bossHitAnim > 0 ? 16 : 0) - (bt.heroHitAnim > 0 ? 18 : 0);
         const by = h - 42 + Math.sin(t * 2.6) * 4;
-        // Swirling dark obsidian cloak
-        ctx.fillStyle = bt.bossHitAnim > 0 ? '#f5d0fe' : '#140c24';
+        const hitFlash = bt.bossHitAnim > 0 || (bt.finished && bt.won);
+        const robeWave = Math.sin(t * 4.5) * 5;
+
+        ctx.fillStyle = 'rgba(88, 28, 135, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(bx, h - 40, 56, 8.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Ornate Twin-Pronged Stygian Bident with Soul-Orb
+        ctx.save();
+        ctx.translate(bx - 42, by - 64);
+        ctx.rotate(-0.14 + Math.sin(t * 2.6) * 0.03);
+        ctx.strokeStyle = '#d8b4fe';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(0, 62);
+        ctx.lineTo(0, -68);
+        ctx.stroke();
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-13, -70, 26, 5);
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 3.6;
+        ctx.beginPath();
+        ctx.moveTo(-10, -68);
+        ctx.quadraticCurveTo(-18, -88, -11, -104);
+        ctx.moveTo(10, -68);
+        ctx.quadraticCurveTo(18, -88, 11, -104);
+        ctx.stroke();
+        const orbR = 6 + Math.sin(t * 9) * 1.5;
+        ctx.fillStyle = '#f5d0fe';
+        ctx.beginPath();
+        ctx.arc(0, -88, orbR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Swirling Outer Obsidian & Royal Purple Cloak
+        ctx.fillStyle = hitFlash ? '#f5d0fe' : '#130924';
         ctx.strokeStyle = '#a855f7';
         ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.moveTo(bx - 42, by);
-        ctx.lineTo(bx - 30, by - 108);
-        ctx.lineTo(bx + 30, by - 108);
-        ctx.lineTo(bx + 46, by);
+        ctx.moveTo(bx - 48, by - 2);
+        ctx.lineTo(bx - 36, by - 110);
+        ctx.lineTo(bx + 36, by - 110);
+        ctx.lineTo(bx + 52, by - 2);
+        ctx.quadraticCurveTo(bx + 26, by - 10 + robeWave, bx, by - 2);
+        ctx.quadraticCurveTo(bx - 24, by - 10 - robeWave, bx - 48, by - 2);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // Hooded skull visage & blazing amethyst eyes
-        ctx.fillStyle = '#090612';
+        // Inner Royal Amethyst Vestments
+        ctx.fillStyle = hitFlash ? '#ffffff' : '#3b0764';
         ctx.beginPath();
-        ctx.arc(bx, by - 118, 22, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#c084fc';
-        ctx.stroke();
-        ctx.fillStyle = bt.furyTimer > 0 ? '#fef08a' : '#e879f9';
-        ctx.beginPath();
-        ctx.arc(bx - 8, by - 120, 4.5, 0, Math.PI * 2);
-        ctx.arc(bx + 8, by - 120, 4.5, 0, Math.PI * 2);
+        ctx.moveTo(bx - 24, by - 108);
+        ctx.lineTo(bx + 24, by - 108);
+        ctx.lineTo(bx + 30, by - 12);
+        ctx.lineTo(bx - 30, by - 12);
+        ctx.closePath();
         ctx.fill();
 
-        // Flaming violet crown spikes
-        ctx.fillStyle = '#c084fc';
-        for (const ox of [-14, -5, 5, 14]) {
+        // Ornate Chestplate Ribs & Amethyst Soul-Heart Gem
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 2.2;
+        for (const ry of [-94, -80, -66]) {
           ctx.beginPath();
-          ctx.moveTo(bx + ox - 4, by - 135);
-          ctx.lineTo(bx + ox, by - 154 - Math.sin(t * 8 + ox) * 4);
-          ctx.lineTo(bx + ox + 4, by - 135);
+          ctx.moveTo(bx - 22, by + ry);
+          ctx.quadraticCurveTo(bx, by + ry + 7, bx + 22, by + ry);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#e879f9';
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(bx, by - 98);
+        ctx.lineTo(bx + 10, by - 86);
+        ctx.lineTo(bx, by - 73);
+        ctx.lineTo(bx - 10, by - 86);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Jagged Obsidian & Amethyst Shoulder Pauldrons
+        for (const side of [-1, 1]) {
+          const sx = bx + side * 38;
+          const sy = by - 104;
+          ctx.fillStyle = '#1e1035';
+          ctx.strokeStyle = '#c084fc';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 16, Math.PI * 0.9, Math.PI * 0.1);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#d8b4fe';
+          ctx.beginPath();
+          ctx.moveTo(sx + side * 6, sy - 11);
+          ctx.lineTo(sx + side * 20, sy - 24);
+          ctx.lineTo(sx + side * 13, sy - 4);
           ctx.closePath();
           ctx.fill();
         }
 
-        // Hades' Twin-Pronged Bident
-        ctx.strokeStyle = '#d8b4fe';
-        ctx.lineWidth = 4.5;
+        // Levitating Necromantic Soul-Fire Orb in Hades' Left Hand
+        const orbX = bx + 48;
+        const orbY = by - 76 + Math.cos(t * 4) * 4;
+        const orbGlow = ctx.createRadialGradient(orbX, orbY, 2, orbX, orbY, 22);
+        orbGlow.addColorStop(0, 'rgba(245, 208, 254, 0.95)');
+        orbGlow.addColorStop(0.5, 'rgba(192, 132, 252, 0.5)');
+        orbGlow.addColorStop(1, 'rgba(126, 34, 206, 0)');
+        ctx.fillStyle = orbGlow;
         ctx.beginPath();
-        ctx.moveTo(bx - 36, by - 8);
-        ctx.lineTo(bx - 52, by - 126);
-        // Two curved prongs
-        ctx.moveTo(bx - 52, by - 126);
-        ctx.lineTo(bx - 64, by - 154);
-        ctx.moveTo(bx - 52, by - 126);
-        ctx.lineTo(bx - 42, by - 156);
+        ctx.arc(orbX, orbY, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(orbX, orbY, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Jagged Obsidian Hood & Skeletal Lich-King Visage
+        ctx.fillStyle = '#090514';
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(bx - 24, by - 110);
+        ctx.quadraticCurveTo(bx - 26, by - 138, bx, by - 146);
+        ctx.quadraticCurveTo(bx + 26, by - 138, bx + 24, by - 110);
+        ctx.closePath();
+        ctx.fill();
         ctx.stroke();
+
+        ctx.fillStyle = '#e9d5ff';
+        ctx.beginPath();
+        ctx.arc(bx, by - 122, 13, Math.PI, 0);
+        ctx.lineTo(bx + 9, by - 110);
+        ctx.lineTo(bx - 9, by - 110);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#090514';
+        ctx.beginPath();
+        ctx.moveTo(bx, by - 119);
+        ctx.lineTo(bx + 2.5, by - 115);
+        ctx.lineTo(bx - 2.5, by - 115);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(bx - 6, by - 113, 12, 2.5);
+
+        // Blazing Amethyst Eyes & Flaming Crown Spikes
+        ctx.fillStyle = bt.furyTimer > 0 ? '#fef08a' : '#d946ef';
+        ctx.beginPath();
+        ctx.arc(bx - 5.5, by - 123, 3.6, 0, Math.PI * 2);
+        ctx.arc(bx + 5.5, by - 123, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (const [ox, hOff] of [[-15, 16], [-6, 23], [6, 23], [15, 16]]) {
+          const flicker = Math.sin(t * 9 + ox) * 3.5;
+          ctx.fillStyle = '#c084fc';
+          ctx.beginPath();
+          ctx.moveTo(bx + ox - 4, by - 138);
+          ctx.lineTo(bx + ox, by - 138 - hOff - flicker);
+          ctx.lineTo(bx + ox + 4, by - 138);
+          ctx.closePath();
+          ctx.fill();
+        }
 
         ctx.restore();
         // Stygian slash arc when hitting Hades
@@ -8278,9 +8535,15 @@
           ctx.stroke();
         }
 
-        // Player Warship tossing on waves (left)
+        // Player Warship tossing on waves (left) — capsizes & sinks on defeat!
         const sx = 142 + (bt.heroHitAnim > 0 ? -12 : bt.bossHitAnim > 0 ? 14 : 0);
-        const sy = h - 50 + Math.sin(t * 4.2) * 5;
+        const sy = h - 50 + (bt.finished && !bt.won ? (bt.deathAnim || 1) * 68 : Math.sin(t * 4.2) * 5);
+        ctx.save();
+        if (bt.finished && !bt.won) {
+          ctx.translate(sx, sy);
+          ctx.rotate(-(bt.deathAnim || 1) * 0.52);
+          ctx.translate(-sx, -sy);
+        }
         ctx.fillStyle = '#78350f';
         ctx.beginPath();
         ctx.moveTo(sx - 44, sy - 8);
@@ -8296,14 +8559,14 @@
         ctx.lineTo(sx - 18, sy - 16);
         ctx.closePath();
         ctx.fill();
+        ctx.restore();
 
-        // Giant Abyssal Kraken dome & writhing tentacles (right)
+        // Giant Abyssal Kraken dome & writhing tentacles (right) — dissolves into mist/foam on victory!
+        const krakenAlpha = (bt.finished && bt.won) ? Math.max(0, 1 - (bt.deathAnim || 0) * 1.45) : 1;
         ctx.save();
+        ctx.globalAlpha = krakenAlpha;
         if (bt.finished && bt.won) {
-          const sinkDead = (bt.deathAnim || 1) * 95;
-          ctx.translate(438, h - 52 + sinkDead);
-          ctx.rotate((bt.deathAnim || 1) * 0.45);
-          ctx.translate(-438, -(h - 52));
+          ctx.translate(0, -(bt.deathAnim || 0) * 14);
         } else if (bt.intermissionTimer > 0) {
           const p = 1 - (bt.intermissionTimer / bt.intermissionTotal);
           const sinkY = p < 0.55 ? Math.min(58, (p / 0.25) * 58) : Math.max(0, 58 * (1 - (p - 0.55) / 0.35));
@@ -8346,7 +8609,25 @@
         }
       }
 
-      // Draw hit particles
+      // Expanding energy shockwave burst on boss particle dissolution
+      if (bt.finished && bt.won && bt.deathAnim < 0.75) {
+        const sp = bt.deathAnim / 0.75;
+        const scx = bt.isHades ? 432 : 438;
+        const scy = bt.isTitan || bt.isHades ? h - 115 : h - 85;
+        ctx.save();
+        ctx.strokeStyle = bt.isTitan
+          ? `rgba(254, 240, 138, ${(1 - sp) * 0.78})`
+          : bt.isHades
+          ? `rgba(232, 121, 249, ${(1 - sp) * 0.78})`
+          : `rgba(103, 232, 249, ${(1 - sp) * 0.78})`;
+        ctx.lineWidth = 4 * (1 - sp);
+        ctx.beginPath();
+        ctx.arc(scx, scy, 18 + sp * 115, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw hit & dissolution particles
       for (const p of bt.particles) {
         ctx.fillStyle = p.color;
         ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.8));
