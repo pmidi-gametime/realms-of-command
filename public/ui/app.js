@@ -4589,8 +4589,18 @@
         }
       }
 
-      // Move if clicked a reachable tile
-      if (selectedUnit && this.ui.reachableTiles && this.ui.reachableTiles[tileKey(tx, ty)] !== undefined) {
+      const clickViewerPre = ENGINE.getPlayer(this.state, this.ui.viewerPlayerId) || ENGINE.getCurrentPlayer(this.state);
+      const clickedOwnSettlement =
+        wid === 'overworld' &&
+        !this.ui.actionMode &&
+        this.isMyTurnToControl() &&
+        clickViewerPre &&
+        tile.ownerId === clickViewerPre.id &&
+        (tile.objective === 'capital' || tile.objective === 'village') &&
+        !ENGINE.getUnitAt(this.state, tx, ty, wid);
+
+      // Move if clicked a reachable tile (unless clicking an unoccupied owned Capital/Village to enlist)
+      if (!clickedOwnSettlement && selectedUnit && this.ui.reachableTiles && this.ui.reachableTiles[tileKey(tx, ty)] !== undefined) {
         const wasInShip = Boolean(selectedUnit.inShip);
         const res = ENGINE.moveUnit(this.state, selectedUnit.id, tx, ty);
         if (res.ok) {
@@ -7164,7 +7174,33 @@
         const wasMoved = this.drag.moved;
         this.drag.active = false;
         if (!wasMoved && this.state) {
-          const tile = this.renderer.screenToTile(p.x, p.y);
+          let tile = this.renderer.screenToTile(p.x, p.y);
+          const wid = this.ui.activeWorldId || 'overworld';
+          if (wid === 'overworld') {
+            const directTile = ENGINE.getTile(this.state, tile.x, tile.y, wid);
+            const directUnit = ENGINE.getUnitAt(this.state, tile.x, tile.y, wid);
+            const isDirectBase = directTile && (directTile.objective === 'capital' || directTile.objective === 'village');
+            if (!directUnit && !isDirectBase) {
+              // Capital/Village roofs rise upward onto (x-1, y-1), (x-1, y), and (x, y-1)
+              const candidates = [
+                { x: tile.x + 1, y: tile.y + 1 },
+                { x: tile.x + 1, y: tile.y },
+                { x: tile.x, y: tile.y + 1 },
+              ];
+              for (const cand of candidates) {
+                const ct = ENGINE.getTile(this.state, cand.x, cand.y, wid);
+                if (ct && (ct.objective === 'capital' || ct.objective === 'village')) {
+                  const sc = this.renderer.tileToScreenCenter(cand.x, cand.y);
+                  const hw = (this.renderer.tileW || 96) * 0.48 * this.renderer.zoom;
+                  const hh = (this.renderer.tileH || 48) * 1.45 * this.renderer.zoom;
+                  if (Math.abs(p.x - sc.x) <= hw && p.y >= sc.y - hh && p.y <= sc.y + (this.renderer.tileH || 48) * 0.5 * this.renderer.zoom) {
+                    tile = cand;
+                    break;
+                  }
+                }
+              }
+            }
+          }
           this.handleTileClick(tile.x, tile.y);
         }
       });
