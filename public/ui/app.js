@@ -3266,22 +3266,11 @@
           <span class="sup-art-badge-pill">💀 General Fallen</span>
         </div>
       `;
-
-      timerFill.style.width = '0%';
       contBtn.onclick = () => this.closeGeneralDeathCutscene();
       modal.onclick = (e) => {
         if (e.target === modal) this.closeGeneralDeathCutscene();
       };
       modal.classList.remove('hidden');
-
-      const autoMs = 3200;
-      const start = performance.now();
-      clearInterval(this._gdInterval);
-      this._gdInterval = setInterval(() => {
-        const pct = Math.min(100, ((performance.now() - start) / autoMs) * 100);
-        timerFill.style.width = `${pct}%`;
-        if (pct >= 100) this.closeGeneralDeathCutscene();
-      }, 40);
     },
 
     // ======================== CAPITAL CAPTURE CUTSCENE ========================
@@ -3344,23 +3333,11 @@
           <span class="sup-art-badge-pill">${viewerLost ? '🚨 Citadel Fallen' : '🏰 Citadel Conquered'}</span>
         </div>
       `;
-
-      timerFill.style.width = '0%';
       contBtn.onclick = () => this.closeCapitalCutscene();
       modal.onclick = (e) => {
         if (e.target === modal) this.closeCapitalCutscene();
       };
       modal.classList.remove('hidden');
-
-      const autoMs = 2800;
-      const start = performance.now();
-      this._ccInterval = setInterval(() => {
-        const pct = Math.min(100, ((performance.now() - start) / autoMs) * 100);
-        timerFill.style.width = `${pct}%`;
-        if (pct >= 100) {
-          this.closeCapitalCutscene();
-        }
-      }, 40);
     },
 
     // ======================== ROYAL KING JAIL / RESCUE / TRANSFER CUTSCENE ========================
@@ -3452,23 +3429,11 @@
           <span class="sup-art-badge-pill">${kcPill}</span>
         </div>
       `;
-
-      timerFill.style.width = '0%';
       contBtn.onclick = () => this.closeKingCutscene();
       modal.onclick = (e) => {
         if (e.target === modal) this.closeKingCutscene();
       };
       modal.classList.remove('hidden');
-
-      const autoMs = 4500;
-      const start = performance.now();
-      this._kcInterval = setInterval(() => {
-        const pct = Math.min(100, ((performance.now() - start) / autoMs) * 100);
-        timerFill.style.width = `${pct}%`;
-        if (pct >= 100) {
-          this.closeKingCutscene();
-        }
-      }, 40);
     },
 
     openVillageNameModal(cap, onDone) {
@@ -5990,24 +5955,11 @@
           </div>
         `;
       }
-
-      if (timerFill) timerFill.style.width = '0%';
       if (contBtn) contBtn.onclick = () => this.closeOutcomeCutscene();
       modal.onclick = (e) => {
         if (e.target === modal) this.closeOutcomeCutscene();
       };
       modal.classList.remove('hidden');
-
-      const autoMs = 4200;
-      const start = performance.now();
-      clearInterval(this._ocInterval);
-      this._ocInterval = setInterval(() => {
-        const pct = Math.min(100, ((performance.now() - start) / autoMs) * 100);
-        if (timerFill) timerFill.style.width = `${pct}%`;
-        if (pct >= 100) {
-          this.closeOutcomeCutscene();
-        }
-      }, 40);
     },
 
     renderVictoryLedger(ranked, isDefeat, allResigned, winner, fac) {
