@@ -5081,8 +5081,7 @@
         officerBuff: null,
         hoverOfficerBuff: null,
         godId: 'zeus',
-        spawnIdx: initialSpawnIdx,
-      };
+        spawnIdx: initialSpawnIdx,, batchCount: 1 };
 
       nameInput.value = pickFreshName();
       if (statusNote) {
@@ -5295,7 +5294,11 @@
           }
           if (footHint) footHint.textContent = `Selected ${cls.name} (${cls.cost}g) · Pick a free Special Officer bonus`;
         } else if (step === 3 && cls && buff) {
-          const affordable = player.gold >= cls.cost;
+          const maxBatch = Math.max(1, Math.min(3, Math.floor(player.gold / cls.cost), spawns.length));
+          const qty = Math.min(Math.max(1, this._enlistDraft.batchCount || 1), maxBatch);
+          this._enlistDraft.batchCount = qty;
+          const totalCost = cls.cost * qty;
+          const affordable = player.gold >= totalCost && spawns.length >= qty;
           const shortBuff = OFFICER_SHORT[buff.id] || '+1 Bonus';
           const s3Recipe = document.getElementById('enlist-s3-recipe');
           const s3Role = document.getElementById('enlist-s3-role');
@@ -5304,7 +5307,7 @@
 
           if (s3Recipe) {
             s3Recipe.innerHTML = `
-              <span class="enlist-bp-chip"><span class="enlist-bp-step-tag">1</span> ${this.escapeHtml(cls.name)} · ${cls.cost}g</span>
+              <span class="enlist-bp-chip"><span class="enlist-bp-step-tag">1</span> ${qty > 1 ? `${qty}× ` : ''}${this.escapeHtml(cls.name)} · ${totalCost}g</span>
               <span class="enlist-bp-plus">+</span>
               <span class="enlist-bp-chip is-officer"><span class="enlist-bp-step-tag">2</span> ${buff.icon} ${this.escapeHtml(buff.name)} (${shortBuff})</span>
             `;
@@ -5312,11 +5315,31 @@
           if (s3Role) s3Role.textContent = cls.role;
           if (s3Stats) s3Stats.innerHTML = renderStatCells(cls, buff.id);
           if (s3CostSummary) {
-            const rem = player.gold - cls.cost;
+            const rem = player.gold - totalCost;
+            const batchPills = maxBatch >= 2
+              ? `<div class="enlist-batch-row" role="group" aria-label="Batch Enlist Quantity">
+                  <span class="enlist-batch-label">Batch Enlist:</span>
+                  ${[1, 2, 3].filter((n) => n <= maxBatch).map((n) => `
+                    <button type="button" class="enlist-batch-btn ${qty === n ? 'is-active' : ''}" data-batch-qty="${n}">
+                      ${n === 1 ? `1× (${cls.cost}g)` : `+${n - 1} · ${n}× (${cls.cost * n}g)`}
+                    </button>
+                  `).join('')}
+                </div>`
+              : '';
             s3CostSummary.innerHTML = `
-              <span>⚔️ Cost: <strong>${cls.cost}g</strong></span>
-              <span>💰 Remaining Gold: <strong>${rem}g</strong>${rem >= minCost ? ' (Can enlist another!)' : ' (Last unit this turn)'}</span>
+              ${batchPills}
+              <div class="enlist-cost-line">
+                <span>⚔️ Cost: <strong>${totalCost}g</strong>${qty > 1 ? ` (${qty} × ${cls.cost}g)` : ''}</span>
+                <span>💰 Remaining Gold: <strong>${rem}g</strong>${rem >= minCost && spawns.length - qty > 0 ? ' (Can enlist another!)' : ' (Last unit this turn)'}</span>
+              </div>
             `;
+            s3CostSummary.querySelectorAll('.enlist-batch-btn').forEach((btn) => {
+              btn.onclick = () => {
+                this.playSfx('click');
+                this._enlistDraft.batchCount = Number(btn.dataset.batchQty) || 1;
+                syncStepUI();
+              };
+            });
           }
           if (step3Canvas) {
             this.drawEnlistHeroPreview(step3Canvas, cls.id, faction, performance.now() * 0.001, OFFICER_COLORS[buff.id] || '#34d399', true);
@@ -5324,11 +5347,14 @@
 
           confirmBtn.classList.remove('hidden');
           confirmBtn.disabled = !affordable;
+          const unitLabel = qty > 1 ? `${qty}× ${this.escapeHtml(cls.name)}s` : this.escapeHtml(cls.name);
           confirmBtn.innerHTML = affordable
-            ? `<span>⚔️</span><span>Confirm &amp; Enlist ${this.escapeHtml(cls.name)} (${cls.cost}g)</span>`
-            : `<span>🔒</span><span>Need ${cls.cost}g (Have ${player.gold}g)</span>`;
+            ? `<span>⚔️</span><span>Confirm &amp; Enlist ${unitLabel} (${totalCost}g)</span>`
+            : `<span>🔒</span><span>Need ${totalCost}g (Have ${player.gold}g)</span>`;
           if (footHint) {
-            footHint.textContent = `Ready to deploy ${cls.name} + ${buff.name} (${shortBuff})`;
+            footHint.textContent = qty > 1
+              ? `Ready to deploy ${qty} ${cls.name} platoons + ${buff.name} across open settlement tiles`
+              : `Ready to deploy ${cls.name} + ${buff.name} (${shortBuff})`;
           }
         }
         updateGeneralShortcut();
@@ -5361,25 +5387,46 @@
       };
 
       confirmBtn.onclick = async () => {
-        const spawn = spawns[+spawnSelect.value] || spawns[0];
-        const chosenSiteKey = spawn ? spawn.baseKey : preferredSiteKey;
-        const res = ENGINE.enlistPlatoon(this.state, player.id, {
-          classId: this._enlistDraft.classId,
-          name: nameInput.value,
-          officerBuff: this._enlistDraft.officerBuff,
-          godId: this._enlistDraft.godId,
-          x: spawn.x,
-          y: spawn.y,
-        });
-        if (!res.ok) {
-          this.playSfx('error');
-          this.showToast(res.error, 'error');
-          return;
+        const requestedQty = Math.max(1, Math.min(3, this._enlistDraft.batchCount || 1));
+        const initialSpawn = spawns[+spawnSelect.value] || spawns[0];
+        const chosenSiteKey = initialSpawn ? initialSpawn.baseKey : preferredSiteKey;
+        const enlistedUnits = [];
+
+        for (let i = 0; i < requestedQty; i++) {
+          const liveSpawns = ENGINE.getEnlistSpawnTiles(this.state, player.id);
+          if (!liveSpawns.length) break;
+          let targetSpawn = i === 0 && initialSpawn
+            ? liveSpawns.find((s) => s.x === initialSpawn.x && s.y === initialSpawn.y) || liveSpawns[0]
+            : liveSpawns.find((s) => s.baseKey === chosenSiteKey) || liveSpawns[0];
+          const unitName = i === 0 ? nameInput.value : pickFreshName();
+          const res = ENGINE.enlistPlatoon(this.state, player.id, {
+            classId: this._enlistDraft.classId,
+            name: unitName,
+            officerBuff: this._enlistDraft.officerBuff,
+            godId: this._enlistDraft.godId,
+            x: targetSpawn.x,
+            y: targetSpawn.y,
+          });
+          if (!res.ok) {
+            if (enlistedUnits.length === 0) {
+              this.playSfx('error');
+              this.showToast(res.error, 'error');
+              return;
+            }
+            break;
+          }
+          enlistedUnits.push(res.unit);
         }
+
+        const lastUnit = enlistedUnits[enlistedUnits.length - 1];
         this.playSfx('enlist');
-        this.renderer.centerOnTile(res.unit.x, res.unit.y, true);
-        this.selectUnit(res.unit);
+        this.renderer.centerOnTile(lastUnit.x, lastUnit.y, true);
+        this.selectUnit(lastUnit);
         await this.afterPlayerAction();
+
+        const summaryName = enlistedUnits.length > 1
+          ? `${enlistedUnits.length}× ${DATA.UNIT_CLASSES[this._enlistDraft.classId].name} platoons`
+          : `"${lastUnit.name}"`;
 
         // Check if player has enough gold for another unit AND still has open spawn tiles
         spawns = ENGINE.getEnlistSpawnTiles(this.state, player.id);
@@ -5391,27 +5438,29 @@
           this._enlistDraft.classId = null;
           this._enlistDraft.officerBuff = null;
           this._enlistDraft.hoverOfficerBuff = null;
+          this._enlistDraft.batchCount = 1;
           if (statusNote) {
-            statusNote.textContent = `✅ Enlisted "${res.unit.name}"! ${player.gold}g remaining — choose your next unit or click Done.`;
+            statusNote.textContent = `✅ Enlisted ${summaryName}! ${player.gold}g remaining — choose your next unit or click Done.`;
             statusNote.classList.remove('hidden');
           }
           ['btn-enlist-done', 'btn-enlist-cancel'].forEach((bid) => {
-        const b = document.getElementById(bid);
-        if (b && !b._pgnHooked) {
-          b._pgnHooked = true;
-          b.addEventListener('click', () => {
-            setTimeout(() => { if (this.state) this.updateAllHUD(); }, 10);
+            const b = document.getElementById(bid);
+            if (b && !b._pgnHooked) {
+              b._pgnHooked = true;
+              b.addEventListener('click', () => {
+                setTimeout(() => { if (this.state) this.updateAllHUD(); }, 10);
+              });
+            }
           });
-        }
-      });
-      goToStep(1);
-          this.showToast(`Enlisted "${res.unit.name}"! (${player.gold}g remaining)`, 'success');
+          goToStep(1);
+          this.showToast(`Enlisted ${summaryName}! (${player.gold}g remaining)`, 'success');
         } else {
           modal.classList.add('hidden');
+          this.updateAllHUD();
           const extraNote = spawns.length === 0 && player.gold >= minCost
             ? ' All spawn tiles are full.'
             : '';
-          this.showToast(`Enlisted "${res.unit.name}"! Ready to march next turn.${extraNote}`, 'success');
+          this.showToast(`Enlisted ${summaryName}! Ready to march next turn.${extraNote}`, 'success');
         }
       };
 
