@@ -113,14 +113,15 @@ All modals and `16:9` event artwork frames are scaled up to occupy generous scre
 3. **Conquest** — Eliminate every rival unit on the board.
 4. **Empire Score (25 Turns)** — Highest empire score at Turn 25.
 
-### Mountain Cave Dungeon Crawler (`Option B · 3/4 Perspective Stage`)
-- Every mountain range features 2 opposing Cave Entrances leading into a persistent `15×11` real-time **3/4 perspective trapezoidal stage** (`drawCaveDungeonCanvas` & `caveScreenToGrid` in `public/ui/app.js`, with extruded 3D basalt walls, slate floor grid, brown X-braced crumbling tiles, square-and-circle pressure plates, and bottom-right `WASD` hint badge).
-- **Mechanics**: Push boulders onto the **Cyan Plate** to open the mandatory **Main Gate**, and onto the **Stygian Plate** to open the **2nd Gate** guarding the Obsidian Stele (**Hades** battle). *Cave vault gold has been removed from the puzzle cavern.*
-- **Stakes**: Jumping magma blobs, patrolling bats, and crumbling chasms deal live HP damage; **permadeath** if HP hits 0; **Kings cannot enter**; exiting Portal A or B ends the unit's turn and emerges onto the Overworld next turn.
+### Mountain Cave Progression, Dungeon Crawler & Avalanche Pass
+- Every mountain range features 2 opposing Cave Entrances linked to a per-cave `15×11` **3/4 perspective Dungeon Crawler** (`drawCaveDungeonCanvas` & `caveScreenToGrid` in `public/ui/app.js`) and an **Avalanche Pass (Boulder Dodge)** hill-climb (`openBoulderDodge` in `public/ui/app.js` + `abortCavePassage` in `public/engine/gameEngine.js`).
+- **Bot Pass-Through**: Bots entering a cave transit behind the scenes in 1 turn and emerge on the far side next turn without modifying `hadesDefeated`, `gatesSolved`, or human cave states.
+- **Per-Cave Crawler -> Boulder Dodge Unlock**: Humans enter the **Cave Crawler** and face **Hades** until **both** `uw.dungeon.hadesDefeated` and `uw.dungeon.gatesSolved` are true for that specific cave. Once unlocked for that cave, all subsequent human entries to that cave (including other human players) launch **Boulder Dodge** (cave-collapse intro, `WASD` keycap prompt, `+2g` Gold Nuggets, `⚡ FAST` boulders, and summit exit ascent). Reaching the 300m summit awards gold and queues far-side emergence next turn; losing all hearts returns the unit outside the entrance with **0 HP lost**. Both encounters can also be launched directly from the **War Lab** (`T` + `E`).
+- **Crawler Mechanics**: Push boulders onto the **Cyan Plate** to open the mandatory **Main Gate**, and onto the **Stygian Plate** to open the **2nd Gate** guarding the Obsidian Stele (**Hades** battle). *Cave vault gold has been removed from the puzzle cavern; Kings cannot enter.*
 
 ### Boss Trials & Nomad Horde Blitz Defense (Timing-Then-Mash)
 - **Boss Trials** (`titan` on Mount Olympus → *Wrath of Zeus*; `kraken` in Whirlpool → *Poseidon's Tempest*; `hades` in Cave → single-use `4×4` *Stygian Drain*):
-  - Narrow center sweet zone (`12%` wide for Hades, `13%` wide for Titan/Kraken), faster sweeping needle (`1.25`/`1.18`, ramping up to `1.80`), higher boss HP (`165` Hades / `150` Titan & Kraken), and a short **`1.05s` Fury mash burst** requiring **3–4 skill hits + mash cycles** to defeat. Missing deals `0` boss damage and `18` shield damage to your unit.
+  - Phase 1 runs a rapid-mash barrage burst, followed by Phase 2 where the target zone stays locked at **21% width** across all 5 strikes while needle speed ramps across stages (`0.95 → 1.18 → 1.42 → 1.68 → 2.05`). Missing deals `0` boss damage and `18` shield damage to your unit.
 - **Nomad Horde Blitz Raids** (every 4–7 turns):
   - Uses the same **Timing-Then-Mash** mechanic (`10.0s` timer, `13%` center zone, `1.15s` mash window per hit, `-1` score & `0.45s` stumble lockout on miss, max `27` shield score = `85%` damage mitigation via `ENGINE.resolveHordeDefense`).
 

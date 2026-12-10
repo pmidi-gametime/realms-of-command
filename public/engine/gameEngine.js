@@ -869,6 +869,7 @@
     const uw = state.underworlds && state.underworlds[tile.tunnelRangeId];
     if (!uw) return { ok: false, error: 'Mountain Cave cavern not found' };
 
+    const boulderDodge = Boolean(uw.dungeon && uw.dungeon.hadesDefeated && uw.dungeon.gatesSolved);
     const entryPortal = tile.tunnelSide === 'B' ? uw.portalB : uw.portalA;
     const dest = findOpenTileNear(state, entryPortal.x, entryPortal.y, uw.id);
     unit.worldId = uw.id;
@@ -886,6 +887,9 @@
       tunnelRangeId: uw.id,
       underworldName: uw.name,
       fromSide: tile.tunnelSide || 'A',
+      entryX: tile.x,
+      entryY: tile.y,
+      boulderDodge,
       x: unit.x,
       y: unit.y,
     };
@@ -937,6 +941,31 @@
       x: unit.x,
       y: unit.y,
     };
+  }
+
+  function abortCavePassage(state, unitId, entryX, entryY) {
+    const unit = getUnit(state, unitId);
+    if (!unit) return { ok: false, error: 'Unit not found' };
+    const wid = getUnitWorldId(unit);
+    const uw = state.underworlds && state.underworlds[wid];
+    const ex = entryX !== undefined ? entryX : unit.x;
+    const ey = entryY !== undefined ? entryY : unit.y;
+    const dest = findOpenTileNear(state, ex, ey, 'overworld');
+    unit.worldId = 'overworld';
+    unit.x = dest.x;
+    unit.y = dest.y;
+    unit.caveEmerging = null;
+    unit.movesLeft = 0;
+    unit.hasMoved = true;
+    unit.hasActed = true;
+    const player = getPlayer(state, unit.ownerId);
+    addLog(
+      state,
+      `⛰️ ${player ? player.name + "'s " : ''}${unit.name} turned back from ${uw ? uw.name : 'Avalanche Pass'} to (${unit.x}, ${unit.y}) unharmed.`,
+      'move'
+    );
+    recomputeAllVisibility(state);
+    return { ok: true, x: unit.x, y: unit.y };
   }
 
   function completeCaveDungeon(state, unitId, opts) {
@@ -1508,15 +1537,13 @@
         const entRes = enterUnderworld(state, unit.id);
         if (entRes.ok) {
           if (player.isBot) {
-            // Bots auto-traverse the mountain cave (small trap chip damage) and emerge on the far side next turn
+            // Bots pass through behind the scenes in 1 turn without affecting dungeon state or other games
             const farSide = entRes.fromSide === 'A' ? 'B' : 'A';
-            const hazardDmg = nextRng(state) < 0.45 ? 3 : 0;
-            const botFinalHp = Math.max(1, unit.hp - hazardDmg);
             completeCaveDungeon(state, unit.id, {
               tunnelRangeId: entRes.worldId,
               outcome: 'exit',
               exitSide: farSide,
-              finalHp: botFinalHp,
+              finalHp: unit.hp,
             });
           } else {
             enteredUnderworld = entRes;
@@ -4685,6 +4712,7 @@
     embarkShip,
     getReachableTiles,
     enterUnderworld,
+    abortCavePassage,
     canExitUnderworld,
     exitUnderworld,
     completeCaveDungeon,

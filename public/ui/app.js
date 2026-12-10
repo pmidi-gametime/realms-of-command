@@ -4639,7 +4639,9 @@
               maybeRenameCapital();
             }
           };
-          if (res.enteredUnderworld) {
+          if (res.enteredUnderworld && res.enteredUnderworld.boulderDodge) {
+            this.openBoulderDodge(selectedUnit.id, res.enteredUnderworld, afterMoveCap);
+          } else if (res.enteredUnderworld) {
             this.openCaveDungeon(selectedUnit.id, res.enteredUnderworld, afterMoveCap);
           } else if (res.bossTrial) {
             this.openBossTrialModal(res.bossTrial, afterMoveCap);
@@ -7386,6 +7388,10 @@
       }
 
       window.addEventListener('keydown', (e) => {
+        if (this.boulderDodgeState && this.boulderDodgeState.active) {
+          this.handleBoulderDodgeKey(e, true);
+          return;
+        }
         if (this.bossTrialState && this.bossTrialState.active) {
           if (e.code === 'Space' || e.key === ' ') {
             e.preventDefault();
@@ -10326,6 +10332,13 @@
           return this.runTestLabAction('cave_dungeon');
         }
         this.openCaveDungeon(hero.id, { tunnelRangeId: rid, fromSide: 'A' }, returnToLab);
+        return;
+      }
+
+      if (action === 'boulder_dodge') {
+        const rangeIds = st.underworlds ? Object.keys(st.underworlds) : [];
+        const rid = rangeIds[0] || 'lab_cave';
+        this.openBoulderDodge(hero ? hero.id : 'test_unit', { tunnelRangeId: rid, fromSide: 'A', labTest: true }, returnToLab);
         return;
       }
 

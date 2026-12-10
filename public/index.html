@@ -1022,6 +1022,71 @@
     </div>
   </div>
 
+  <!-- AVALANCHE PASS (BOULDER DODGE HILL-CLIMB MINIGAME) -->
+  <div id="boulder-dodge-modal" class="modal-backdrop bd-backdrop hidden" role="dialog" aria-modal="true" aria-label="Avalanche Pass Boulder Dodge">
+    <div class="modal-card bd-card">
+      <div class="bd-head">
+        <div>
+          <span class="bd-badge">⛰️ MOUNTAIN CAVE PASSAGE · AVALANCHE PASS</span>
+          <h2 id="bd-title" class="bd-title">Climb to the 300m Summit Gate</h2>
+        </div>
+        <div class="bd-hud">
+          <span id="bd-hearts" class="bd-pill">❤️❤️❤️</span>
+          <span id="bd-alt" class="bd-pill">🏔️ 0m / 300m</span>
+          <span id="bd-gold" class="bd-pill">🪙 +0g</span>
+        </div>
+      </div>
+      <div class="bd-progress-track"><div id="bd-progress-fill" class="bd-progress-fill"></div></div>
+      <div class="bd-stage">
+        <canvas id="bd-canvas" width="740" height="480"></canvas>
+
+        <div id="bd-intro-overlay" class="bd-overlay">
+          <canvas id="bd-collapse-canvas" width="540" height="150" class="bd-collapse-canvas"></canvas>
+          <h3>⚠️ Cave Ceiling Collapsing!</h3>
+          <p>Boulders are thundering down the pass! Reach the <strong>300m Summit</strong> to emerge on the far side next turn—running out of hearts returns you outside with <strong>no HP loss</strong>.</p>
+          <div class="bd-wasd-box">
+            <div class="bd-keys">
+              <div class="bd-key-row"><span class="bd-key">W</span></div>
+              <div class="bd-key-row">
+                <span class="bd-key">A</span>
+                <span class="bd-key">S</span>
+                <span class="bd-key">D</span>
+              </div>
+            </div>
+            <div class="bd-key-copy">
+              <div><strong>GET ON W · A · S · D KEYS TO PLAY!</strong></div>
+              <div><strong>A / D</strong>: Dodge left &amp; right &nbsp;·&nbsp; <strong>W</strong>: Sprint up &nbsp;·&nbsp; <strong>S</strong>: Brake</div>
+            </div>
+          </div>
+          <div class="bd-chips">
+            <span>🪨 Granite</span>
+            <span>⚡ Bouncing Crag</span>
+            <span>🔥 Fast Meteorite</span>
+            <span>💥 2-Lane Avalanche</span>
+            <span>🪙 +2g Gold Nugget</span>
+          </div>
+          <button id="btn-bd-start" class="btn btn-gold" type="button">🧗 Climb with W-A-S-D! [SPACE]</button>
+        </div>
+
+        <div id="bd-end-overlay" class="bd-overlay hidden">
+          <h3 id="bd-end-title">🏆 Summit Reached!</h3>
+          <p id="bd-end-desc"></p>
+          <button id="btn-bd-continue" class="btn btn-gold" type="button">Continue ▶</button>
+        </div>
+      </div>
+      <div class="bd-foot">
+        <div class="bd-touch-row">
+          <button type="button" class="btn btn-sm btn-secondary bd-ctrl" data-bd-key="KeyA">◀ A</button>
+          <button type="button" class="btn btn-sm btn-secondary bd-ctrl" data-bd-key="KeyW">▲ W</button>
+          <button type="button" class="btn btn-sm btn-secondary bd-ctrl" data-bd-key="KeyS">▼ S</button>
+          <button type="button" class="btn btn-sm btn-secondary bd-ctrl" data-bd-key="KeyD">D ▶</button>
+        </div>
+        <span class="bd-foot-note">⌨️ W · A · S · D (or Arrows) · 0 HP loss if knocked back</span>
+      </div>
+    </div>
+  </div>
+
+
   <!-- MOUNTAIN CAVE DUNGEON CRAWLER (FULL SCREEN) -->
   <div id="cave-dungeon-modal" class="modal-backdrop cave-dungeon-backdrop hidden" role="dialog" aria-modal="true" aria-label="Mountain Cave Dungeon">
     <div class="modal-card cave-dungeon-card">
@@ -1255,6 +1320,7 @@
           <div style="font-size: 12px; font-weight: 900; letter-spacing: 0.08em; color: #38bdf8; text-transform: uppercase; margin-bottom: 10px;">🕳️ Dungeons &amp; Mining</div>
           <div style="display: flex; flex-direction: column; gap: 8px;">
             <button type="button" class="btn btn-secondary tl-launch-btn" data-tl-action="cave_dungeon" style="justify-content: flex-start; text-align: left; padding: 10px 12px;">🗿 <strong>Mountain Cave 3D Dungeon Crawler</strong></button>
+            <button type="button" class="btn btn-secondary tl-launch-btn" data-tl-action="boulder_dodge" style="justify-content: flex-start; text-align: left; padding: 10px 12px;">⛰️ <strong>Avalanche Pass (Boulder Dodge)</strong></button>
             <button type="button" class="btn btn-secondary tl-launch-btn" data-tl-action="cave_d6" style="justify-content: flex-start; text-align: left; padding: 10px 12px;">⛏️ <strong>Gold Cave D6 Mining Roll</strong></button>
             <button type="button" class="btn btn-secondary tl-launch-btn" data-tl-action="horde_raid" style="justify-content: flex-start; text-align: left; padding: 10px 12px;">🐎 <strong>Nomad Horde Blitz Raid</strong></button>
           </div>
