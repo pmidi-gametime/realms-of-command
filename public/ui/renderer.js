@@ -3813,50 +3813,59 @@
     }
 
     drawGeneral3D(ctx, cx, cy, s, faction) {
-      // Grand Heroic General with flowing cape, bespoke faction war-standard, golden crown & heavy faction weapon!
+      // High-Detail Warrior-Woman Supreme General (Chess Queen inspiration, strictly military garb)
       const id = faction.id;
       const wave = Math.sin(this.time * 4.2) * 2.5 * s;
 
-      // Billowing cape behind
-      ctx.fillStyle = faction.color;
+      // 1) Two-tone billowing commander war-cape with gold hem
+      ctx.fillStyle = faction.colorDark;
       ctx.beginPath();
-      ctx.moveTo(cx - 6 * s, cy - 24 * s);
-      ctx.lineTo(cx - 18 * s + wave, cy - 2 * s);
-      ctx.lineTo(cx + 12 * s, cy - 3 * s);
-      ctx.lineTo(cx + 6 * s, cy - 24 * s);
+      ctx.moveTo(cx - 6.5 * s, cy - 25 * s);
+      ctx.lineTo(cx - 20 * s + wave, cy - 1 * s);
+      ctx.lineTo(cx + 14 * s + wave * 0.4, cy - 2 * s);
+      ctx.lineTo(cx + 6.5 * s, cy - 25 * s);
       ctx.closePath();
       ctx.fill();
-
-      // Tall Golden War Standard behind left shoulder
-      const sx = cx - 11.5 * s;
-      const sTop = cy - 45 * s;
       ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 2.4 * s;
+      ctx.lineWidth = 1.4 * s;
+      ctx.stroke();
+
+      // 2) Tall Gold-Banded War Standard with Emblem, Fringe & Finial
+      const sx = cx - 12.5 * s;
+      const sTop = cy - 47 * s;
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2.6 * s;
       ctx.beginPath();
-      ctx.moveTo(sx, cy - 2 * s);
+      ctx.moveTo(sx, cy - 1 * s);
       ctx.lineTo(sx, sTop);
       ctx.stroke();
-      ctx.fillStyle = faction.colorLight;
+      ctx.fillStyle = faction.color;
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.2 * s;
       ctx.beginPath();
       ctx.moveTo(sx, sTop + 2 * s);
-      ctx.lineTo(sx + 17 * s, sTop + 6 * s + wave * 0.6);
-      ctx.lineTo(sx, sTop + 12 * s);
+      ctx.lineTo(sx + 19 * s, sTop + 5 * s + wave * 0.6);
+      ctx.lineTo(sx + 15 * s, sTop + 9 * s + wave * 0.5);
+      ctx.lineTo(sx + 19 * s, sTop + 13 * s + wave * 0.6);
+      ctx.lineTo(sx, sTop + 15 * s);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(sx + 7.5 * s, sTop + 8.5 * s + wave * 0.3, 2.2 * s, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Faction Standard Finial at tip of pole (Aquila wings, Lightning, Sunburst, Antler wreath, etc.)
       ctx.fillStyle = '#fef08a';
       ctx.strokeStyle = '#fef08a';
       ctx.lineWidth = 1.6 * s;
       if (id === 'romans') {
-        // Golden Roman Aquila Eagle wings
         ctx.beginPath();
-        ctx.moveTo(sx - 5.5 * s, sTop - 3 * s);
+        ctx.moveTo(sx - 6 * s, sTop - 3 * s);
         ctx.lineTo(sx, sTop + 1 * s);
-        ctx.lineTo(sx + 5.5 * s, sTop - 3 * s);
+        ctx.lineTo(sx + 6 * s, sTop - 3 * s);
         ctx.stroke();
       } else if (id === 'greeks') {
-        // Golden Olympus Lightning Finial
         ctx.beginPath();
         ctx.moveTo(sx + 2 * s, sTop - 6 * s);
         ctx.lineTo(sx - 2 * s, sTop - 1 * s);
@@ -3864,45 +3873,245 @@
         ctx.lineTo(sx - 1 * s, sTop + 4 * s);
         ctx.stroke();
       } else if (id === 'druids') {
-        // Glowing Emerald Orb & Antler Finial
         ctx.fillStyle = '#4ade80';
         ctx.beginPath();
-        ctx.arc(sx, sTop - 2 * s, 3.0 * s, 0, Math.PI * 2);
+        ctx.arc(sx, sTop - 2 * s, 3.2 * s, 0, Math.PI * 2);
         ctx.fill();
       } else if (id === 'puebloans') {
-        // Sunburst Totem Ring
         ctx.strokeStyle = '#2dd4bf';
         ctx.beginPath();
-        ctx.arc(sx, sTop - 2 * s, 3.4 * s, 0, Math.PI * 2);
+        ctx.arc(sx, sTop - 2 * s, 3.6 * s, 0, Math.PI * 2);
         ctx.stroke();
       } else {
         ctx.beginPath();
-        ctx.arc(sx, sTop - 1 * s, 2.4 * s, 0, Math.PI * 2);
+        ctx.moveTo(sx, sTop - 6 * s);
+        ctx.lineTo(sx + 3 * s, sTop - 1 * s);
+        ctx.lineTo(sx, sTop + 2 * s);
+        ctx.lineTo(sx - 3 * s, sTop - 1 * s);
+        ctx.closePath();
         ctx.fill();
       }
 
-      // Armored heroic body
-      this.drawBaseBody3D(ctx, cx, cy - 2 * s, s * 1.12, faction, 1.15);
+      // 3) Armored Greaves & Sculpted Valkyrie / Commander Cuirass + Battle Tassets
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(cx - 5.0 * s, cy - 8.5 * s, 3.6 * s, 7.5 * s);
+      ctx.fillRect(cx + 1.4 * s, cy - 8.5 * s, 3.6 * s, 7.5 * s);
 
-      // Gleaming Golden Crown!
-      const ky = cy - 35 * s;
-      ctx.fillStyle = '#facc15';
+      ctx.fillStyle = faction.colorDark;
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.1 * s;
       ctx.beginPath();
-      ctx.moveTo(cx - 7 * s, ky);
-      ctx.lineTo(cx - 8 * s, ky - 7 * s);
-      ctx.lineTo(cx - 3 * s, ky - 3 * s);
-      ctx.lineTo(cx, ky - 9 * s);
-      ctx.lineTo(cx + 3 * s, ky - 3 * s);
-      ctx.lineTo(cx + 8 * s, ky - 7 * s);
-      ctx.lineTo(cx + 7 * s, ky);
+      ctx.moveTo(cx - 6.2 * s, cy - 13 * s);
+      ctx.lineTo(cx + 6.2 * s, cy - 13 * s);
+      ctx.lineTo(cx + 8.6 * s, cy - 5.5 * s);
+      ctx.lineTo(cx - 8.6 * s, cy - 5.5 * s);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = '#92400e';
-      ctx.lineWidth = 1 * s;
       ctx.stroke();
 
-      // Heavy heroic faction signature weapon raised high
-      this.drawFactionMeleeWeapon(ctx, cx + 1.5 * s, cy - 2 * s, s * 1.08, faction, true);
+      ctx.fillStyle = faction.color;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.2 * s;
+      ctx.beginPath();
+      ctx.moveTo(cx - 8.2 * s, cy - 24.5 * s);
+      ctx.lineTo(cx + 8.2 * s, cy - 24.5 * s);
+      ctx.lineTo(cx + 6.0 * s, cy - 13 * s);
+      ctx.lineTo(cx - 6.0 * s, cy - 13 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.5 * s;
+      ctx.beginPath();
+      ctx.moveTo(cx - 6.2 * s, cy - 23 * s);
+      ctx.lineTo(cx, cy - 16.5 * s);
+      ctx.lineTo(cx + 6.2 * s, cy - 23 * s);
+      ctx.stroke();
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(cx - 6.4 * s, cy - 14.2 * s, 12.8 * s, 2.3 * s);
+
+      // 4) Flowing Warrior Hair / Valkyrie Braids
+      const hairColor =
+        id === 'denmark' ? '#f59e0b' :
+        id === 'saxons' ? '#b45309' :
+        id === 'druids' ? '#7c2d12' :
+        '#1e1b18';
+      ctx.fillStyle = hairColor;
+      ctx.beginPath();
+      ctx.moveTo(cx - 5.2 * s, cy - 31 * s);
+      ctx.quadraticCurveTo(cx - 10.5 * s, cy - 23 * s, cx - 8.8 * s + wave * 0.35, cy - 13 * s);
+      ctx.lineTo(cx - 5.2 * s, cy - 15 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(cx + 5.2 * s, cy - 31 * s);
+      ctx.quadraticCurveTo(cx + 10.5 * s, cy - 23 * s, cx + 8.8 * s + wave * 0.35, cy - 13 * s);
+      ctx.lineTo(cx + 5.2 * s, cy - 15 * s);
+      ctx.closePath();
+      ctx.fill();
+      if (id === 'puebloans') {
+        ctx.fillStyle = '#14b8a6';
+        ctx.fillRect(cx - 9.0 * s, cy - 17 * s, 3.2 * s, 1.8 * s);
+        ctx.fillRect(cx + 5.8 * s, cy - 17 * s, 3.2 * s, 1.8 * s);
+      }
+
+      // 5) Sculpted Gold Pauldrons with Rivets
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = '#eab308';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.1 * s;
+        ctx.beginPath();
+        ctx.arc(cx + side * 8.4 * s, cy - 22.8 * s, 3.5 * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(cx + side * 8.4 * s, cy - 23.5 * s, 1.1 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 6) Face & Faction Military Commander Helm (strictly military garb — no crown!)
+      ctx.fillStyle = this.getFactionSkinTone(faction);
+      ctx.beginPath();
+      ctx.arc(cx, cy - 30 * s, 5.6 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(cx - 2.6 * s, cy - 30.2 * s, 1.5 * s, 1.4 * s);
+      ctx.fillRect(cx + 1.1 * s, cy - 30.2 * s, 1.5 * s, 1.4 * s);
+      ctx.fillStyle = id === 'puebloans' ? '#991b1b' : '#be123c';
+      ctx.fillRect(cx - 1.1 * s, cy - 27.2 * s, 2.2 * s, 1.0 * s);
+
+      const hy = cy - 31.2 * s;
+      if (id === 'denmark') {
+        // Shieldmaiden Valkyrie steel & gold winged spangenhelm
+        ctx.fillStyle = '#94a3b8';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.1 * s;
+        ctx.beginPath();
+        ctx.arc(cx, hy, 6.2 * s, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(cx - 6.2 * s, hy - 1.6 * s, 12.4 * s, 2.0 * s);
+        ctx.fillRect(cx - 0.8 * s, hy - 1.0 * s, 1.6 * s, 4.0 * s);
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 1.1 * s;
+        ctx.beginPath();
+        ctx.moveTo(cx - 5.5 * s, hy - 2 * s);
+        ctx.lineTo(cx - 12.5 * s, hy - 10.5 * s);
+        ctx.lineTo(cx - 8.5 * s, hy - 1.5 * s);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx + 5.5 * s, hy - 2 * s);
+        ctx.lineTo(cx + 12.5 * s, hy - 10.5 * s);
+        ctx.lineTo(cx + 8.5 * s, hy - 1.5 * s);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (id === 'romans') {
+        ctx.fillStyle = '#d97706';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.1 * s;
+        ctx.beginPath();
+        ctx.arc(cx, hy, 6.1 * s, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 1.0 * s;
+        ctx.beginPath();
+        ctx.ellipse(cx, hy - 7.8 * s, 8.2 * s, 3.6 * s, 0, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (id === 'greeks') {
+        ctx.fillStyle = '#eab308';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.1 * s;
+        ctx.beginPath();
+        ctx.arc(cx, hy, 6.1 * s, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillRect(cx - 5.6 * s, hy - 0.5 * s, 2.2 * s, 3.4 * s);
+        ctx.fillRect(cx + 3.4 * s, hy - 0.5 * s, 2.2 * s, 3.4 * s);
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.0 * s;
+        ctx.beginPath();
+        ctx.moveTo(cx - 2.5 * s, hy - 5.5 * s);
+        ctx.quadraticCurveTo(cx + 2.5 * s, hy - 14.5 * s, cx + 9.5 * s, hy - 5.5 * s);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (id === 'saxons') {
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.1 * s;
+        ctx.beginPath();
+        ctx.arc(cx, hy, 6.1 * s, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(cx - 6.1 * s, hy - 1.8 * s, 12.2 * s, 2.0 * s);
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(cx - 1.5 * s, hy - 6 * s);
+        ctx.quadraticCurveTo(cx + 2 * s, hy - 13.5 * s, cx + 6.5 * s, hy - 8 * s);
+        ctx.closePath();
+        ctx.fill();
+      } else if (id === 'druids') {
+        ctx.fillStyle = '#166534';
+        ctx.beginPath();
+        ctx.arc(cx, hy, 6.4 * s, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(cx - 6.0 * s, hy - 1.6 * s, 12.0 * s, 1.8 * s);
+        ctx.strokeStyle = '#fde68a';
+        ctx.lineWidth = 1.7 * s;
+        ctx.beginPath();
+        ctx.moveTo(cx - 3.2 * s, hy - 5.5 * s);
+        ctx.lineTo(cx - 7.8 * s, hy - 12.5 * s);
+        ctx.moveTo(cx + 3.2 * s, hy - 5.5 * s);
+        ctx.lineTo(cx + 7.8 * s, hy - 12.5 * s);
+        ctx.stroke();
+      } else if (id === 'puebloans') {
+        ctx.fillStyle = '#14b8a6';
+        ctx.fillRect(cx - 6.0 * s, hy - 2.6 * s, 12.0 * s, 2.6 * s);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(cx - 2 * s, hy - 2.6 * s, 4 * s, 2.6 * s);
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 2.0 * s;
+        ctx.beginPath();
+        ctx.moveTo(cx - 2.2 * s, hy - 2.6 * s);
+        ctx.lineTo(cx - 6.5 * s, hy - 12.0 * s);
+        ctx.moveTo(cx + 2.2 * s, hy - 2.6 * s);
+        ctx.lineTo(cx + 5.5 * s, hy - 12.0 * s);
+        ctx.stroke();
+      }
+
+      // 7) Command Buckler Shield (left) & Signature Weapon (right)
+      ctx.fillStyle = faction.colorLight;
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.6 * s;
+      ctx.beginPath();
+      ctx.arc(cx - 6.2 * s, cy - 15.5 * s, 5.0 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(cx - 6.2 * s, cy - 15.5 * s, 1.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      this.drawFactionMeleeWeapon(ctx, cx + 1.5 * s, cy - 2 * s, s * 1.1, faction, true);
     }
 
     drawEliteVanguard3D(ctx, cx, cy, s, faction) {
@@ -3938,102 +4147,157 @@
     }
 
     drawKing3D(ctx, cx, cy, s, faction) {
-      // Regal Sovereign (Chess King) with sweeping ermine-trimmed royal mantle, golden crown & faction scepter!
+      // High-Detail Regal Sovereign (Chess King) with ermine-spotted velvet mantle, sovereign crown, royal orb & scepter!
       const id = faction.id;
       const wave = Math.sin(this.time * 3.0) * 1.8 * s;
 
-      // Sweeping royal cloak in deep faction velvet with white ermine trim
+      // 1) Sweeping Royal Velvet Cloak with Gold Brocade & Ermine Lining
       ctx.fillStyle = faction.colorDark || '#7f1d1d';
       ctx.beginPath();
-      ctx.moveTo(cx - 8 * s, cy - 25 * s);
-      ctx.lineTo(cx - 17 * s + wave, cy - 1 * s);
-      ctx.lineTo(cx + 16 * s + wave * 0.5, cy - 1 * s);
-      ctx.lineTo(cx + 8 * s, cy - 25 * s);
+      ctx.moveTo(cx - 9 * s, cy - 26 * s);
+      ctx.lineTo(cx - 20 * s + wave, cy - 0.5 * s);
+      ctx.lineTo(cx + 19 * s + wave * 0.5, cy - 0.5 * s);
+      ctx.lineTo(cx + 9 * s, cy - 26 * s);
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = '#f8fafc';
-      ctx.lineWidth = 2.2 * s;
+      ctx.lineWidth = 2.6 * s;
+      ctx.stroke();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.0 * s;
       ctx.stroke();
 
-      // Royal Tunic / Armored Breastplate (faction colors + gold sash)
+      // 2) Quartered Royal Surcoat & Gilded Filigree Breastplate
       ctx.fillStyle = faction.colorLight;
       ctx.beginPath();
       ctx.moveTo(cx, cy - 26 * s);
-      ctx.lineTo(cx - 9.5 * s, cy - 22 * s);
-      ctx.lineTo(cx - 7.5 * s, cy - 4 * s);
-      ctx.lineTo(cx, cy - 3 * s);
+      ctx.lineTo(cx - 10 * s, cy - 22 * s);
+      ctx.lineTo(cx - 8 * s, cy - 3 * s);
+      ctx.lineTo(cx, cy - 2 * s);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = faction.colorDark;
+      ctx.fillStyle = faction.color;
       ctx.beginPath();
       ctx.moveTo(cx, cy - 26 * s);
-      ctx.lineTo(cx + 9.5 * s, cy - 22 * s);
-      ctx.lineTo(cx + 7.5 * s, cy - 4 * s);
-      ctx.lineTo(cx, cy - 3 * s);
+      ctx.lineTo(cx + 10 * s, cy - 22 * s);
+      ctx.lineTo(cx + 8 * s, cy - 3 * s);
+      ctx.lineTo(cx, cy - 2 * s);
       ctx.closePath();
       ctx.fill();
 
-      // White ermine fur mantle collar
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath();
-      ctx.ellipse(cx, cy - 23 * s, 10 * s, 3.6 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 1 * s;
-      ctx.stroke();
-
-      // Golden sash across chest
+      // Ornate Gold Belt & Royal Sash
       ctx.strokeStyle = id === 'puebloans' ? '#2dd4bf' : '#facc15';
       ctx.lineWidth = 2.6 * s;
       ctx.beginPath();
-      ctx.moveTo(cx - 7 * s, cy - 21 * s);
-      ctx.lineTo(cx + 6 * s, cy - 7 * s);
+      ctx.moveTo(cx - 7.5 * s, cy - 21 * s);
+      ctx.lineTo(cx + 6.5 * s, cy - 6 * s);
       ctx.stroke();
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(cx - 8.5 * s, cy - 11 * s, 17 * s, 2.5 * s);
 
-      // Royal Head
-      ctx.fillStyle = this.getFactionSkinTone(faction);
+      // 3) Plush White Ermine Collar with Black Ermine Tails & Twin Gold Clasps
+      ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
-      ctx.arc(cx, cy - 30 * s, 6.2 * s, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy - 23.2 * s, 11 * s, 4.0 * s, 0, 0, Math.PI * 2);
       ctx.fill();
-
-      // Tall Prominent 5-Point Sovereign Golden Crown + Faction Jewel!
-      const ky = cy - 35 * s;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.0 * s;
+      ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      for (const ex of [-6.5, -2.2, 2.2, 6.5]) {
+        ctx.beginPath();
+        ctx.arc(cx + ex * s, cy - 23.0 * s, 0.85 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.fillStyle = '#facc15';
       ctx.beginPath();
-      ctx.moveTo(cx - 8 * s, ky);
-      ctx.lineTo(cx - 9.5 * s, ky - 9 * s);
-      ctx.lineTo(cx - 4.5 * s, ky - 4 * s);
-      ctx.lineTo(cx, ky - 12 * s);
-      ctx.lineTo(cx + 4.5 * s, ky - 4 * s);
-      ctx.lineTo(cx + 9.5 * s, ky - 9 * s);
-      ctx.lineTo(cx + 8 * s, ky);
-      ctx.closePath();
+      ctx.arc(cx - 6.5 * s, cy - 21.5 * s, 1.8 * s, 0, Math.PI * 2);
+      ctx.arc(cx + 6.5 * s, cy - 21.5 * s, 1.8 * s, 0, Math.PI * 2);
       ctx.fill();
+
+      // 4) Sovereign Face, Royal Beard & Eyes
+      ctx.fillStyle = this.getFactionSkinTone(faction);
+      ctx.beginPath();
+      ctx.arc(cx, cy - 30.5 * s, 6.4 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = id === 'denmark' ? '#d97706' : id === 'saxons' ? '#92400e' : '#334155';
+      ctx.beginPath();
+      ctx.arc(cx, cy - 29.2 * s, 5.2 * s, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(cx - 2.6 * s, cy - 31.4 * s, 1.5 * s, 1.4 * s);
+      ctx.fillRect(cx + 1.1 * s, cy - 31.4 * s, 1.5 * s, 1.4 * s);
+
+      // 5) Velvet Crown Cap + Tall 5-Point Sovereign Crown + 3 Jewels
+      const ky = cy - 35.5 * s;
+      ctx.fillStyle = faction.color;
+      ctx.beginPath();
+      ctx.arc(cx, ky - 2 * s, 6.5 * s, Math.PI, 0);
+      ctx.fill();
+
+      ctx.fillStyle = '#facc15';
       ctx.strokeStyle = '#92400e';
       ctx.lineWidth = 1.2 * s;
+      ctx.beginPath();
+      ctx.moveTo(cx - 8.5 * s, ky);
+      ctx.lineTo(cx - 10.2 * s, ky - 9.5 * s);
+      ctx.lineTo(cx - 4.8 * s, ky - 4.2 * s);
+      ctx.lineTo(cx, ky - 13 * s);
+      ctx.lineTo(cx + 4.8 * s, ky - 4.2 * s);
+      ctx.lineTo(cx + 10.2 * s, ky - 9.5 * s);
+      ctx.lineTo(cx + 8.5 * s, ky);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
-      ctx.fillStyle =
+
+      const mainJewel =
         id === 'greeks' ? '#38bdf8' :
         id === 'druids' ? '#22c55e' :
         id === 'puebloans' ? '#14b8a6' :
         '#ef4444';
-      ctx.beginPath();
-      ctx.arc(cx, ky - 3.2 * s, 2 * s, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = mainJewel;
+      ctx.beginPath(); ctx.arc(cx, ky - 3.2 * s, 2.0 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(cx - 5.2 * s, ky - 2.4 * s, 1.2 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath(); ctx.arc(cx + 5.2 * s, ky - 2.4 * s, 1.2 * s, 0, Math.PI * 2); ctx.fill();
 
-      // Gleaming Royal Scepter in right hand
+      // 6) Jeweled Royal Orb (Globus Cruciger) in Left Hand
+      const ox = cx - 11.5 * s;
+      const oy = cy - 15.5 * s;
+      ctx.fillStyle = faction.colorLight;
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.4 * s;
+      ctx.beginPath();
+      ctx.arc(ox, oy, 3.8 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(ox, oy - 3.8 * s);
+      ctx.lineTo(ox, oy - 7.5 * s);
+      ctx.moveTo(ox - 2.2 * s, oy - 5.8 * s);
+      ctx.lineTo(ox + 2.2 * s, oy - 5.8 * s);
+      ctx.stroke();
+
+      // 7) Faction-Bespoke Royal Scepter in Right Hand
+      const rx = cx + 13 * s;
       ctx.strokeStyle = '#eab308';
       ctx.lineWidth = 2.8 * s;
       ctx.beginPath();
-      ctx.moveTo(cx + 12 * s, cy - 3 * s);
-      ctx.lineTo(cx + 13 * s, cy - 34 * s);
+      ctx.moveTo(rx - 1 * s, cy - 2 * s);
+      ctx.lineTo(rx, cy - 35 * s);
+      ctx.stroke();
+      ctx.lineWidth = 1.8 * s;
+      ctx.beginPath();
+      ctx.moveTo(rx - 3.5 * s, cy - 32 * s);
+      ctx.lineTo(rx + 3.5 * s, cy - 32 * s);
       ctx.stroke();
       ctx.fillStyle = id === 'druids' ? '#86efac' : (id === 'puebloans' ? '#5eead4' : '#fef08a');
-      ctx.beginPath();
-      ctx.arc(cx + 13 * s, cy - 36 * s, 3.8 * s, 0, Math.PI * 2);
-      ctx.fill();
       ctx.strokeStyle = '#b45309';
       ctx.lineWidth = 1.1 * s;
+      ctx.beginPath();
+      ctx.arc(rx, cy - 37 * s, 4.2 * s, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     }
 
