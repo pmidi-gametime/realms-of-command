@@ -7335,6 +7335,15 @@
         }
       };
 
+      document.querySelectorAll('.modal-backdrop').forEach((bd) => {
+        bd.addEventListener('click', (e) => {
+          if (e.target === bd && !bd.id.includes('pass-curtain') && !bd.id.includes('setup-modal')) {
+            bd.classList.add('hidden');
+            if (this.state) this.updateAllHUD();
+          }
+        });
+      });
+
       document.querySelectorAll('.modal-close').forEach((btn) => {
         btn.onclick = () => {
           btn.closest('.modal-backdrop').classList.add('hidden');
