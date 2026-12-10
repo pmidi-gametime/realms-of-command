@@ -175,3 +175,5 @@ realms-of-command/
 │   └── generate-remaining-30-art.mjs
 └── _context/               # Reference mockups & prior artifacts (NEVER bundle into live app)
 ```
+
+- **Batch Enlist & Radial Settlement Deployment**: Step 3 of the Enlist Platoon wizard (`#enlist-modal`) offers `1×`, `2×`, and `3×` batch recruitment options when treasury gold and open land tiles allow. Units always remain anchored to the player's chosen Capital or Village—never jumping to another settlement—and automatically expand outward ring-by-ring by closest Euclidean distance as surrounding tiles fill.

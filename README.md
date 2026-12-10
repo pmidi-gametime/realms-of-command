@@ -71,3 +71,5 @@ Deployed as a **Render Web Service** (Free tier) with auto-deploy enabled on pus
 - **Build Command:** `npm install` *(zero runtime dependencies)*
 - **Start Command:** `node server/server.js`
 - **Constraints:** `server/server.js` binds to `process.env.PORT` and exposes `/api/health`, `/api/rooms`, and SSE `/api/rooms/:code/events`. Note that the Render Free tier sleeps after 15 minutes of inactivity, which clears in-memory SSE subscriptions (room files reside under `data/rooms/`).
+
+- **Batch Enlist & Radial Settlement Deployment**: Step 3 of the Enlist Platoon wizard (`#enlist-modal`) offers `1×`, `2×`, and `3×` batch recruitment options when treasury gold and open land tiles allow. Units always remain anchored to the player's chosen Capital or Village—never jumping to another settlement—and automatically expand outward ring-by-ring by closest Euclidean distance as surrounding tiles fill.
