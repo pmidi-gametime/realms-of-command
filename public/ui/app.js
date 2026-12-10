@@ -7029,27 +7029,42 @@
       const splashNameForm = document.getElementById('splash-name-form');
       const splashNameBackBtn = document.getElementById('btn-splash-name-back');
 
-      // Track held 'T' + 'E' keys for secret War Lab Test Mode on "Enter War Council"
+      // Track held 'T' + 'E' keys (via both code and key) for secret War Lab Test Mode
       this._heldKeys = this._heldKeys || new Set();
+      this._isTestComboHeld = () =>
+        Boolean(
+          this._heldKeys &&
+          (this._heldKeys.has('KeyT') || this._heldKeys.has('t')) &&
+          (this._heldKeys.has('KeyE') || this._heldKeys.has('e'))
+        );
       if (!this._teKeyListenersBound) {
         this._teKeyListenersBound = true;
         window.addEventListener('keydown', (ev) => {
+          if (ev && ev.code) this._heldKeys.add(ev.code);
           if (ev && ev.key) this._heldKeys.add(ev.key.toLowerCase());
-        });
+          if (this._isTestComboHeld() && splashEnterBtn && this.splashState && this.splashState.active) {
+            splashEnterBtn.style.boxShadow = '0 0 28px rgba(250, 204, 21, 0.9), 0 0 0 2px #fde047';
+          }
+        }, true);
         window.addEventListener('keyup', (ev) => {
+          if (ev && ev.code) this._heldKeys.delete(ev.code);
           if (ev && ev.key) this._heldKeys.delete(ev.key.toLowerCase());
-        });
+          if (!this._isTestComboHeld() && splashEnterBtn) {
+            splashEnterBtn.style.boxShadow = '';
+          }
+        }, true);
         window.addEventListener('blur', () => {
           this._heldKeys.clear();
+          if (splashEnterBtn) splashEnterBtn.style.boxShadow = '';
         });
       }
 
       if (splashEnterBtn) {
         splashEnterBtn.onclick = (e) => {
           e.stopPropagation();
-          const isTestCombo = this._heldKeys && this._heldKeys.has('t') && this._heldKeys.has('e');
-          if (isTestCombo) {
+          if (this._isTestComboHeld && this._isTestComboHeld()) {
             this._heldKeys.clear();
+            splashEnterBtn.style.boxShadow = '';
             this.playSfx('god_power');
             this.openTestLab();
             return;
@@ -10193,16 +10208,18 @@
         return;
       }
       const otherFactions = Object.keys(DATA.FACTIONS).filter((fid) => fid !== chosenFac);
-      const specs = [
+      const players = [
         { name: 'War Lab Tester', factionId: chosenFac, isBot: false },
         { name: 'Bot Rival I', factionId: otherFactions[0] || 'romans', isBot: true },
         { name: 'Bot Rival II', factionId: otherFactions[1] || 'greeks', isBot: true },
       ];
-      const st = ENGINE.createMatch({
-        playerSpecs: specs,
+      const st = ENGINE.createGame({
         mapMode: 'medium',
+        terrainPref: 'balanced',
+        winCondition: 'conquest',
+        customBattleSetup: false,
         noFog: true,
-        autoPlaceCapitals: true,
+        players,
       });
       if (st && st.players && st.players[0]) {
         st.players[0].gold = 5000;
