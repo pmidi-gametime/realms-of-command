@@ -51,6 +51,7 @@
     },
     bossTrialState: null,
     caveDungeonState: null,
+    boulderDodgeState: null,
     setupPlacementHistory: [],
     lastBattleSetupConfig: null,
     recap: {
@@ -10532,7 +10533,7 @@
       if (k === 'a') bd.keys['KeyA'] = isDown;
       if (k === 's') bd.keys['KeyS'] = isDown;
       if (k === 'd') bd.keys['KeyD'] = isDown;
-      if (isDown && (e.code === 'Space' || e.key === ' ')) {
+      if (isDown && (e.code === 'Space' || e.key === ' ' || e.key === 'Enter')) {
         e.preventDefault();
         if (!bd.started && !bd.finished) {
           this.startBoulderDodgeClimb();
