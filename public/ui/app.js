@@ -2050,6 +2050,8 @@
         pooped_pants_denmark: 'assets/events/pooped_denmark.jpg',
         pooped_pants_romans: 'assets/events/pooped_romans.jpg',
         pooped_pants_greeks: 'assets/events/pooped_greeks.jpg',
+        pooped_pants_saxons: 'assets/events/pooped_saxons.jpg',
+        pooped_pants_druids: 'assets/events/pooped_druids.jpg',
         pooped_pants_puebloans: 'assets/events/pooped_puebloans.jpg',
         unit_rebellion_denmark: 'assets/events/rebellion_denmark.jpg',
         unit_rebellion_romans: 'assets/events/rebellion_romans.jpg',
@@ -2058,6 +2060,8 @@
         unit_rebellion_druids: 'assets/events/rebellion_druids.jpg',
         unit_rebellion_puebloans: 'assets/events/rebellion_puebloans.jpg',
         got_drunk_denmark: 'assets/events/drunk_denmark.jpg',
+        got_drunk_romans: 'assets/events/drunk_romans.jpg',
+        got_drunk_greeks: 'assets/events/drunk_greeks.jpg',
         got_drunk_saxons: 'assets/events/drunk_saxons.jpg',
         got_drunk_druids: 'assets/events/drunk_druids.jpg',
         got_drunk_puebloans: 'assets/events/drunk_puebloans.jpg',
@@ -2071,6 +2075,7 @@
         aegis_meteor: 'assets/events/starfall_meteor.jpg',
         time_rift: 'assets/events/chrono_portal.jpg',
         famine: 'assets/events/famine.jpg',
+        plague: 'assets/events/plague.jpg',
       };
 
       const bespokeKey = `${eid}_${fid}`;
@@ -2429,12 +2434,10 @@
       title.textContent = `${raid.icon || '🐎'} ${raid.tribeName || 'Nomad Horde'}!`;
       flavor.textContent = `${raid.flavor || 'Fast mounted raiders swept across the battlefield!'} (${raid.riderCount || 6} swift mounted warbands charged across the map!)`;
 
-      // Use bespoke realistic horde painting once generated (assets/events/horde_raid.jpg), falling back gracefully to war-backdrop art
-      const artSrc = 'assets/splash-bg.jpg';
+      const artSrc = 'assets/events/horde_raid.jpg';
       scene.innerHTML = `
-        <div class="popup-art-frame sup-art-composite" style="border-color: rgba(239,68,68,0.65);">
-          <img class="popup-hero-img" src="${artSrc}" alt="${this.escapeHtml(raid.tribeName || 'Nomad Horde Raid')}" style="filter: contrast(1.12) saturate(1.15) sepia(0.22);" />
-          <div class="sup-art-overlay" style="background: radial-gradient(circle at 50% 45%, rgba(220,38,38,0.22), rgba(20,8,10,0.68));"></div>
+        <div class="popup-art-frame sup-art-frame" style="border-color: rgba(239,68,68,0.65);">
+          <img class="popup-hero-img" src="${artSrc}" alt="${this.escapeHtml(raid.tribeName || 'Nomad Horde Raid')}" />
           <div class="popup-art-vignette"></div>
           <span class="sup-art-faction-ribbon" style="background:rgba(153,27,27,0.9); border-color:rgba(250,204,21,0.7);">${raid.icon || '🐎'} ${raid.riderCount || 6} Warbands</span>
           <span class="sup-art-badge-pill">⚡ 1-Turn Blitz Raid</span>
