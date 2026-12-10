@@ -10378,14 +10378,14 @@
 
         // Play the 5.4s overworld horse stampede across the map first, pause 1.0s, then launch the parry minigame
         const riders = Array.from({ length: 8 }, (_, idx) => {
-          const laneOffset = (idx - 3.5) * 1.15;
+          const laneOffset = (idx - 3.5) * 1.1;
           return {
-            fromX: cx - 7 + (idx % 2) * 0.6,
-            fromY: cy + laneOffset - 1.5,
-            toX: cx + 7,
-            toY: cy + laneOffset + 1.5,
-            delay: idx * 0.14,
-            hit: idx < victims.length,
+            startX: cx - 8 + (idx % 2) * 0.7,
+            startY: cy + laneOffset - 1.5,
+            endX: cx + 8,
+            endY: cy + laneOffset + 1.5,
+            delay: idx * 0.045,
+            lane: idx,
           };
         });
         this.renderer.centerOnTile(cx, cy, true);
