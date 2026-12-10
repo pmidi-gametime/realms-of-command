@@ -4667,7 +4667,7 @@
       const isMyEnlistBase =
         wid === 'overworld' &&
         this.isMyTurnToControl() &&
-        tile.ownerId === ENGINE.getCurrentPlayer(this.state).id &&
+        tile.ownerId === viewer.id &&
         (tile.objective === 'capital' || tile.objective === 'village');
 
       const exp = ENGINE.getWorldExplored ? ENGINE.getWorldExplored(this.state, this.ui.viewerPlayerId, wid) : (this.state.explored[this.ui.viewerPlayerId] || {});
