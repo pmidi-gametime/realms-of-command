@@ -2134,8 +2134,9 @@
         : '✨ Claim Blessing!';
 
       contBtn.onclick = () => this.closeSupernaturalModal();
+      const openedAt = performance.now();
       modal.onclick = (e) => {
-        if (e.target === modal) this.closeSupernaturalModal();
+        if (e.target === modal && performance.now() - openedAt > 250) this.closeSupernaturalModal();
       };
       modal.classList.remove('hidden');
     },
@@ -3932,8 +3933,9 @@
         </div>
       `;
       contBtn.onclick = () => this.closeGeneralDeathCutscene();
+      const openedAt = performance.now();
       modal.onclick = (e) => {
-        if (e.target === modal) this.closeGeneralDeathCutscene();
+        if (e.target === modal && performance.now() - openedAt > 250) this.closeGeneralDeathCutscene();
       };
       modal.classList.remove('hidden');
     },
@@ -3999,8 +4001,9 @@
         </div>
       `;
       contBtn.onclick = () => this.closeCapitalCutscene();
+      const openedAt = performance.now();
       modal.onclick = (e) => {
-        if (e.target === modal) this.closeCapitalCutscene();
+        if (e.target === modal && performance.now() - openedAt > 250) this.closeCapitalCutscene();
       };
       modal.classList.remove('hidden');
     },
@@ -4095,8 +4098,9 @@
         </div>
       `;
       contBtn.onclick = () => this.closeKingCutscene();
+      const openedAt = performance.now();
       modal.onclick = (e) => {
-        if (e.target === modal) this.closeKingCutscene();
+        if (e.target === modal && performance.now() - openedAt > 250) this.closeKingCutscene();
       };
       modal.classList.remove('hidden');
     },
@@ -4675,20 +4679,21 @@
 
       // Clicking an owned Capital or Village opens Enlist defaulted to that location!
       const clickViewer = ENGINE.getPlayer(this.state, this.ui.viewerPlayerId) || ENGINE.getCurrentPlayer(this.state);
-      const isMyEnlistBase =
+      const isOwnSettlement =
         wid === 'overworld' &&
         this.isMyTurnToControl() &&
         clickViewer &&
         tile.ownerId === clickViewer.id &&
-        (tile.objective === 'capital' || tile.objective === 'village') &&
-        this.canPlayerEnlistAny(clickViewer).ok;
+        (tile.objective === 'capital' || tile.objective === 'village');
+      const enlistCheck = isOwnSettlement ? this.canPlayerEnlistAny(clickViewer) : { ok: false, reason: '' };
+      const isMyEnlistBase = isOwnSettlement && enlistCheck.ok;
 
       const exp = ENGINE.getWorldExplored ? ENGINE.getWorldExplored(this.state, this.ui.viewerPlayerId, wid) : (this.state.explored[this.ui.viewerPlayerId] || {});
       const isExploredCave = wid === 'overworld' && tile.objective === 'cave' && (this.ui.spectatorMode || Boolean(exp[tileKey(tx, ty)]));
 
       // Otherwise select clicked unit or inspect tile
       if (unitVisible) {
-        if (isMyEnlistBase && clickedUnit.ownerId === clickViewer.id) {
+        if (isMyEnlistBase && this.ui.selectedUnitId === clickedUnit.id) {
           this.playSfx('select');
           this.ui.selectedTile = { x: tx, y: ty };
           this.openEnlistModal(tileKey(tx, ty));
@@ -4708,6 +4713,8 @@
         this.updateInspector();
         if (isMyEnlistBase) {
           this.openEnlistModal(tileKey(tx, ty));
+        } else if (isOwnSettlement && enlistCheck.reason) {
+          this.showToast(enlistCheck.reason, 'info');
         } else if (isExploredCave) {
           this.openCaveOverviewModal(tx, ty);
         }
@@ -6164,10 +6171,15 @@
         genBtn.classList.remove('glow-gold');
       }
 
+      const enlistModalHidden = document.getElementById('enlist-modal')?.classList.contains('hidden');
       if (
         canAct &&
         !this.recap.active &&
         !this.ui.passCurtainFor &&
+        !this.cutsceneActive &&
+        !this.supernaturalActive &&
+        !this.hordeModalActive &&
+        enlistModalHidden !== false &&
         ENGINE.canCraftGeneral &&
         ENGINE.canCraftGeneral(this.state, viewer.id)
       ) {
@@ -6757,8 +6769,9 @@
         `;
       }
       if (contBtn) contBtn.onclick = () => this.closeOutcomeCutscene();
+      const openedAt = performance.now();
       modal.onclick = (e) => {
-        if (e.target === modal) this.closeOutcomeCutscene();
+        if (e.target === modal && performance.now() - openedAt > 250) this.closeOutcomeCutscene();
       };
       modal.classList.remove('hidden');
     },
@@ -7478,15 +7491,6 @@
           this.showToast(`Copied invite link: ${url}`, 'success');
         }
       };
-
-      document.querySelectorAll('.modal-backdrop').forEach((bd) => {
-        bd.addEventListener('click', (e) => {
-          if (e.target === bd && !bd.id.includes('pass-curtain') && !bd.id.includes('setup-modal')) {
-            bd.classList.add('hidden');
-            if (this.state) this.updateAllHUD();
-          }
-        });
-      });
 
       document.querySelectorAll('.modal-close').forEach((btn) => {
         btn.onclick = () => {
