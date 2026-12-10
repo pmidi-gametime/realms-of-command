@@ -4664,11 +4664,14 @@
       }
 
       // Clicking an owned Capital or Village opens Enlist defaulted to that location!
+      const clickViewer = ENGINE.getPlayer(this.state, this.ui.viewerPlayerId) || ENGINE.getCurrentPlayer(this.state);
       const isMyEnlistBase =
         wid === 'overworld' &&
         this.isMyTurnToControl() &&
-        tile.ownerId === viewer.id &&
-        (tile.objective === 'capital' || tile.objective === 'village');
+        clickViewer &&
+        tile.ownerId === clickViewer.id &&
+        (tile.objective === 'capital' || tile.objective === 'village') &&
+        this.canPlayerEnlistAny(clickViewer).ok;
 
       const exp = ENGINE.getWorldExplored ? ENGINE.getWorldExplored(this.state, this.ui.viewerPlayerId, wid) : (this.state.explored[this.ui.viewerPlayerId] || {});
       const isExploredCave = wid === 'overworld' && tile.objective === 'cave' && (this.ui.spectatorMode || Boolean(exp[tileKey(tx, ty)]));
