@@ -7706,8 +7706,8 @@
         if (bt.intermissionTimer === 0) {
           bt.stage = 2;
           bt.shrinkStrikes = 0;
-          bt.sweetMin = 0.36;
-          bt.sweetMax = 0.64;
+          bt.sweetMin = 0.395;
+          bt.sweetMax = 0.605;
           bt.needleSpeed = 0.95;
           bt.needlePos = 0.05;
           bt.needleDir = 1;
@@ -7810,11 +7810,11 @@
         }
       } else if (bt.stage === 2 && bt.needlePos >= bt.sweetMin && bt.needlePos <= bt.sweetMax) {
         const STAGES = [
-          { width: 0.28,  speed: 0.95 },
-          { width: 0.21,  speed: 1.18 },
-          { width: 0.15,  speed: 1.42 },
-          { width: 0.105, speed: 1.68 },
-          { width: 0.065, speed: 2.05 },
+          { width: 0.21, speed: 0.95 },
+          { width: 0.21, speed: 1.18 },
+          { width: 0.21, speed: 1.42 },
+          { width: 0.21, speed: 1.68 },
+          { width: 0.21, speed: 2.05 },
         ];
         bt.combo += 1;
         bt.shrinkStrikes += 1;
@@ -7838,7 +7838,7 @@
         bt.callout = isFinal
           ? `⚡ EXECUTING FINISHER (5/5)! -${dmg} DMG!`
           : bt.shrinkStrikes === 4
-          ? `🔥 STRIKE 4/5! FINAL MICRO-TARGET (${Math.round((bt.sweetMax - bt.sweetMin) * 100)}%)!`
+          ? `🔥 STRIKE 4/5! MAX SPEED INCOMING!`
           : perfectCenter
           ? `💥 CRITICAL BULLSEYE (${bt.shrinkStrikes}/5)! -${dmg} DMG!`
           : `🎯 CLEAN HIT (${bt.shrinkStrikes}/5)! -${dmg} DMG!`;
