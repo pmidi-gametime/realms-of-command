@@ -4688,8 +4688,9 @@
 
       // Otherwise select clicked unit or inspect tile
       if (unitVisible) {
-        if (isMyEnlistBase && this.ui.selectedUnitId === clickedUnit.id) {
+        if (isMyEnlistBase && clickedUnit.ownerId === clickViewer.id) {
           this.playSfx('select');
+          this.ui.selectedTile = { x: tx, y: ty };
           this.openEnlistModal(tileKey(tx, ty));
           return;
         }
@@ -5451,7 +5452,7 @@
         await this.afterPlayerAction();
 
         const summaryName = enlistedUnits.length > 1
-          ? `${enlistedUnits.length}× ${DATA.UNIT_CLASSES[this._enlistDraft.classId].name} platoons`
+          ? `${enlistedUnits.length}× ${DATA.CLASSES[this._enlistDraft.classId].name} platoons`
           : `"${lastUnit.name}"`;
 
         spawns = ENGINE.getEnlistSpawnTiles(this.state, player.id);
@@ -7181,7 +7182,7 @@
             const directUnit = ENGINE.getUnitAt(this.state, tile.x, tile.y, wid);
             const isDirectBase = directTile && (directTile.objective === 'capital' || directTile.objective === 'village');
             if (!directUnit && !isDirectBase) {
-              // Capital/Village roofs rise upward onto (x-1, y-1), (x-1, y), and (x, y-1)
+              const z = this.renderer.zoom || 1;
               const candidates = [
                 { x: tile.x + 1, y: tile.y + 1 },
                 { x: tile.x + 1, y: tile.y },
@@ -7191,9 +7192,7 @@
                 const ct = ENGINE.getTile(this.state, cand.x, cand.y, wid);
                 if (ct && (ct.objective === 'capital' || ct.objective === 'village')) {
                   const sc = this.renderer.tileToScreenCenter(cand.x, cand.y);
-                  const hw = (this.renderer.tileW || 96) * 0.48 * this.renderer.zoom;
-                  const hh = (this.renderer.tileH || 48) * 1.45 * this.renderer.zoom;
-                  if (Math.abs(p.x - sc.x) <= hw && p.y >= sc.y - hh && p.y <= sc.y + (this.renderer.tileH || 48) * 0.5 * this.renderer.zoom) {
+                  if (Math.abs(p.x - sc.x) <= 46 * z && p.y >= sc.y - 76 * z && p.y <= sc.y + 24 * z) {
                     tile = cand;
                     break;
                   }
