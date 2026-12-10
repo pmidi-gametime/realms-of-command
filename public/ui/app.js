@@ -2479,96 +2479,154 @@
       renderCasualties();
 
       if (myPending.length > 0 && defPanel) {
-        // Start Timing-Then-Mash Shield-Wall Defense Minigame!
+        // Extended Horde Charge Parry Minigame!
         defPanel.classList.remove('hidden');
         if (contBtn) contBtn.classList.add('hidden');
+        // Hide static artwork banner while live charge arena is active
+        scene.classList.add('hidden');
 
         const rankEl = document.getElementById('horde-rank-label');
-        const timerEl = document.getElementById('horde-timer-label');
-        const timerFill = document.getElementById('horde-timer-fill');
-        const phasePill = document.getElementById('horde-phase-pill');
-        const meterTrack = document.getElementById('horde-meter-track');
-        const sweetZone = document.getElementById('horde-sweet-zone');
-        const needleEl = document.getElementById('horde-needle');
+        const tempoEl = document.getElementById('horde-tempo-label');
         const shieldPctEl = document.getElementById('horde-shield-pct');
         const shieldFill = document.getElementById('horde-shield-fill');
         const mashBtn = document.getElementById('btn-horde-mash');
         const mashCountEl = document.getElementById('horde-mash-count');
+        const canvas = document.getElementById('horde-parry-canvas');
 
-        const DURATION_MS = 10000;
-        const MAX_TAPS = 27;
-        const nowTs = performance.now();
+        const PARRY_X = 165;
+        const PARRY_HALF_W = 64;
+        const SPAWN_X = 1090;
+        const BASE_SPEED = 320;
+        const tribeCol = raid.color || '#b91c1c';
+        const accentCol = raid.accent || '#facc15';
+        const isBarbarian = raid.tribeId === 'barbarians';
+        const viewerPlayer = ENGINE.getPlayer(this.state, viewerId);
+        const viewerFac = viewerPlayer ? (DATA.FACTIONS[viewerPlayer.factionId] || DATA.FACTIONS.denmark) : DATA.FACTIONS.denmark;
+
+        const makeSpec = (speed, isBossFinal = false) => {
+          if (isBossFinal) return { speed, scale: 2.65, coat: '#24150e', dmg: 12, trail: '#f43f5e' };
+          if (speed >= 700) return { speed, scale: 1.98, coat: '#784c2c', dmg: 8, trail: '#38bdf8' };
+          if (speed >= 480) return { speed, scale: 2.18, coat: '#5a3622', dmg: 7, trail: '#fbbf24' };
+          return { speed, scale: 2.25, coat: '#4e2c18', dmg: 7, trail: null };
+        };
+
+        const schedule = [
+          { delay: 0.15, speed: 320, lane: 1 },
+          { delay: 2.75, speed: 365, lane: 0 },
+          { delay: 5.05, speed: 415, lane: 2 },
+          { delay: 7.05, speed: 470, lane: 1 },
+          { delay: 8.85, speed: 525, lane: 0 },
+          { delay: 9.52, speed: 540, lane: 2 },
+          { delay: 11.15, speed: 605, lane: 1 },
+          { delay: 12.60, speed: 675, lane: 2 },
+          { delay: 13.90, speed: 750, lane: 0 },
+          { delay: 15.05, speed: 810, lane: 0 },
+          { delay: 15.65, speed: 840, lane: 2 },
+          { delay: 16.70, speed: 910, lane: 1 },
+          { delay: 17.65, speed: 985, lane: 0 },
+          { delay: 18.55, speed: 1060, lane: 1, boss: true },
+        ];
+
+        const riders = schedule.map((item, idx) => ({
+          id: idx + 1,
+          delay: item.delay,
+          lane: item.lane,
+          spec: makeSpec(item.speed, item.boss),
+          x: SPAWN_X,
+          y: 196 + item.lane * 22,
+          active: false,
+          resolved: false,
+          knockVx: 0,
+          knockVy: 0,
+          knockRot: 0,
+          angle: 0,
+          alpha: 1,
+        }));
+
         const hd = {
-          started: true,
+          started: false,
           finished: false,
-          startTs: nowTs,
-          lastTick: nowTs,
-          taps: 0,
-          needlePos: 0.08,
-          needleDir: 1,
-          needleSpeed: 1.22,
-          sweetMin: 0.435,
-          sweetMax: 0.565,
-          furyTimer: 0,
-          missLockout: 0,
-          callout: '🎯 HIT THE CENTER ZONE, THEN MASH!',
+          elapsed: 0,
+          lastTick: performance.now(),
+          wallHp: 100,
+          combo: 0,
+          maxCombo: 0,
+          parriedCount: 0,
+          breachedCount: 0,
+          currentSpeed: BASE_SPEED,
+          shieldSwing: 0,
+          whiffCooldown: 0,
+          shakeTimer: 0,
+          flashColor: null,
+          flashTimer: 0,
+          callout: '🛡️ PRESS SPACEBAR TO HOLD THE LINE!',
+          riders,
+          particles: [],
           rafId: null,
           keyHandler: null,
         };
         this._hordeDef = hd;
 
-        if (sweetZone) {
-          sweetZone.style.left = `${(hd.sweetMin * 100).toFixed(1)}%`;
-          sweetZone.style.width = `${((hd.sweetMax - hd.sweetMin) * 100).toFixed(1)}%`;
-        }
-
-        const updateGauge = (remainingMs) => {
-          const ratio = Math.min(1, hd.taps / MAX_TAPS);
-          const pct = Math.round(ratio * 85);
-          rankEl.textContent = hd.callout;
-          shieldPctEl.textContent = `${pct}% BLOCKED`;
-          shieldFill.style.width = `${Math.min(100, Math.round(ratio * 100))}%`;
-          mashCountEl.textContent = `${hd.taps} / ${MAX_TAPS}`;
-          timerEl.textContent = `${Math.max(0, remainingMs / 1000).toFixed(1)}s`;
-          timerFill.style.width = `${Math.max(0, Math.min(100, (remainingMs / DURATION_MS) * 100))}%`;
-          if (needleEl) needleEl.style.left = `${(hd.needlePos * 100).toFixed(1)}%`;
-
-          if (meterTrack) {
-            meterTrack.classList.toggle('fury-mode', hd.furyTimer > 0);
-            meterTrack.classList.toggle('miss-flash', hd.missLockout > 0);
-          }
-          if (phasePill) {
-            phasePill.classList.toggle('fury', hd.furyTimer > 0);
-            phasePill.classList.toggle('miss', hd.missLockout > 0 && hd.furyTimer <= 0);
-            phasePill.textContent = hd.furyTimer > 0
-              ? `🔥 MASH SPACE! (${hd.furyTimer.toFixed(1)}s)`
-              : hd.missLockout > 0
-              ? '😬 STUMBLED!'
-              : '🎯 TIMING BRACE';
-          }
-          if (mashBtn) {
-            mashBtn.textContent = hd.furyTimer > 0
-              ? '🔥 MASH SPACE!! [SHIELD WALL]'
-              : '🎯 TIMING BRACE! [SPACE]';
+        const spawnSparks = (x, y, color, count) => {
+          for (let i = 0; i < count; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 110 + Math.random() * 260;
+            hd.particles.push({
+              x, y,
+              vx: Math.cos(a) * sp,
+              vy: Math.sin(a) * sp - 120,
+              color,
+              size: 2.5 + Math.random() * 4,
+              life: 0.45 + Math.random() * 0.35,
+            });
           }
         };
-        updateGauge(DURATION_MS);
+
+        const updateHUD = () => {
+          const total = hd.riders.length;
+          const pct = Math.round((hd.parriedCount / total) * 85);
+          if (rankEl) rankEl.textContent = hd.callout;
+          if (shieldPctEl) shieldPctEl.textContent = `${pct}% BLOCKED · WALL ${Math.max(0, hd.wallHp)} HP`;
+          if (shieldFill) shieldFill.style.width = `${Math.min(100, Math.round((hd.parriedCount / total) * 100))}%`;
+          if (mashCountEl) mashCountEl.textContent = `${hd.parriedCount} / ${total} Parried (×${hd.combo})`;
+
+          const activeUnresolved = hd.riders.filter((r) => r.active && !r.resolved);
+          const leadSpeed = activeUnresolved.length > 0
+            ? Math.max(...activeUnresolved.map((r) => r.spec.speed))
+            : hd.currentSpeed;
+          hd.currentSpeed = leadSpeed;
+          const mult = (leadSpeed / BASE_SPEED).toFixed(1);
+          if (tempoEl) tempoEl.textContent = `${mult}× SPEED`;
+
+          if (mashBtn) {
+            if (!hd.started) mashBtn.textContent = '⚡ START HORDE CHARGE! [SPACEBAR]';
+            else if (hd.whiffCooldown > 0) mashBtn.textContent = '⏳ RECOVERING GUARD...';
+            else mashBtn.textContent = '🛡️ SHIELD PARRY! [SPACEBAR]';
+          }
+        };
+        updateHUD();
 
         const finishDefense = async () => {
           if (hd.finished) return;
           hd.finished = true;
           this.cleanupHordeDefense();
 
-          const res = ENGINE.resolveHordeDefense
-            ? ENGINE.resolveHordeDefense(this.state, raid.id, viewerId, hd.taps)
-            : { ok: true, taps: hd.taps, reductionPct: 0, rank: '🛡️ DEFENDED', totalBlocked: 0, totalDamage: 0 };
+          const total = hd.riders.length;
+          const mappedScore = hd.parriedCount >= total
+            ? 27
+            : Math.round((hd.parriedCount / total) * 27);
 
+          const res = ENGINE.resolveHordeDefense
+            ? ENGINE.resolveHordeDefense(this.state, raid.id, viewerId, mappedScore)
+            : { ok: true, taps: mappedScore, reductionPct: 0, rank: '🛡️ DEFENDED', totalBlocked: 0, totalDamage: 0 };
+
+          scene.classList.remove('hidden');
           defPanel.classList.add('hidden');
           defResult.classList.remove('hidden');
           defResult.innerHTML = `
             <div>${res.rank}</div>
             <div style="font-size:12px; font-weight:600; color:#fde68a; margin-top:3px;">
-              ${res.taps} / ${MAX_TAPS} shield score · <strong>-${res.reductionPct}% Raid Damage</strong> · Blocked <strong>${res.totalBlocked} HP</strong> (took ${res.totalDamage} HP across ${myPending.length} platoon${myPending.length === 1 ? '' : 's'})
+              ${hd.parriedCount} / ${total} Riders Parried (Max Streak ×${hd.maxCombo}) · <strong>-${res.reductionPct}% Raid Damage</strong> · Blocked <strong>${res.totalBlocked} HP</strong> (took ${res.totalDamage} HP across ${myPending.length} platoon${myPending.length === 1 ? '' : 's'})
             </div>
           `;
           renderCasualties();
@@ -2581,65 +2639,570 @@
           }
         };
 
-        const tick = (now) => {
-          if (hd.finished) return;
-          const dt = Math.min(0.05, Math.max(0.001, (now - hd.lastTick) / 1000));
-          hd.lastTick = now;
+        const drawRider = (ctx, r, t) => {
+          const s = r.spec.scale;
+          const coat = r.spec.coat;
+          const darkCoat = '#140c08';
+          const laneY = 196 + r.lane * 22;
+          const stride = t * (r.spec.speed * 0.055) + r.id * 1.7;
+          const gallopBob = r.resolved ? 0 : Math.abs(Math.sin(stride)) * 4.5 * (s * 0.55);
 
-          if (hd.missLockout > 0) {
-            hd.missLockout = Math.max(0, hd.missLockout - dt);
-            if (hd.missLockout === 0 && hd.furyTimer <= 0) {
-              hd.callout = '🎯 HIT THE CENTER ZONE, THEN MASH!';
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, r.alpha));
+
+          if (r.spec.trail && !r.resolved) {
+            ctx.strokeStyle = r.spec.trail;
+            ctx.globalAlpha = 0.45 * r.alpha;
+            ctx.lineWidth = 2.4;
+            for (let w = 0; w < 3; w++) {
+              const wy = laneY - 18 - w * 14;
+              ctx.beginPath();
+              ctx.moveTo(r.x + 28, wy);
+              ctx.lineTo(r.x + 92 + w * 22, wy);
+              ctx.stroke();
             }
+            ctx.globalAlpha = Math.max(0, Math.min(1, r.alpha));
           }
 
-          if (hd.furyTimer > 0) {
-            hd.furyTimer = Math.max(0, hd.furyTimer - dt);
-            hd.needlePos = 0.5;
-            if (hd.furyTimer === 0) {
-              hd.needlePos = Math.random() < 0.5 ? 0.06 : 0.94;
-              hd.needleDir = hd.needlePos < 0.5 ? 1 : -1;
-              hd.callout = '🎯 HIT CENTER AGAIN TO EXTEND SHIELD WALL!';
+          if (!r.resolved) {
+            for (let k = 1; k <= 3; k++) {
+              const puffX = r.x + (15 * k) * s + Math.sin(stride + k) * 3;
+              const puffY = laneY + 3 + Math.cos(stride + k) * 2;
+              ctx.fillStyle = `rgba(214, 188, 148, ${(0.34 - k * 0.08) * r.alpha})`;
+              ctx.beginPath();
+              ctx.arc(puffX, puffY, (5.2 + k * 2.5) * s * 0.75, 0, Math.PI * 2);
+              ctx.fill();
             }
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+            ctx.beginPath();
+            ctx.ellipse(r.x, laneY + 4, 15 * s, 5.2 * s, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.translate(r.x, (r.y !== undefined ? r.y : laneY) - gallopBob);
+          if (r.resolved === 'parried') ctx.rotate(r.angle || 0);
+          ctx.scale(-1, 1);
+
+          const fSwing = Math.sin(stride) * 7.5 * s;
+          const bSwing = Math.sin(stride + Math.PI * 0.85) * 7.5 * s;
+
+          // Far legs
+          ctx.strokeStyle = darkCoat;
+          ctx.lineWidth = Math.max(2.2, 2.6 * s);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-7.5 * s, -6 * s);
+          ctx.lineTo(-10 * s - bSwing * 0.6, -1 * s);
+          ctx.lineTo(-9 * s - bSwing, 3 * s);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(7 * s, -6 * s);
+          ctx.lineTo(9.5 * s + fSwing * 0.6, -1 * s);
+          ctx.lineTo(10.5 * s + fSwing, 3 * s);
+          ctx.stroke();
+
+          // Tail
+          ctx.strokeStyle = '#18100a';
+          ctx.lineWidth = Math.max(2.2, 2.7 * s);
+          ctx.beginPath();
+          ctx.moveTo(-11.5 * s, -10.5 * s);
+          ctx.quadraticCurveTo(-18 * s, -10 * s + Math.sin(stride) * 2.5 * s, -21 * s, -5.5 * s);
+          ctx.stroke();
+
+          // Horse body
+          const inkCol = '#0f172a';
+          ctx.fillStyle = coat;
+          ctx.strokeStyle = inkCol;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(0, -10.4 * s, 12.2 * s, 5.8 * s, -0.08, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // High-Arched Chess-Knight Neck + Head + Ears + Eye Glint
+          const hx = 12.2 * s;
+          const hy = -25.8 * s;
+          ctx.fillStyle = coat;
+          ctx.strokeStyle = inkCol;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(4.2 * s, -14.5 * s);
+          ctx.quadraticCurveTo(5.2 * s, -26.5 * s, hx - 1.0 * s, hy - 2.2 * s);
+          ctx.lineTo(hx + 3.0 * s, hy - 1.8 * s);
+          ctx.lineTo(hx + 10.6 * s, hy + 4.0 * s);
+          ctx.quadraticCurveTo(hx + 10.8 * s, hy + 6.8 * s, hx + 7.8 * s, hy + 7.2 * s);
+          ctx.lineTo(hx + 2.4 * s, hy + 4.8 * s);
+          ctx.quadraticCurveTo(12.2 * s, -15.5 * s, 11.0 * s, -10.5 * s);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.strokeStyle = '#18100a';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(hx - 1.0 * s, hy - 2.0 * s);
+          ctx.quadraticCurveTo(4.8 * s, -25.8 * s, 3.6 * s, -15.2 * s);
+          ctx.stroke();
+
+          ctx.fillStyle = coat;
+          ctx.strokeStyle = inkCol;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(hx - 1.0 * s, hy - 2.2 * s); ctx.lineTo(hx - 0.4 * s, hy - 7.8 * s); ctx.lineTo(hx + 2.0 * s, hy - 2.4 * s);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(hx + 1.0 * s, hy - 2.0 * s); ctx.lineTo(hx + 2.6 * s, hy - 8.0 * s); ctx.lineTo(hx + 4.0 * s, hy - 1.8 * s);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath(); ctx.arc(hx + 2.8 * s, hy + 1.0 * s, 1.35 * s, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(hx + 3.2 * s, hy + 0.6 * s, 0.48 * s, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath(); ctx.arc(hx + 9.0 * s, hy + 4.8 * s, 0.8 * s, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = accentCol;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(hx + 6.8 * s, hy + 2.0 * s);
+          ctx.lineTo(hx + 5.2 * s, hy + 5.8 * s);
+          ctx.stroke();
+
+          // Near legs
+          ctx.strokeStyle = coat;
+          ctx.lineWidth = Math.max(2.4, 2.9 * s);
+          ctx.beginPath();
+          ctx.moveTo(-8.5 * s, -6.5 * s);
+          ctx.lineTo(-10.5 * s + bSwing * 0.55, -0.5 * s);
+          ctx.lineTo(-8.5 * s + bSwing, 3.2 * s);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(7.5 * s, -6.5 * s);
+          ctx.lineTo(10 * s - fSwing * 0.55, -0.5 * s);
+          ctx.lineTo(11.5 * s - fSwing, 3.2 * s);
+          ctx.stroke();
+
+          // Saddle blanket & rider
+          ctx.fillStyle = tribeCol;
+          ctx.beginPath();
+          ctx.roundRect(-6.5 * s, -15.2 * s, 11.5 * s, 6.2 * s, 2 * s);
+          ctx.fill();
+          ctx.strokeStyle = accentCol;
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+
+          ctx.fillStyle = '#291c14';
+          ctx.fillRect(-2.5 * s, -14.5 * s, 3.6 * s, 7.5 * s);
+          ctx.fillStyle = tribeCol;
+          ctx.beginPath();
+          ctx.roundRect(-5.2 * s, -25.5 * s, 9.2 * s, 11.5 * s, 3 * s);
+          ctx.fill();
+          ctx.strokeStyle = '#111827';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.fillStyle = '#78350f';
+          ctx.beginPath();
+          ctx.ellipse(-0.6 * s, -24.5 * s, 5.8 * s, 2.4 * s, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#d6a57c';
+          ctx.beginPath();
+          ctx.arc(0, -28.5 * s, 3.6 * s, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#475569';
+          ctx.beginPath();
+          ctx.moveTo(-4.4 * s, -29.2 * s);
+          ctx.quadraticCurveTo(0, -35.8 * s, 4.4 * s, -29.2 * s);
+          ctx.closePath();
+          ctx.fill();
+          if (isBarbarian) {
+            ctx.strokeStyle = '#f5f5f4';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(-3.5 * s, -30.5 * s);
+            ctx.quadraticCurveTo(-6.5 * s, -33.5 * s, -5 * s, -36 * s);
+            ctx.moveTo(3.5 * s, -30.5 * s);
+            ctx.quadraticCurveTo(6.5 * s, -33.5 * s, 5 * s, -36 * s);
+            ctx.stroke();
           } else {
-            hd.needlePos += hd.needleDir * hd.needleSpeed * dt;
-            if (hd.needlePos >= 0.98) { hd.needlePos = 0.98; hd.needleDir = -1; }
-            if (hd.needlePos <= 0.02) { hd.needlePos = 0.02; hd.needleDir = 1; }
+            ctx.fillStyle = accentCol;
+            ctx.beginPath();
+            ctx.arc(0, -34.2 * s, 1.8 * s, 0, Math.PI * 2);
+            ctx.fill();
           }
 
-          const elapsed = now - hd.startTs;
-          const rem = DURATION_MS - elapsed;
-          updateGauge(rem);
-          if (rem <= 0 || hd.taps >= MAX_TAPS) {
-            finishDefense();
-            return;
+          if (isBarbarian) {
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(3 * s, -21 * s);
+            ctx.lineTo(10.5 * s, -32 * s);
+            ctx.stroke();
+            ctx.fillStyle = '#cbd5e1';
+            ctx.beginPath();
+            ctx.moveTo(9 * s, -31 * s);
+            ctx.lineTo(14.5 * s, -34 * s);
+            ctx.lineTo(13.5 * s, -27.5 * s);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.strokeStyle = '#92400e';
+            ctx.lineWidth = 2.1;
+            ctx.beginPath();
+            ctx.moveTo(-6 * s, -19 * s);
+            ctx.lineTo(22 * s, -22 * s);
+            ctx.stroke();
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.moveTo(22 * s, -23.6 * s);
+            ctx.lineTo(27.5 * s, -22 * s);
+            ctx.lineTo(22 * s, -20.4 * s);
+            ctx.closePath();
+            ctx.fill();
           }
-          hd.rafId = requestAnimationFrame(tick);
+
+          ctx.restore();
+
+          if (!r.resolved && Math.abs(r.x - PARRY_X) <= PARRY_HALF_W) {
+            ctx.save();
+            ctx.font = '900 11px -apple-system, sans-serif';
+            ctx.textAlign = 'center';
+            const pillY = laneY - 38 * s;
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.roundRect(r.x - 28, pillY - 9, 56, 16, 8);
+            ctx.fill();
+            ctx.fillStyle = '#0f172a';
+            ctx.fillText('PARRY!', r.x, pillY + 2.5);
+            ctx.restore();
+          }
         };
-        hd.rafId = requestAnimationFrame(tick);
+
+        const drawArena = (now) => {
+          if (!canvas) return;
+          const ctx = canvas.getContext('2d');
+          const w = canvas.width;
+          const h = canvas.height;
+          const t = now * 0.001;
+
+          ctx.save();
+          if (hd.shakeTimer > 0) {
+            const mag = hd.shakeTimer * 26;
+            ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+          }
+
+          // Dusk sky
+          const sky = ctx.createLinearGradient(0, 0, 0, h * 0.62);
+          sky.addColorStop(0, '#090d1a');
+          sky.addColorStop(0.55, '#1e1b38');
+          sky.addColorStop(1, '#451a1a');
+          ctx.fillStyle = sky;
+          ctx.fillRect(0, 0, w, h);
+
+          // Steppe mountains
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+          ctx.beginPath();
+          ctx.moveTo(0, 168);
+          ctx.lineTo(140, 118);
+          ctx.lineTo(310, 152);
+          ctx.lineTo(520, 106);
+          ctx.lineTo(740, 146);
+          ctx.lineTo(910, 112);
+          ctx.lineTo(w, 148);
+          ctx.lineTo(w, 180);
+          ctx.lineTo(0, 180);
+          ctx.closePath();
+          ctx.fill();
+
+          // Long steppe charge road
+          const road = ctx.createLinearGradient(0, 168, 0, h);
+          road.addColorStop(0, '#292118');
+          road.addColorStop(1, '#18130e');
+          ctx.fillStyle = road;
+          ctx.fillRect(0, 168, w, h - 168);
+
+          // Ground speed lines
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.14)';
+          ctx.lineWidth = 2;
+          const scroll = hd.started && !hd.finished ? (t * hd.currentSpeed * 0.75) % 120 : 0;
+          for (let gx = 240 - scroll; gx < w; gx += 120) {
+            ctx.beginPath();
+            ctx.moveTo(gx, 174);
+            ctx.lineTo(gx - 28, h - 8);
+            ctx.stroke();
+          }
+
+          // Golden Shield Wall Parry Zone
+          const anyInZone = hd.riders.some((r) => r.active && !r.resolved && Math.abs(r.x - PARRY_X) <= PARRY_HALF_W);
+          const zoneGrad = ctx.createLinearGradient(PARRY_X - PARRY_HALF_W, 0, PARRY_X + PARRY_HALF_W, 0);
+          zoneGrad.addColorStop(0, 'rgba(250, 204, 21, 0.05)');
+          zoneGrad.addColorStop(0.5, anyInZone ? 'rgba(250, 204, 21, 0.36)' : 'rgba(250, 204, 21, 0.16)');
+          zoneGrad.addColorStop(1, 'rgba(250, 204, 21, 0.05)');
+          ctx.fillStyle = zoneGrad;
+          ctx.fillRect(PARRY_X - PARRY_HALF_W, 168, PARRY_HALF_W * 2, h - 168);
+
+          ctx.strokeStyle = anyInZone ? '#fde047' : 'rgba(250, 204, 21, 0.55)';
+          ctx.lineWidth = anyInZone ? 3 : 2;
+          ctx.setLineDash([6, 5]);
+          ctx.strokeRect(PARRY_X - PARRY_HALF_W, 169, PARRY_HALF_W * 2, h - 171);
+          ctx.setLineDash([]);
+
+          // Royal War Banner Standard planted behind Shield Wall
+          const bannerX = 36;
+          const bannerTopY = 122;
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(bannerX, 258);
+          ctx.lineTo(bannerX, bannerTopY);
+          ctx.stroke();
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.moveTo(bannerX, bannerTopY - 10);
+          ctx.lineTo(bannerX + 5, bannerTopY + 2);
+          ctx.lineTo(bannerX - 5, bannerTopY + 2);
+          ctx.closePath();
+          ctx.fill();
+          const wave = Math.sin(t * 6.5) * 4;
+          ctx.fillStyle = viewerFac.color || '#1d4ed8';
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(bannerX + 2, bannerTopY + 4);
+          ctx.quadraticCurveTo(bannerX + 22, bannerTopY + 8 + wave, bannerX + 42, bannerTopY + 14 - wave * 0.5);
+          ctx.lineTo(bannerX + 34, bannerTopY + 24);
+          ctx.lineTo(bannerX + 42, bannerTopY + 34 + wave * 0.5);
+          ctx.quadraticCurveTo(bannerX + 22, bannerTopY + 32 - wave, bannerX + 2, bannerTopY + 34);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.moveTo(bannerX + 12, bannerTopY + 24);
+          ctx.lineTo(bannerX + 12, bannerTopY + 16);
+          ctx.lineTo(bannerX + 16, bannerTopY + 20);
+          ctx.lineTo(bannerX + 20, bannerTopY + 14);
+          ctx.lineTo(bannerX + 24, bannerTopY + 20);
+          ctx.lineTo(bannerX + 28, bannerTopY + 16);
+          ctx.lineTo(bannerX + 28, bannerTopY + 24);
+          ctx.closePath();
+          ctx.fill();
+
+          // Heroic Armored Commander
+          const bash = hd.shieldSwing > 0 ? 22 : 0;
+          const cx = 62 + bash * 0.65;
+          const cy = 236;
+          const capeBillow = Math.sin(t * 7.5) * 5;
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + 4, 22, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#991b1b';
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(cx - 8, cy - 54);
+          ctx.quadraticCurveTo(cx - 28, cy - 30 + capeBillow, cx - 34, cy - 4 - capeBillow);
+          ctx.lineTo(cx - 10, cy - 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(cx - 11, cy - 22, 8, 22);
+          ctx.fillRect(cx + 2, cy - 22, 8, 22);
+          ctx.fillStyle = '#475569';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(cx - 14, cy - 56, 28, 36, 7);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = viewerFac.color || '#1e40af';
+          ctx.fillRect(cx - 10, cy - 52, 20, 24);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillRect(cx - 14, cy - 27, 28, 5);
+          ctx.fillStyle = '#94a3b8';
+          ctx.beginPath();
+          ctx.arc(cx - 13, cy - 52, 8, Math.PI, 0);
+          ctx.arc(cx + 13, cy - 52, 8, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#cbd5e1';
+          ctx.beginPath();
+          ctx.arc(cx, cy - 68, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(cx + 1, cy - 71, 10, 4);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(cx + 3, cy - 70, 6, 2);
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath();
+          ctx.moveTo(cx - 4, cy - 79);
+          ctx.quadraticCurveTo(cx - 16, cy - 88 + capeBillow * 0.5, cx - 22, cy - 72);
+          ctx.quadraticCurveTo(cx - 10, cy - 73, cx - 2, cy - 77);
+          ctx.closePath();
+          ctx.fill();
+          ctx.save();
+          ctx.translate(cx + 12, cy - 42);
+          ctx.rotate(hd.shieldSwing > 0 ? 0.52 : -0.68);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillRect(-4, -9, 7, 18);
+          ctx.fillStyle = '#f8fafc';
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(3, -3.5);
+          ctx.lineTo(48, -2);
+          ctx.lineTo(54, 0);
+          ctx.lineTo(48, 2);
+          ctx.lineTo(3, 3.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+
+          // 3-Man Royal Phalanx Shield Wall + Braced Spears
+          const wallX = 96 + bash;
+          for (let sh = 0; sh < 3; sh++) {
+            const sy = 196 + sh * 22;
+            ctx.fillStyle = '#94a3b8';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(wallX - 6, sy - 25, 7.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            const thrust = hd.shieldSwing > 0 ? 18 : 0;
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(wallX - 14, sy - 12);
+            ctx.lineTo(wallX + 34 + thrust, sy - 13);
+            ctx.stroke();
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.moveTo(wallX + 34 + thrust, sy - 16);
+            ctx.lineTo(wallX + 44 + thrust, sy - 13);
+            ctx.lineTo(wallX + 34 + thrust, sy - 10);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = viewerFac.color || '#1e3a8a';
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(wallX - 8, sy - 22);
+            ctx.lineTo(wallX + 11, sy - 22);
+            ctx.lineTo(wallX + 11, sy + 2);
+            ctx.quadraticCurveTo(wallX + 1.5, sy + 15, wallX - 8, sy + 2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.arc(wallX + 2, sy - 9, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (hd.shieldSwing > 0) {
+            ctx.strokeStyle = '#fef08a';
+            ctx.lineWidth = 7;
+            ctx.beginPath();
+            ctx.arc(PARRY_X - 24, 218, 72, -0.82, 0.82);
+            ctx.stroke();
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(PARRY_X - 16, 218, 80, -0.72, 0.72);
+            ctx.stroke();
+          }
+
+          const visible = hd.riders.filter((r) => r.active && r.alpha > 0.02).sort((a, b) => a.lane - b.lane);
+          for (const r of visible) drawRider(ctx, r, t);
+
+          for (const p of hd.particles) {
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2));
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+
+          if (hd.flashTimer > 0 && hd.flashColor) {
+            ctx.fillStyle = hd.flashColor;
+            ctx.fillRect(0, 0, w, h);
+          }
+
+          if (!hd.started && !hd.finished) {
+            const pulse = 0.95 + Math.sin(t * 7) * 0.05;
+            ctx.save();
+            ctx.fillStyle = 'rgba(9, 13, 22, 0.56)';
+            ctx.fillRect(0, 0, w, h);
+            ctx.translate(w * 0.5, h * 0.48);
+            ctx.scale(pulse, pulse);
+            ctx.font = '900 34px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = '#090d16';
+            ctx.strokeText('🛡️ PRESS SPACEBAR TO HOLD THE LINE! 🛡️', 0, -8);
+            ctx.fillStyle = '#fde047';
+            ctx.fillText('🛡️ PRESS SPACEBAR TO HOLD THE LINE! 🛡️', 0, -8);
+            ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillText('14 RIDERS · ESCALATING CHARGE · PARRY INSIDE THE GOLDEN ZONE', 0, 24);
+            ctx.restore();
+          }
+
+          ctx.restore();
+        };
 
         const registerStrike = () => {
           if (hd.finished) return;
-          if (hd.furyTimer > 0) {
-            hd.taps = Math.min(MAX_TAPS, hd.taps + 1);
-            hd.callout = `🔥 SHIELD WALL MASH! (${hd.taps}/${MAX_TAPS})`;
-            this.playSfx(hd.taps % 4 === 0 ? 'select' : 'hit');
-          } else if (hd.missLockout > 0) {
+          if (!hd.started) {
+            hd.started = true;
+            hd.callout = '🐎 HORDE CHARGING! PARRY IN THE GOLDEN ZONE!';
+            this.playSfx('select');
+            updateHUD();
             return;
-          } else if (hd.needlePos >= hd.sweetMin && hd.needlePos <= hd.sweetMax) {
-            const bullseye = Math.abs(hd.needlePos - 0.5) <= 0.025;
-            const bonus = bullseye ? 4 : 3;
-            hd.taps = Math.min(MAX_TAPS, hd.taps + bonus);
-            hd.furyTimer = 1.15;
-            hd.needleSpeed = Math.min(1.58, hd.needleSpeed + 0.09);
-            hd.callout = bullseye
-              ? '💥 PERFECT BRACE! MASH SPACE NOW!!'
-              : '🛡️ SHIELD LOCKED! MASH SPACE NOW!!';
-            this.playSfx('god_power');
+          }
+          if (hd.whiffCooldown > 0) return;
+
+          hd.shieldSwing = 0.20;
+          let target = null;
+          let frontX = Infinity;
+          for (const r of hd.riders) {
+            if (!r.active || r.resolved) continue;
+            if (Math.abs(r.x - PARRY_X) <= PARRY_HALF_W && r.x < frontX) {
+              frontX = r.x;
+              target = r;
+            }
+          }
+
+          if (target) {
+            const dist = Math.abs(target.x - PARRY_X);
+            const perfect = dist <= 24;
+            target.resolved = 'parried';
+            target.knockVx = 380 + Math.random() * 140;
+            target.knockVy = -350 - Math.random() * 110;
+            target.knockRot = 5.8;
+            hd.combo += 1;
+            hd.maxCombo = Math.max(hd.maxCombo, hd.combo);
+            hd.parriedCount += 1;
+            spawnSparks(target.x, 196 + target.lane * 22, perfect ? '#fde047' : '#38bdf8', perfect ? 22 : 14);
+            hd.shakeTimer = perfect ? 0.22 : 0.14;
+            hd.flashColor = perfect ? 'rgba(254, 240, 138, 0.24)' : 'rgba(125, 211, 252, 0.18)';
+            hd.flashTimer = 0.16;
+            hd.callout = perfect
+              ? `💥 PERFECT PARRY! (STREAK ×${hd.combo})`
+              : `🛡️ PARRIED! (STREAK ×${hd.combo})`;
+            this.playSfx(perfect ? 'god_power' : 'hit');
           } else {
-            hd.taps = Math.max(0, hd.taps - 1);
-            hd.missLockout = 0.45;
-            hd.callout = '😬 MISSED TIMING! HORDE BREAKS FORMATION!';
+            hd.whiffCooldown = 0.14;
+            hd.combo = 0;
+            hd.callout = '⚠️ SWUNG TOO EARLY! WAIT FOR RIDER TO ENTER PARRY ZONE!';
             this.playSfx('error');
           }
 
@@ -2647,15 +3210,85 @@
             mashBtn.classList.add('is-pulsing');
             setTimeout(() => mashBtn && mashBtn.classList.remove('is-pulsing'), 65);
           }
-          const rem = Math.max(0, DURATION_MS - (performance.now() - hd.startTs));
-          updateGauge(rem);
-          if (hd.taps >= MAX_TAPS) {
+          updateHUD();
+          if (hd.riders.every((r) => r.resolved !== false)) {
             finishDefense();
           }
         };
 
+        const tick = (now) => {
+          if (hd.finished) return;
+          const dt = Math.min(0.05, Math.max(0.001, (now - hd.lastTick) / 1000));
+          hd.lastTick = now;
+
+          if (hd.shieldSwing > 0) hd.shieldSwing = Math.max(0, hd.shieldSwing - dt);
+          if (hd.whiffCooldown > 0) hd.whiffCooldown = Math.max(0, hd.whiffCooldown - dt);
+          if (hd.shakeTimer > 0) hd.shakeTimer = Math.max(0, hd.shakeTimer - dt);
+          if (hd.flashTimer > 0) hd.flashTimer = Math.max(0, hd.flashTimer - dt);
+
+          for (let i = hd.particles.length - 1; i >= 0; i--) {
+            const p = hd.particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vy += 480 * dt;
+            p.life -= dt;
+            if (p.life <= 0) hd.particles.splice(i, 1);
+          }
+
+          if (hd.started) {
+            hd.elapsed += dt;
+            for (const r of hd.riders) {
+              if (!r.active && hd.elapsed >= r.delay) {
+                r.active = true;
+                r.y = 196 + r.lane * 22;
+              }
+              if (!r.active) continue;
+
+              if (!r.resolved) {
+                r.x -= r.spec.speed * dt;
+                if (r.x < PARRY_X - PARRY_HALF_W - 14) {
+                  r.resolved = 'breached';
+                  hd.breachedCount += 1;
+                  hd.combo = 0;
+                  hd.wallHp = Math.max(0, hd.wallHp - r.spec.dmg);
+                  hd.shakeTimer = 0.25;
+                  hd.flashColor = 'rgba(239, 68, 68, 0.28)';
+                  hd.flashTimer = 0.22;
+                  hd.callout = `💥 RIDER #${r.id} BREACHED THE LINE!`;
+                  spawnSparks(95, r.y, '#f87171', 18);
+                  this.playSfx('error');
+                }
+              } else if (r.resolved === 'parried') {
+                r.x += r.knockVx * dt;
+                r.y += r.knockVy * dt;
+                r.knockVy += 720 * dt;
+                r.angle += r.knockRot * dt;
+                r.alpha = Math.max(0, r.alpha - dt * 1.4);
+              } else if (r.resolved === 'breached') {
+                r.x -= r.spec.speed * dt;
+                r.alpha = Math.max(0, r.alpha - dt * 2.5);
+              }
+            }
+            updateHUD();
+            if (hd.wallHp <= 0 || hd.riders.every((r) => r.resolved !== false)) {
+              finishDefense();
+              return;
+            }
+          }
+
+          drawArena(now);
+          hd.rafId = requestAnimationFrame(tick);
+        };
+        hd.rafId = requestAnimationFrame(tick);
+
         if (mashBtn) {
           mashBtn.onclick = (e) => {
+            e.preventDefault();
+            registerStrike();
+          };
+        }
+        if (canvas) {
+          canvas.onmousedown = (e) => {
             e.preventDefault();
             registerStrike();
           };
@@ -2670,6 +3303,7 @@
         };
         window.addEventListener('keydown', hd.keyHandler);
       } else {
+        scene.classList.remove('hidden');
         if (defPanel) defPanel.classList.add('hidden');
         if (contBtn) contBtn.classList.remove('hidden');
       }
@@ -6801,8 +7435,8 @@
         if (onDone) onDone();
         return;
       }
-      const isTitan = trial.type === 'titan';
-      const isHades = trial.type === 'hades';
+      const isTitan = trial.type === 'titan' || trial.type === 'olympus_titan' || Boolean(trial.isTitan);
+      const isHades = trial.type === 'hades' || trial.type === 'hades_underworld' || Boolean(trial.isHades);
       const modal = document.getElementById('boss-trial-modal');
       const card = document.getElementById('boss-trial-card');
       const badge = document.getElementById('bt-badge');
@@ -6844,33 +7478,45 @@
       resPanel.classList.add('hidden');
       modal.classList.remove('hidden');
 
-      const bossMax = isHades ? 165 : 150;
+      const bossMax = isHades ? 200 : 185;
+      const phase2Threshold = 115;
       const now = performance.now();
       this.bossTrialState = {
         active: true,
+        started: false,
         finished: false,
         won: false,
+        deathAnim: 0,
         trial,
         isTitan,
         isHades,
         onDone,
+        stage: 1,
+        phase2Threshold,
+        intermissionTimer: 0,
+        intermissionTotal: 2.3,
+        shrinkStrikes: 0,
         bossHp: bossMax,
         bossMaxHp: bossMax,
         heroHp: 100,
         heroMaxHp: 100,
-        timeLeft: isHades ? 22.0 : 24.0,
-        needlePos: 0.08, // 0..1
+        timeLeft: isHades ? 25.0 : 26.0,
+        needlePos: 0.5,
         needleDir: 1,
-        needleSpeed: isHades ? 1.25 : 1.18,
-        sweetMin: isHades ? 0.44 : 0.435,
-        sweetMax: isHades ? 0.56 : 0.565,
-        furyTimer: 0, // >0 means rapid-mash Fury Window!
+        needleSpeed: 0.95,
+        sweetMin: 0.36,
+        sweetMax: 0.64,
+        furyTimer: 4.5, // Phase 1 starts directly in Lightning Barrage!
         combo: 0,
         flashTimer: 0,
         shakeTimer: 0,
         bossHitAnim: 0,
         heroHitAnim: 0,
-        callout: isTitan ? 'TIME YOUR SPACEBAR STRIKE!' : isHades ? 'DEFY THE LORD OF THE UNDERWORLD!' : 'TIME YOUR HARPOON STRIKE!',
+        callout: isTitan
+          ? '⚡ PHASE 1: MASH SPACE FOR LIGHTNING BARRAGE!'
+          : isHades
+          ? '💀 PHASE 1: MASH SPACE FOR STYGIAN BARRAGE!'
+          : '🔱 PHASE 1: MASH SPACE FOR CANNON BARRAGE!',
         lastTick: now,
         rafId: null,
         particles: [],
@@ -6893,7 +7539,17 @@
 
     stepBossTrial(dt) {
       const bt = this.bossTrialState;
-      if (!bt || bt.finished) return;
+      if (!bt) return;
+      if (bt.finished) {
+        if (bt.won && bt.deathAnim < 1) {
+          bt.deathAnim = Math.min(1, bt.deathAnim + dt * 2.4);
+        }
+        return;
+      }
+      if (!bt.started) {
+        this.syncBossTrialDOM();
+        return;
+      }
 
       bt.timeLeft = Math.max(0, bt.timeLeft - dt);
       if (bt.flashTimer > 0) bt.flashTimer = Math.max(0, bt.flashTimer - dt);
@@ -6901,19 +7557,47 @@
       if (bt.bossHitAnim > 0) bt.bossHitAnim = Math.max(0, bt.bossHitAnim - dt);
       if (bt.heroHitAnim > 0) bt.heroHitAnim = Math.max(0, bt.heroHitAnim - dt);
 
-      if (bt.furyTimer > 0) {
+      if (bt.intermissionTimer > 0) {
+        const prev = bt.intermissionTimer;
+        bt.intermissionTimer = Math.max(0, bt.intermissionTimer - dt);
+        const half = bt.intermissionTotal * 0.48;
+        if (prev > half && bt.intermissionTimer <= half) {
+          bt.shakeTimer = 0.22;
+          bt.callout = bt.isTitan
+            ? '🌋 TITAN RISES ENRAGED! STEADY YOUR BLADE...'
+            : bt.isHades
+            ? '🔥 HADES RISES IN SOULFIRE! HOLD STEADY...'
+            : '🌊 KRAKEN SURFACES IN FURY! AIM HARPOON...';
+          this.playSfx('horn');
+        }
+        if (bt.intermissionTimer === 0) {
+          bt.stage = 2;
+          bt.shrinkStrikes = 0;
+          bt.sweetMin = 0.36;
+          bt.sweetMax = 0.64;
+          bt.needleSpeed = 0.95;
+          bt.needlePos = 0.05;
+          bt.needleDir = 1;
+          bt.callout = '🎯 PHASE 2 (1/5): LOCK CENTER TARGET — NO MASHING!';
+        }
+        this.syncBossTrialDOM();
+        return;
+      }
+
+      if (bt.stage === 1 && bt.furyTimer > 0) {
         bt.furyTimer = Math.max(0, bt.furyTimer - dt);
         bt.needlePos = 0.5;
         if (bt.furyTimer === 0) {
-          bt.needlePos = Math.random() < 0.5 ? 0.05 : 0.95;
-          bt.needleDir = bt.needlePos < 0.5 ? 1 : -1;
+          bt.intermissionTimer = bt.intermissionTotal;
+          bt.shakeTimer = 0.28;
           bt.callout = bt.isTitan
-            ? 'TITAN RECOVERED! TIME YOUR STRIKE!'
+            ? '💥 ARMOR CRACKED! TITAN COLLAPSES — HANDS OFF!'
             : bt.isHades
-            ? 'HADES RECOVERS! TIME YOUR STRIKE!'
-            : 'KRAKEN DIVING! TIME YOUR HARPOON!';
+            ? '💥 WARD SHATTERED! HADES FALLS — HANDS OFF!'
+            : '💥 SHELL BREACHED! KRAKEN SINKS — HANDS OFF!';
+          this.playSfx('error');
         }
-      } else {
+      } else if (bt.stage === 2) {
         bt.needlePos += bt.needleDir * bt.needleSpeed * dt;
         if (bt.needlePos >= 0.98) { bt.needlePos = 0.98; bt.needleDir = -1; }
         if (bt.needlePos <= 0.02) { bt.needlePos = 0.02; bt.needleDir = 1; }
@@ -6939,6 +7623,9 @@
     handleBossTrialStrike() {
       const bt = this.bossTrialState;
       if (!bt || !bt.active || bt.finished) return;
+      if (!bt.started) {
+        bt.started = true;
+      }
 
       const spawnSparks = (x, y, color, count) => {
         for (let i = 0; i < count; i++) {
@@ -6956,49 +7643,85 @@
         }
       };
 
-      if (bt.furyTimer > 0) {
-        // FURY MASH MODE: Short burst of rapid Spacebar taps!
+      if (bt.intermissionTimer > 0) {
+        // Absorb trailing Phase 1 taps safely while boss collapses and rises
+        return;
+      }
+
+      if (bt.stage === 1 && bt.furyTimer > 0) {
         bt.combo += 1;
-        const dmg = 4 + (bt.combo >= 8 ? 1 : 0);
-        bt.bossHp = Math.max(0, bt.bossHp - dmg);
-        bt.bossHitAnim = 0.16;
+        const dmg = 4 + (bt.combo >= 10 ? 1 : 0);
+        bt.bossHp = Math.max(bt.phase2Threshold, bt.bossHp - dmg);
+        bt.bossHitAnim = 0.18;
         bt.shakeTimer = 0.14;
         bt.flashTimer = 0.10;
         bt.callout = bt.isTitan
-          ? `⚡ FURY MASH! -${dmg} TITAN HP (×${bt.combo})`
+          ? `⚡ LIGHTNING BARRAGE! -${dmg} ARMOR (×${bt.combo})`
           : bt.isHades
-          ? `💀 STYGIAN FURY! -${dmg} HADES HP (×${bt.combo})`
-          : `🔱 CANNON FURY! -${dmg} KRAKEN HP (×${bt.combo})`;
+          ? `💀 STYGIAN BARRAGE! -${dmg} WARD (×${bt.combo})`
+          : `🔱 CANNON BARRAGE! -${dmg} SHELL (×${bt.combo})`;
         this.playSfx('hit');
-        spawnSparks(430, 105, bt.isTitan ? '#fde047' : bt.isHades ? '#e879f9' : '#22d3ee', 9);
-      } else if (bt.needlePos >= bt.sweetMin && bt.needlePos <= bt.sweetMax) {
-        // PERFECT TIMING STRIKE -> Hit + very short 1.05s FURY MASH WINDOW!
+        spawnSparks(430, 105, bt.isTitan ? '#fde047' : bt.isHades ? '#e879f9' : '#22d3ee', 10);
+
+        if (bt.bossHp <= bt.phase2Threshold) {
+          bt.furyTimer = 0;
+          bt.intermissionTimer = bt.intermissionTotal;
+          bt.shakeTimer = 0.32;
+          bt.callout = bt.isTitan
+            ? '💥 ARMOR SHATTERED! TITAN FALLS — HANDS OFF!'
+            : bt.isHades
+            ? '💥 WARD SHATTERED! HADES FALLS — HANDS OFF!'
+            : '💥 SHELL SHATTERED! KRAKEN SINKS — HANDS OFF!';
+          this.playSfx('god_power');
+          spawnSparks(430, 115, '#fbbf24', 26);
+        }
+      } else if (bt.stage === 2 && bt.needlePos >= bt.sweetMin && bt.needlePos <= bt.sweetMax) {
+        const STAGES = [
+          { width: 0.28,  speed: 0.95 },
+          { width: 0.21,  speed: 1.18 },
+          { width: 0.15,  speed: 1.42 },
+          { width: 0.105, speed: 1.68 },
+          { width: 0.065, speed: 2.05 },
+        ];
         bt.combo += 1;
-        const perfectCenter = Math.abs(bt.needlePos - 0.5) <= 0.025;
-        const dmg = perfectCenter ? 14 : 10;
+        bt.shrinkStrikes += 1;
+        const isFinal = bt.shrinkStrikes >= 5;
+        const perfectCenter = Math.abs(bt.needlePos - 0.5) <= (bt.sweetMax - bt.sweetMin) * 0.18;
+        const dmg = isFinal ? bt.bossHp : Math.max(18, Math.floor(bt.phase2Threshold / 5) + (perfectCenter ? 4 : 0));
         bt.bossHp = Math.max(0, bt.bossHp - dmg);
-        bt.furyTimer = 1.05;
-        bt.needleSpeed = Math.min(1.80, bt.needleSpeed + 0.10);
-        bt.bossHitAnim = 0.32;
-        bt.shakeTimer = 0.28;
-        bt.flashTimer = 0.25;
-        bt.callout = perfectCenter
-          ? `💥 PERFECT CRITICAL! -${dmg} · MASH SPACE NOW!!`
-          : `⚡ STAGGERED! -${dmg} · MASH SPACE NOW!!`;
+        bt.bossHitAnim = 0.34;
+        bt.shakeTimer = 0.30;
+        bt.flashTimer = 0.24;
+
+        if (!isFinal) {
+          const next = STAGES[Math.min(STAGES.length - 1, bt.shrinkStrikes)];
+          bt.sweetMin = 0.5 - next.width / 2;
+          bt.sweetMax = 0.5 + next.width / 2;
+          bt.needleSpeed = next.speed;
+          bt.needlePos = Math.random() < 0.5 ? 0.04 : 0.96;
+          bt.needleDir = bt.needlePos < 0.5 ? 1 : -1;
+        }
+
+        bt.callout = isFinal
+          ? `⚡ EXECUTING FINISHER (5/5)! -${dmg} DMG!`
+          : bt.shrinkStrikes === 4
+          ? `🔥 STRIKE 4/5! FINAL MICRO-TARGET (${Math.round((bt.sweetMax - bt.sweetMin) * 100)}%)!`
+          : perfectCenter
+          ? `💥 CRITICAL BULLSEYE (${bt.shrinkStrikes}/5)! -${dmg} DMG!`
+          : `🎯 CLEAN HIT (${bt.shrinkStrikes}/5)! -${dmg} DMG!`;
         this.playSfx('god_power');
-        spawnSparks(430, 105, bt.isTitan ? '#fef08a' : bt.isHades ? '#f0abfc' : '#67e8f9', 22);
-      } else {
-        // MISSED TIMING -> Take heavy Boss counter-attack!
+        spawnSparks(430, 105, bt.isTitan ? '#fef08a' : bt.isHades ? '#f0abfc' : '#67e8f9', isFinal ? 34 : 20);
+      } else if (bt.stage === 2) {
         bt.combo = 0;
         const bossDmg = 18;
         bt.heroHp = Math.max(0, bt.heroHp - bossDmg);
         bt.heroHitAnim = 0.32;
         bt.shakeTimer = 0.22;
         bt.callout = bt.isTitan
-          ? `🔥 MISSED! TITAN SLAMMED YOU (-${bossDmg} SHIELD)`
+          ? `🔥 MISSED (${bt.shrinkStrikes + 1}/5)! TITAN SLAMMED YOU (-${bossDmg} SHIELD)`
           : bt.isHades
-          ? `💀 MISSED! HADES BIDENT SLASH (-${bossDmg} SHIELD)`
-          : `🐙 MISSED! TENTACLE CRUSH (-${bossDmg} HULL)`;
+          ? `💀 MISSED (${bt.shrinkStrikes + 1}/5)! HADES SLASHED YOU (-${bossDmg} SHIELD)`
+          : `🐙 MISSED (${bt.shrinkStrikes + 1}/5)! TENTACLE CRUSH (-${bossDmg} HULL)`;
         this.playSfx('error');
         spawnSparks(155, 130, '#f87171', 14);
       }
@@ -7034,25 +7757,28 @@
       const track = document.querySelector('.bt-meter-track');
       const pill = document.getElementById('bt-phase-pill');
       const strikeBtn = document.getElementById('btn-bt-strike');
-      if (bt.furyTimer > 0) {
+      if (bt.intermissionTimer > 0) {
+        if (track) track.classList.remove('fury-mode');
+        if (pill) {
+          pill.classList.remove('fury');
+          pill.textContent = `⏳ BOSS RECOVERING (${bt.intermissionTimer.toFixed(1)}s)`;
+        }
+        if (strikeBtn) strikeBtn.textContent = '✋ HANDS OFF — BOSS RECOVERING...';
+      } else if (bt.stage === 1 && bt.furyTimer > 0) {
         if (track) track.classList.add('fury-mode');
         if (pill) {
           pill.classList.add('fury');
-          pill.textContent = `🔥 MASH SPACE! (${bt.furyTimer.toFixed(1)}s)`;
+          pill.textContent = `⚡ PHASE 1 BARRAGE (${bt.furyTimer.toFixed(1)}s)`;
         }
-        if (strikeBtn) strikeBtn.textContent = '🔥 MASH SPACE!! [RAPID STRIKE]';
+        if (strikeBtn) strikeBtn.textContent = '⚡ MASH SPACE!! [LIGHTNING BARRAGE]';
       } else {
         if (track) track.classList.remove('fury-mode');
         if (pill) {
           pill.classList.remove('fury');
-          pill.textContent = '🎯 TIMING STRIKE';
+          pill.textContent = `🎯 PHASE 2 (${Math.min(5, bt.shrinkStrikes + 1)}/5)`;
         }
         if (strikeBtn) {
-          strikeBtn.textContent = bt.isTitan
-            ? '⚡ LIGHTNING STRIKE! [SPACE]'
-            : bt.isHades
-            ? '💀 STYGIAN STRIKE! [SPACE]'
-            : '🔱 HARPOON VOLLEY! [SPACE]';
+          strikeBtn.textContent = `🎯 LOCK STRIKE ${Math.min(5, bt.shrinkStrikes + 1)}/5! [SPACE]`;
         }
       }
     },
@@ -7122,6 +7848,19 @@
         ctx.stroke();
 
         // Towering Molten-Bronze Olympian Titan on right
+        ctx.save();
+        if (bt.finished && bt.won) {
+          const deadAngle = (bt.deathAnim || 1) * 1.46;
+          ctx.translate(438, h - 42);
+          ctx.rotate(deadAngle);
+          ctx.translate(-438, -(h - 42));
+        } else if (bt.intermissionTimer > 0) {
+          const p = 1 - (bt.intermissionTimer / bt.intermissionTotal);
+          const fallAngle = p < 0.55 ? Math.min(1.15, (p / 0.25) * 1.15) : Math.max(0, 1.15 * (1 - (p - 0.55) / 0.35));
+          ctx.translate(438, h - 42);
+          ctx.rotate(fallAngle);
+          ctx.translate(-438, -(h - 42));
+        }
         const bx = 438 + (bt.bossHitAnim > 0 ? 10 : 0);
         const by = h - 42 + Math.sin(t * 3.5) * 4;
         ctx.fillStyle = bt.bossHitAnim > 0 ? '#fef08a' : '#7c2d12';
@@ -7147,14 +7886,21 @@
         ctx.arc(bx + 8, by - 137, 4.5, 0, Math.PI * 2);
         ctx.fill();
 
-        // Lightning bolt arc when hitting Titan!
+        ctx.restore();
+        // Jagged double lightning bolt arc when hitting Titan!
         if (bt.bossHitAnim > 0) {
+          const midX = (hx + bx) * 0.5;
+          const midY = 44 + Math.random() * 42;
           ctx.strokeStyle = '#fef08a';
-          ctx.lineWidth = 5;
+          ctx.lineWidth = 5.5;
           ctx.beginPath();
           ctx.moveTo(hx + 44, hy - 72);
-          ctx.lineTo((hx + bx) * 0.5, 48 + Math.random() * 40);
+          ctx.lineTo(midX - 18, midY);
+          ctx.lineTo(midX + 14, midY + 18);
           ctx.lineTo(bx, by - 105);
+          ctx.stroke();
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2.5;
           ctx.stroke();
         }
       } else if (bt.isHades) {
@@ -7225,6 +7971,19 @@
         ctx.stroke();
 
         // HADES, LORD OF THE UNDERWORLD (right)
+        ctx.save();
+        if (bt.finished && bt.won) {
+          const deadAngle = (bt.deathAnim || 1) * 1.46;
+          ctx.translate(432, h - 42);
+          ctx.rotate(deadAngle);
+          ctx.translate(-432, -(h - 42));
+        } else if (bt.intermissionTimer > 0) {
+          const p = 1 - (bt.intermissionTimer / bt.intermissionTotal);
+          const fallAngle = p < 0.55 ? Math.min(1.15, (p / 0.25) * 1.15) : Math.max(0, 1.15 * (1 - (p - 0.55) / 0.35));
+          ctx.translate(432, h - 42);
+          ctx.rotate(fallAngle);
+          ctx.translate(-432, -(h - 42));
+        }
         const bx = 432 + (bt.bossHitAnim > 0 ? 16 : 0) - (bt.heroHitAnim > 0 ? 18 : 0);
         const by = h - 42 + Math.sin(t * 2.6) * 4;
         // Swirling dark obsidian cloak
@@ -7277,6 +8036,7 @@
         ctx.lineTo(bx - 42, by - 156);
         ctx.stroke();
 
+        ctx.restore();
         // Stygian slash arc when hitting Hades
         if (bt.bossHitAnim > 0) {
           ctx.strokeStyle = '#f0abfc';
@@ -7339,8 +8099,19 @@
         ctx.fill();
 
         // Giant Abyssal Kraken dome & writhing tentacles (right)
+        ctx.save();
+        if (bt.finished && bt.won) {
+          const sinkDead = (bt.deathAnim || 1) * 95;
+          ctx.translate(438, h - 52 + sinkDead);
+          ctx.rotate((bt.deathAnim || 1) * 0.45);
+          ctx.translate(-438, -(h - 52));
+        } else if (bt.intermissionTimer > 0) {
+          const p = 1 - (bt.intermissionTimer / bt.intermissionTotal);
+          const sinkY = p < 0.55 ? Math.min(58, (p / 0.25) * 58) : Math.max(0, 58 * (1 - (p - 0.55) / 0.35));
+          ctx.translate(0, sinkY);
+        }
         const kx = 438 + (bt.bossHitAnim > 0 ? 10 : 0);
-        const ky = h - 52 + Math.sin(t * 3.0) * 6;
+        const ky = h - 52 + (bt.finished && bt.won ? 0 : Math.sin(t * 3.0) * 6);
         // 5 writhing tentacles
         ctx.strokeStyle = bt.bossHitAnim > 0 ? '#67e8f9' : '#6b21a8';
         ctx.lineWidth = 10;
@@ -7364,6 +8135,7 @@
         ctx.arc(kx + 16, ky - 38, 6.5, 0, Math.PI * 2);
         ctx.fill();
 
+        ctx.restore();
         // Harpoon / tidal lightning arc when hitting Kraken!
         if (bt.bossHitAnim > 0) {
           ctx.strokeStyle = '#67e8f9';
@@ -7385,13 +8157,34 @@
       }
       ctx.globalAlpha = 1;
 
-      if (bt.flashTimer > 0) {
+      if (bt.flashTimer > 0 && !bt.finished) {
         ctx.fillStyle = bt.isTitan
           ? `rgba(254, 240, 138, ${(bt.flashTimer * 1.4).toFixed(2)})`
           : bt.isHades
           ? `rgba(232, 121, 249, ${(bt.flashTimer * 1.4).toFixed(2)})`
           : `rgba(103, 232, 249, ${(bt.flashTimer * 1.4).toFixed(2)})`;
         ctx.fillRect(0, 0, w, h);
+      }
+
+      if (!bt.started && !bt.finished) {
+        const pulse = 0.94 + Math.sin(t * 7) * 0.06;
+        ctx.save();
+        ctx.fillStyle = 'rgba(9, 13, 22, 0.58)';
+        ctx.fillRect(0, 0, w, h);
+        ctx.translate(w * 0.5, h * 0.48);
+        ctx.scale(pulse, pulse);
+        ctx.font = '900 34px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#090d16';
+        ctx.strokeText('⚡ MASH SPACEBAR! ⚡', 0, -8);
+        ctx.fillStyle = bt.isTitan ? '#fde047' : bt.isHades ? '#f0abfc' : '#67e8f9';
+        ctx.fillText('⚡ MASH SPACEBAR! ⚡', 0, -8);
+        ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText('PRESS SPACE OR CLICK TO UNLEASH PHASE 1 BARRAGE', 0, 22);
+        ctx.restore();
       }
       ctx.restore();
     },
@@ -7402,6 +8195,11 @@
       bt.finished = true;
       bt.won = won;
       bt.furyTimer = 0;
+      bt.bossHitAnim = 0;
+      bt.heroHitAnim = 0;
+      bt.flashTimer = 0;
+      bt.shakeTimer = 0;
+      bt.deathAnim = won ? 0.12 : 0;
 
       const res = ENGINE.resolveBossTrial(
         this.state,
@@ -8859,5 +9657,5 @@
   };
 
   root.RoC.APP = App;
-  window.addEventListener('DOMContentLoaded', () => App.init());
+  window.addEventListener('DOMContentLoaded', () => { window._rocApp = App; App.init(); });
 })(window);

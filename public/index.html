@@ -880,25 +880,18 @@
           ⚡ <strong>1-Turn Steppe Blitz:</strong> Every 4–7 turns, fast mounted raiders charge straight across the realm, striking every land platoon in their path before vanishing off the map.
         </div>
 
-        <!-- TIMING-THEN-MASH SHIELD-WALL DEFENSE MINIGAME (shown whenever your units are in the horde's path!) -->
+        <!-- EXTENDED HORDE CHARGE PARRY MINIGAME (shown whenever your units are in the horde's path!) -->
         <div id="horde-defense-panel" class="horde-defense-panel hidden">
-          <div class="hd-top-row">
-            <span id="horde-rank-label" class="hd-rank-label">🎯 HIT THE CENTER ZONE, THEN MASH!</span>
-            <span id="horde-timer-label" class="hd-timer-label">10.0s</span>
-          </div>
-          <div class="hd-timer-track"><div id="horde-timer-fill" class="hd-timer-fill"></div></div>
-          <div class="hd-meter-row">
-            <span id="horde-phase-pill" class="hd-phase-pill">🎯 TIMING BRACE</span>
+          <div class="hd-top-row" style="gap:10px; flex-wrap:wrap;">
+            <span id="horde-rank-label" class="hd-rank-label">🛡️ PRESS SPACEBAR TO HOLD THE LINE!</span>
             <span id="horde-shield-pct" class="hd-shield-pct">0% BLOCKED</span>
+            <span id="horde-tempo-label" class="hd-timer-label">1.0× SPEED</span>
           </div>
-          <div id="horde-meter-track" class="bt-meter-track">
-            <div id="horde-sweet-zone" class="bt-sweet-zone"></div>
-            <div id="horde-needle" class="bt-needle"></div>
-          </div>
-          <div class="hd-shield-track"><div id="horde-shield-fill" class="hd-shield-fill"></div></div>
+          <div class="hd-shield-track" style="margin-bottom:8px;"><div id="horde-shield-fill" class="hd-shield-fill"></div></div>
+          <canvas id="horde-parry-canvas" width="1040" height="310" style="width:100%; height:auto; display:block; border-radius:12px; border:1.5px solid rgba(251,191,36,0.45); background:#141824; cursor:pointer; margin-bottom:10px;"></canvas>
           <div class="hd-controls">
-            <button id="btn-horde-mash" class="btn btn-gold hd-mash-btn" type="button">🎯 TIMING BRACE! [SPACE]</button>
-            <span id="horde-mash-count" class="hd-mash-count">0 / 27</span>
+            <button id="btn-horde-mash" class="btn btn-gold hd-mash-btn" type="button">⚡ START HORDE CHARGE! [SPACEBAR]</button>
+            <span id="horde-mash-count" class="hd-mash-count">0 / 14 Parried</span>
           </div>
         </div>
 
