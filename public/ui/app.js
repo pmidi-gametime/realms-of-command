@@ -5395,7 +5395,16 @@
             statusNote.textContent = `✅ Enlisted "${res.unit.name}"! ${player.gold}g remaining — choose your next unit or click Done.`;
             statusNote.classList.remove('hidden');
           }
-          goToStep(1);
+          ['btn-enlist-done', 'btn-enlist-cancel'].forEach((bid) => {
+        const b = document.getElementById(bid);
+        if (b && !b._pgnHooked) {
+          b._pgnHooked = true;
+          b.addEventListener('click', () => {
+            setTimeout(() => { if (this.state) this.updateAllHUD(); }, 10);
+          });
+        }
+      });
+      goToStep(1);
           this.showToast(`Enlisted "${res.unit.name}"! (${player.gold}g remaining)`, 'success');
         } else {
           modal.classList.add('hidden');
@@ -11145,6 +11154,18 @@
       ctx.restore();
     },
 
+    dismissPromoteGeneralNotice() {
+      const el = document.getElementById('promote-general-notice');
+      if (!el || el.classList.contains('hidden')) return;
+      clearTimeout(this._pgnTimer1);
+      clearTimeout(this._pgnTimer2);
+      const card = el.querySelector('.pgn-card');
+      if (card) card.classList.remove('show');
+      this._pgnTimer2 = setTimeout(() => {
+        el.classList.add('hidden');
+      }, 180);
+    },
+
     showPromoteGeneralNotice(playerId) {
       const el = document.getElementById('promote-general-notice');
       if (!el || !this.state) return;
@@ -11169,11 +11190,12 @@
       clearTimeout(this._pgnTimer1);
       clearTimeout(this._pgnTimer2);
 
+      el.onclick = () => this.dismissPromoteGeneralNotice();
       el.classList.remove('hidden');
       requestAnimationFrame(() => {
         if (card) card.classList.add('show');
         if (fillEl) {
-          fillEl.style.transition = 'width 1000ms linear';
+          fillEl.style.transition = 'width 3000ms linear';
           fillEl.style.width = '0%';
         }
       });
@@ -11181,11 +11203,8 @@
       this.playSfx('select');
 
       this._pgnTimer1 = setTimeout(() => {
-        if (card) card.classList.remove('show');
-        this._pgnTimer2 = setTimeout(() => {
-          el.classList.add('hidden');
-        }, 200);
-      }, 1000);
+        this.dismissPromoteGeneralNotice();
+      }, 3000);
     },
 
     escapeHtml(str) {
