@@ -2565,6 +2565,39 @@
     return { ok: false, error: 'Unknown god power' };
   }
 
+  function getBatchSpawnTiles(state, playerId, anchorX, anchorY, maxCount) {
+    const out = [];
+    const seen = new Set();
+    const addIfValid = (tx, ty) => {
+      if (out.length >= maxCount) return;
+      const key = `${tx},${ty}`;
+      if (seen.has(key)) return;
+      const tile = getTile(state, tx, ty, 'overworld');
+      if (!tile || !DATA.TERRAINS[tile.terrain] || !DATA.TERRAINS[tile.terrain].passable) return;
+      if (getUnitAt(state, tx, ty, 'overworld')) return;
+      seen.add(key);
+      out.push({ x: tx, y: ty });
+    };
+
+    if (typeof anchorX === 'number' && typeof anchorY === 'number') {
+      addIfValid(anchorX, anchorY);
+    }
+    for (const s of getEnlistSpawnTiles(state, playerId)) {
+      addIfValid(s.x, s.y);
+    }
+    if (typeof anchorX === 'number' && typeof anchorY === 'number') {
+      for (let rad = 1; rad <= 2; rad++) {
+        for (let dy = -rad; dy <= rad; dy++) {
+          for (let dx = -rad; dx <= rad; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== rad) continue;
+            addIfValid(anchorX + dx, anchorY + dy);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
   function getEnlistSpawnTiles(state, playerId) {
     const owned = getPlayerOwnedObjectives(state, playerId).filter(
       (t) => DATA.OBJECTIVES[t.objective] && DATA.OBJECTIVES[t.objective].canEnlist
@@ -4744,6 +4777,7 @@
     canUseGodPower,
     useGodPower,
     getEnlistSpawnTiles,
+    getBatchSpawnTiles,
     nameObjective,
     enlistPlatoon,
     canCraftGeneral,

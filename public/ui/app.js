@@ -5296,11 +5296,15 @@
           }
           if (footHint) footHint.textContent = `Selected ${cls.name} (${cls.cost}g) · Pick a free Special Officer bonus`;
         } else if (step === 3 && cls && buff) {
-          const maxBatch = Math.max(1, Math.min(3, Math.floor(player.gold / cls.cost), spawns.length));
+          const selSpawn = spawns[+spawnSelect.value] || spawns[0];
+          const batchTiles = selSpawn && ENGINE.getBatchSpawnTiles
+            ? ENGINE.getBatchSpawnTiles(this.state, player.id, selSpawn.x, selSpawn.y, 3)
+            : spawns;
+          const maxBatch = Math.max(1, Math.min(3, Math.floor(player.gold / cls.cost), batchTiles.length));
           const qty = Math.min(Math.max(1, this._enlistDraft.batchCount || 1), maxBatch);
           this._enlistDraft.batchCount = qty;
           const totalCost = cls.cost * qty;
-          const affordable = player.gold >= totalCost && spawns.length >= qty;
+          const affordable = player.gold >= totalCost && batchTiles.length >= qty;
           const shortBuff = OFFICER_SHORT[buff.id] || '+1 Bonus';
           const s3Recipe = document.getElementById('enlist-s3-recipe');
           const s3Role = document.getElementById('enlist-s3-role');
@@ -5318,24 +5322,31 @@
           if (s3Stats) s3Stats.innerHTML = renderStatCells(cls, buff.id);
           if (s3CostSummary) {
             const rem = player.gold - totalCost;
-            const batchPills = maxBatch >= 2
-              ? `<div class="enlist-batch-row" role="group" aria-label="Batch Enlist Quantity">
-                  <span class="enlist-batch-label">Batch Enlist:</span>
-                  ${[1, 2, 3].filter((n) => n <= maxBatch).map((n) => `
-                    <button type="button" class="enlist-batch-btn ${qty === n ? 'is-active' : ''}" data-batch-qty="${n}">
-                      ${n === 1 ? `1× (${cls.cost}g)` : `+${n - 1} · ${n}× (${cls.cost * n}g)`}
+            const batchPills = `<div class="enlist-batch-row" role="group" aria-label="Batch Enlist Quantity">
+                <span class="enlist-batch-label">Quantity:</span>
+                ${[1, 2, 3].map((n) => {
+                  const nCost = cls.cost * n;
+                  const canAffordN = player.gold >= nCost && batchTiles.length >= n;
+                  const reason = player.gold < nCost
+                    ? `Need ${nCost}g`
+                    : batchTiles.length < n
+                    ? `Need ${n} open tiles`
+                    : '';
+                  return `
+                    <button type="button" class="enlist-batch-btn ${qty === n ? 'is-active' : ''}" data-batch-qty="${n}" ${canAffordN ? '' : 'disabled'} title="${reason}">
+                      ${n === 1 ? `1× (${nCost}g)` : `+${n - 1} · ${n}× (${nCost}g)`}
                     </button>
-                  `).join('')}
-                </div>`
-              : '';
+                  `;
+                }).join('')}
+              </div>`;
             s3CostSummary.innerHTML = `
               ${batchPills}
               <div class="enlist-cost-line">
                 <span>⚔️ Cost: <strong>${totalCost}g</strong>${qty > 1 ? ` (${qty} × ${cls.cost}g)` : ''}</span>
-                <span>💰 Remaining Gold: <strong>${rem}g</strong>${rem >= minCost && spawns.length - qty > 0 ? ' (Can enlist another!)' : ' (Last unit this turn)'}</span>
+                <span>💰 Remaining Gold: <strong>${rem}g</strong>${rem >= minCost && batchTiles.length - qty > 0 ? ' (Can enlist another!)' : ' (Last unit this turn)'}</span>
               </div>
             `;
-            s3CostSummary.querySelectorAll('.enlist-batch-btn').forEach((btn) => {
+            s3CostSummary.querySelectorAll('.enlist-batch-btn:not([disabled])').forEach((btn) => {
               btn.onclick = () => {
                 this.playSfx('click');
                 this._enlistDraft.batchCount = Number(btn.dataset.batchQty) || 1;
@@ -5394,12 +5405,12 @@
         const chosenSiteKey = initialSpawn ? initialSpawn.baseKey : preferredSiteKey;
         const enlistedUnits = [];
 
+        const plannedTiles = initialSpawn && ENGINE.getBatchSpawnTiles
+          ? ENGINE.getBatchSpawnTiles(this.state, player.id, initialSpawn.x, initialSpawn.y, requestedQty)
+          : spawns.slice(0, requestedQty);
         for (let i = 0; i < requestedQty; i++) {
-          const liveSpawns = ENGINE.getEnlistSpawnTiles(this.state, player.id);
-          if (!liveSpawns.length) break;
-          let targetSpawn = i === 0 && initialSpawn
-            ? liveSpawns.find((s) => s.x === initialSpawn.x && s.y === initialSpawn.y) || liveSpawns[0]
-            : liveSpawns.find((s) => s.baseKey === chosenSiteKey) || liveSpawns[0];
+          const targetSpawn = plannedTiles[i];
+          if (!targetSpawn) break;
           const unitName = i === 0 ? nameInput.value : pickFreshName();
           const res = ENGINE.enlistPlatoon(this.state, player.id, {
             classId: this._enlistDraft.classId,
