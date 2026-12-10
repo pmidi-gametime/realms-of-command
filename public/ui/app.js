@@ -7387,6 +7387,15 @@
         };
       }
 
+      window.addEventListener('keyup', (e) => {
+        if (this.boulderDodgeState && this.boulderDodgeState.active) {
+          this.handleBoulderDodgeKey(e, false);
+        }
+      });
+      window.addEventListener('blur', () => {
+        if (this.boulderDodgeState) this.boulderDodgeState.keys = {};
+      });
+
       window.addEventListener('keydown', (e) => {
         if (this.boulderDodgeState && this.boulderDodgeState.active) {
           this.handleBoulderDodgeKey(e, true);
@@ -10513,7 +10522,16 @@
     handleBoulderDodgeKey(e, isDown) {
       const bd = this.boulderDodgeState;
       if (!bd || !bd.active) return;
-      bd.keys[e.code] = isDown;
+      const moveCodes = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD']);
+      const k = (e.key || '').toLowerCase();
+      if (moveCodes.has(e.code) || k === 'w' || k === 'a' || k === 's' || k === 'd') {
+        e.preventDefault();
+      }
+      if (e.code) bd.keys[e.code] = isDown;
+      if (k === 'w') bd.keys['KeyW'] = isDown;
+      if (k === 'a') bd.keys['KeyA'] = isDown;
+      if (k === 's') bd.keys['KeyS'] = isDown;
+      if (k === 'd') bd.keys['KeyD'] = isDown;
       if (isDown && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         if (!bd.started && !bd.finished) {
@@ -10608,7 +10626,11 @@
       const bd = this.boulderDodgeState;
       if (!bd || bd.started) return;
       bd.started = true;
+      bd.keys = {};
       bd.lastTick = performance.now();
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
       document.getElementById('bd-intro-overlay')?.classList.add('hidden');
       this.playSfx('select');
     },
