@@ -11179,7 +11179,18 @@
       const fillEl = document.getElementById('pgn-timer-fill');
       const card = el.querySelector('.pgn-card');
 
-      if (artImg) artImg.src = this.getFactionArtPath(f.id);
+      if (card) {
+        card.style.maxWidth = '680px';
+        card.style.padding = '28px 32px';
+        card.style.gap = '24px';
+      }
+      if (artImg) {
+        artImg.src = this.getFactionArtPath(f.id);
+        if (artImg.parentElement) {
+          artImg.parentElement.style.width = '148px';
+          artImg.parentElement.style.height = '176px';
+        }
+      }
       if (tagEl) tagEl.textContent = `${f.emblem} ${f.name.toUpperCase()} GENERAL AVAILABLE`;
       if (fillEl) {
         fillEl.style.transition = 'none';
