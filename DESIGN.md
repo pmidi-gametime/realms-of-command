@@ -42,7 +42,7 @@ Playable in **Expanding Frontier Mode** (`8×8` chunks), **Bounded Mode** (Skirm
 | **Mountains** | `3` *(1 for Puebloans)* | `+2` *(+3 Puebloans)* | Slows everyone except Puebloans. Mountain ranges house opposing **Mountain Cave Entrances** and a central **Mount Olympus Spire**. |
 | **Swamp** | `3` *(1 for Denmark & Druids)* | `-1` *(0 for Denmark/Druids)* | Mire bogs down troops unless they have Swamp Mastery. |
 | **Darklands** | `1` | `+1` | **Always Fog** for all players — units can only see **1 tile ahead** in or into Darklands. Enables **Ambush** bonus. |
-| **Ocean** | Impassable on foot (`1` by Ship) | `0` | Embark a **Ship** (`4g`, ends turn) on adjacent coastal water. **No water combat** — ships are pure transport. Large oceans can spawn **Abyssal Whirlpools**. |
+| **Ocean** | Impassable on foot (`1` by Ship) | `0` | Embark a **Ship** (`4g`, ends turn) on adjacent coastal water. **No water combat** — ships are pure transport. Large oceans can spawn **Abyssal Whirlpools** (strictly constrained to `ocean` tiles only). |
 | **Volcano** | Impassable | — | Embedded in volcano-enabled realms (none in Balanced, Great Plains, or Deep Wilds). **1 in 30 chance** per round to erupt (18 dmg within 1 tile, 11 dmg at 2 tiles). |
 
 ---
@@ -53,18 +53,18 @@ Playable in **Expanding Frontier Mode** (`8×8` chunks), **Bounded Mode** (Skirm
 
 | Class | Cost | HP | ATK | DEF | SPD | SIGHT | RNG | INFIL | Role |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| **Vanguard** | 6g | 18 | 6 | 4 | 3 | 3 | 1 | 1 | Reliable front-line melee fighters (players start with an Eagle Scout). |
-| **Elite Vanguard** | 9g | 18 | 8 | 4 | 4 | 3 | 1 | 1 | Upgraded heavy vanguard with higher attack and speed. |
-| **Shieldwall** | 7g | 24 | 4 | 7 | 2 | 2 | 1 | 0 | Tough defensive wall; anchors capitals & passes. |
-| **Marksmen** | 7g | 13 | 6 | 2 | 3 | 3 | 2 | 1 | Ranged archers who strike without taking melee counter-attacks. |
-| **Outriders** | 7g | 15 | 5 | 3 | 5 | 4 | 1 | 2 | High-speed cavalry scouts ideal for expanding the frontier and capturing objectives. |
-| **Shadow Corps** | 8g | 14 | 5 | 3 | 4 | 3 | 1 | 4 | Masters of **Spy**, **Ambush**, and **Sabotage**. |
-| **Siege / Catapult** | 10g | 14 | 9 | 2 | 2 | 2 | 3 | 0 | Slow, heavy artillery (+40% dmg vs Shieldwalls, Capitals, and Outposts). |
-| **Medics / Supply** | 7g | 15 | 2 | 4 | 3 | 3 | 1 | 1 | Heals adjacent friendly platoons (+6 HP) and clears Sabotage. |
-| **Verdant Wayfarers** *(Druids Only)* | 9g | 14 | 6 | 1 | 5 | 4 | 3 | 2 | Long-range expedition unit that self-heals +2 HP every turn. |
-| **Supreme General** | 10g | 28 | 8 | 6 | 4 | 4 | 1 | 2 | Unlocked after 3 enlisted platoons; 2-turn respawn cooldown if slain. |
-| **Royal King** | — | — | — | — | — | — | — | — | Chess King present from Turn 1; captured into enemy Capital Jail (`+20g`). |
-| **Guardian Giant** | Auto | 48 | 13 | 7 | 3 | — | 1 | 0 | Auto-summoned every **10 victories**; patrols assigned Capital/Village autonomously. |
+| **Vanguard** | 9g | 18 | 6 | 4 | 3 | 3 | 1 | 1 | Reliable front-line melee fighters (players start with an Eagle Scout). |
+| **Elite Vanguard** | 14g | 20 | 8 | 4 | 3 | 3 | 1 | 1 | Upgraded heavy vanguard with higher attack and speed. |
+| **Shieldwall** | 11g | 24 | 5 | 7 | 2 | 2 | 1 | 0 | Tough defensive wall; anchors capitals & passes. |
+| **Marksmen** | 11g | 13 | 5 | 2 | 3 | 3 | 2 | 1 | Ranged archers who strike without taking melee counter-attacks. |
+| **Outriders** | 11g | 15 | 3 | 3 | 4 | 4 | 1 | 2 | High-speed cavalry scouts ideal for expanding the frontier and capturing objectives. |
+| **Shadow Corps** | 12g | 14 | 5 | 3 | 3 | 3 | 1 | 4 | Masters of **Spy**, **Ambush**, and **Sabotage**. |
+| **Siege / Catapult** | 15g | 14 | 10 | 2 | 2 | 2 | 3 | 0 | Slow, heavy artillery (+40% dmg vs Shieldwalls, Capitals, and Outposts). |
+| **Medics / Supply** | 11g | 15 | 2 | 4 | 3 | 3 | 1 | 1 | Heals adjacent friendly platoons (+6 HP) and clears Sabotage. |
+| **Verdant Wayfarers** *(Druids Only)* | 14g | 14 | 4 | 1 | 4 | 4 | 3 | 2 | Long-range expedition unit that self-heals +2 HP every turn. |
+| **Supreme General** | 10g | 28 | 9 | 6 | 4 | 4 | 1 | 2 | Unlocked after 3 enlisted platoons; 2-turn respawn cooldown if slain. |
+| **Royal King** | — | 22 | 4 | 6 | 2 | 3 | 1 | 1 | Chess King present from Turn 1; captured into enemy Capital Jail (`+20g`). |
+| **Guardian Giant** | Auto | 48 | 19 | 7 | 3 | 3 | 1 | 0 | Auto-summoned every **10 victories**; patrols assigned Capital/Village autonomously. |
 
 ### Free Special Officers (`DATA.OFFICER_BUFFS`, Standard Platoons)
 Every enlisted platoon attaches **1 free Special Officer** (`+2 ATK`, `+2 DEF`, `+1 SPD`, `+2 SIGHT`, `+1 RNG`, or `+2 INFIL`).
@@ -85,11 +85,13 @@ Every faction has 4–6 unique **Supreme General Powers** granting an **army-wid
 ### 3-Step Guided Enlist Platoon Wizard (`#enlist-modal`)
 - **Step 1 — Choose Unit**: Displays only the soldier class cards (`4×2` standard, `3×3` `.is-nine` for Druids' 9 classes — zero dead space). Clicking an affordable unit advances to Step 2.
 - **Step 2 — Special Officer**: Left column shows a large animated `2×` DPR hero canvas of the chosen unit (`drawEnlistHeroPreview`) + live stat grid (with hover preview); right column shows the `2×3` Special Officer cards. Clicking an Officer advances to Step 3.
-- **Step 3 — Confirm & Deploy**: Left column shows the finalized unit with aura & embers; right column shows final combined stats, Platoon Name (`🎲`), Deploy Location, treasury summary, and **Confirm & Enlist**.
+- **Step 3 — Confirm, Batch & Deploy**: Left column shows the finalized unit with aura & embers; right column shows final combined stats, **`1×` / `2×` / `3×` batch quantity buttons** (enabled based on treasury gold and available land tiles), Platoon Name (`🎲`), Deploy Location, treasury summary, and **Confirm & Enlist**.
+- **Radial Settlement Deployment**: Units always remain anchored to the chosen Capital or Village (`findClosestSpawnTilesAround` / `getBatchSpawnTiles` in `public/engine/gameEngine.js`) and expand outward ring-by-ring by closest Euclidean distance as surrounding tiles fill.
+- **Map & HUD Entry Points**: Players start with `8g` (`minCost = 9g`); `canPlayerEnlistAny` gates both the top HUD `#btn-enlist` and Inspector `#act-tile-enlist` buttons with explanatory tooltips. Clicking an empty owned Capital/Village (including its raised roof hit-box) opens `#enlist-modal` (or shows a toast if gold/tiles are insufficient); clicking an occupied owned settlement selects the unit on 1st click and opens `#enlist-modal` on 2nd click.
 - **Repeat / Close Behavior**: After enlisting, if `player.gold >= minCost` and open spawn tiles exist, the modal loops back to **Step 1** with updated gold and a confirmation banner; otherwise it closes.
 
 ### Supreme General Promotion Notice (`#promote-general-notice`) & Creation Modal (`#general-modal`)
-- **Automatic Promotion Notice (`#promote-general-notice`)**: Whenever a human player becomes eligible to commission a Supreme General (`ENGINE.canCraftGeneral() === true`, either at turn start or mid-turn), a `960px` non-interactive banner with faction-specific artwork (`assets/factions/<faction>.jpg`) displays for `3.0s` (or until clicked), reminding them to commission via the top HUD or an owned Capital/Village.
+- **Automatic Promotion Notice (`#promote-general-notice`)**: Whenever a human player becomes eligible to commission a Supreme General (`ENGINE.canCraftGeneral() === true`, either at turn start or mid-turn, waiting until `#enlist-modal` and cutscenes are closed), a `960px` non-interactive banner with faction-specific artwork (`assets/factions/<faction>.jpg`) displays for `3.0s` (or until clicked), reminding them to commission via the top HUD or an owned Capital/Village.
 
 - **Top Showcase**: Large animated General hero canvas (`#general-hero-canvas` using `drawGeneral3D` with power-matched aura & rising embers) on the left; faction pill, active power title, and **6-axis SVG Tactical Stat Radar** (`#general-radar-svg` comparing Vanguard vs. General vs. selected Army Aura) on the right.
 - **Middle Commission Row**: General Name input (`🎲` randomizer) and Deploy Location selector.
@@ -101,8 +103,8 @@ Every faction has 4–6 unique **Supreme General Powers** granting an **army-wid
 - The sidebar Inspector displays unit stats, HP, buffs/debuffs, and terrain info without duplicating unit power buttons.
 
 ### Enlarged Popup Modals, Pre-Ledger Outcome Cutscene & Royal Ledger (`public/styles.css`)
-All modals and `16:9` event artwork frames are scaled up to occupy generous screen space (`max-height: 94vh`, `640px–1120px` cards, `560px–660px` `.popup-art-frame` / `.sup-art-frame`).
-- **Pre-Ledger Outcome Cutscene (`#outcome-cutscene-modal`)**: Displays generic non-faction Victory (`assets/events/victory_banner.jpg`) or Defeat (`assets/events/defeat_banner.jpg`) art (falling back cleanly to `assets/splash-bg.jpg`) before opening the Royal Ledger.
+All modals and `16:9` event artwork frames are scaled up to occupy generous screen space (`max-height: 94vh`, `640px–1120px` cards, `560px–660px` `.popup-art-frame` / `.sup-art-frame`). All cutscene scene containers (`.sup-scene`, `.cc-scene`, `.kc-scene`, `.gd-scene`) use `height: auto !important`, and cutscene modals (`#capital-cutscene-modal`, `#king-cutscene-modal`, `#general-death-modal`, `#supernatural-modal`, `#outcome-cutscene-modal`) are click-to-continue with a 250ms backdrop-click guard.
+- **Pre-Ledger Outcome Cutscene (`#outcome-cutscene-modal`)**: Displays generic non-faction Victory (`assets/events/victory_banner.jpg`, universal people-free royal treasure hoard) or Defeat (`assets/events/defeat_banner.jpg`) art before opening the Royal Ledger.
 - **Option A Royal Ledger & Scorecard (`#victory-modal`)**: Sortable War-Council table comparing all commanders across Score, Enlisted (+ General), Kills, Tiles Moved, Kings Captured, Capitals/Villages Captured, Gold Earned, Mythic Relics Claimed, and Guardian Giants Summoned, paired with `★` leader highlights and a 4-card *War Council Honours* strip.
 
 ---
@@ -132,20 +134,17 @@ All modals and `16:9` event artwork frames are scaled up to occupy generous scre
 - **Wild D20 Encounters**: Darklands (25% Shadow Cloak), Forests (10% Evil Sprite), Mountains (10% Demon Eagle) — roll `3+` on D20 (`Nat 20` heals + bonus gold).
 - **Supernatural Boons & Wild Mishaps** (every 2–3 turns; negative events never repeat per player, 2 negatives guarantee a positive next):
   - Boons: Excalibur, Alien Tech, Phoenix Feather, Starfall Meteor, Chrono-Portal, Fairy Charm.
-  - Mishaps: Pooped Your Pants (visit Village/Capital to battle again), Famine (`-1 SPD` for 3 turns), Unit Rebellion — AWOL in Hawaii, Plague (`-10 HP`), Platoon Got Drunk (lose turn).
+  - Mishaps: Pooped Your Pants (visit Village/Capital to battle again), Famine (`-1 SPD` for 3 turns, protected first 3 turns), Unit Rebellion — AWOL in Hawaii, Plague (`-10 HP`, protected first 3 turns), Platoon Got Drunk (lose turn, `3×` event weight).
 
 ---
 
 ## 7. Event Artwork Status (`public/assets/events/`)
 
-All event art is `768px`-wide `16:9` JPEG.
-- **23 Wired & Present in `public/assets/events/`:**
-  - Original 9: `excalibur_{denmark,romans,greeks,saxons,druids,puebloans}.jpg`, `alien_tech.jpg`, `phoenix_feather.jpg`, `fae_relic.jpg`
-  - Newly Added 14: `capital_capture.jpg`, `village_captured.jpg`, `king_jailed.jpg`, `king_transferred.jpg`, `starfall_meteor.jpg`, `chrono_portal.jpg`, `pooped_denmark.jpg`, `pooped_romans.jpg`, `rebellion_denmark.jpg`, `rebellion_romans.jpg`, `rebellion_greeks.jpg`, `rebellion_saxons.jpg`, `rebellion_druids.jpg`, `drunk_denmark.jpg`
-- **17 Remaining to Generate** *(hit model image quota earlier; existing popups & pre-ledger outcome screen retain working SVG/composite fallbacks until wired)*:
-  - Milestones/Raids (7): `king_rescued.jpg`, `general_dead.jpg`, `victory_banner.jpg` *(generic pre-ledger Victory)*, `defeat_banner.jpg` *(generic pre-ledger Defeat)*, `plague.jpg`, `famine.jpg`, `horde_raid.jpg`
-  - Faction Bespoke (10): `pooped_{greeks,saxons,druids,puebloans}.jpg`, `rebellion_puebloans.jpg`, `drunk_{romans,greeks,saxons,druids,puebloans}.jpg`
-  - Batch helper script with all prompts: `scripts/generate-remaining-30-art.mjs`
+All **40 / 40** event and outcome paintings are `1344×756` `16:9` JPEGs present in `public/assets/events/` and wired in `public/ui/app.js` (prompts in `scripts/generate-remaining-30-art.mjs`):
+- **Pre-Ledger Outcome (2 — Universal):** `victory_banner.jpg` *(people-free royal treasure hoard)*, `defeat_banner.jpg`
+- **Milestones, Disasters & Raids (11 — Universal):** `capital_capture.jpg`, `village_captured.jpg`, `king_jailed.jpg`, `king_transferred.jpg`, `king_rescued.jpg`, `general_dead.jpg`, `starfall_meteor.jpg`, `chrono_portal.jpg`, `plague.jpg`, `famine.jpg`, `horde_raid.jpg`
+- **Mythic Relics (3 — Universal):** `alien_tech.jpg`, `phoenix_feather.jpg`, `fae_relic.jpg`
+- **Faction-Bespoke (24 — All 6 Factions):** `excalibur_{denmark,romans,greeks,saxons,druids,puebloans}.jpg`, `pooped_{denmark,romans,greeks,saxons,druids,puebloans}.jpg`, `rebellion_{denmark,romans,greeks,saxons,druids,puebloans}.jpg`, `drunk_{denmark,romans,greeks,saxons,druids,puebloans}.jpg`
 
 ---
 
@@ -175,5 +174,3 @@ realms-of-command/
 │   └── generate-remaining-30-art.mjs
 └── _context/               # Reference mockups & prior artifacts (NEVER bundle into live app)
 ```
-
-- **Batch Enlist & Radial Settlement Deployment**: Step 3 of the Enlist Platoon wizard (`#enlist-modal`) offers `1×`, `2×`, and `3×` batch recruitment options when treasury gold and open land tiles allow. Units always remain anchored to the player's chosen Capital or Village—never jumping to another settlement—and automatically expand outward ring-by-ring by closest Euclidean distance as surrounding tiles fill.

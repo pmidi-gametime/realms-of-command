@@ -13,8 +13,8 @@ A turn-based tactical strategy game blending **Polytopia**, **Stratego**, **Ches
   3. **Conquest** — Eliminate every rival unit on the board.
   4. **Empire Score (25 Turns)** — Highest score at Turn 25.
 - **3-Step Guided Enlist Wizard & Option C2 Supreme General Modal**:
-  - **Enlist New Platoon (`#enlist-modal`)**: Step 1 choose unit class (`4×2`, or `3×3` for Druids) → Step 2 large hero preview + choose 1 of 6 free Special Officer bonuses → Step 3 confirm & deploy (loops back to Step 1 if you have enough gold and spawn space for another unit, otherwise closes).
-  - **Craft Supreme General (`#general-modal`) & Promotion Notice (`#promote-general-notice`)**: Unlocks after 3 enlisted platoons (`10g`). As soon as a human player becomes eligible (at turn start or mid-turn), a non-interactive `960px` **"👑 Promote a General!"** banner with faction-specific artwork appears for `3.0s` (or until clicked), guiding them to commission via the top HUD or an owned Capital/Village. The modal features an animated General showcase, live 6-axis SVG stat radar comparing Vanguard vs. General vs. Army Aura, and faction-specific Command Powers.
+  - **Enlist New Platoon (`#enlist-modal`)**: Step 1 choose unit class (`4×2`, or `3×3` for Druids) → Step 2 large hero preview + choose 1 of 6 free Special Officer bonuses → Step 3 confirm & deploy with **`1×` / `2×` / `3×` batch enlistment**. Spawned units remain anchored to the chosen Capital or Village and expand outward ring-by-ring by closest Euclidean distance as surrounding tiles fill (looping back to Step 1 if gold and open tiles remain). Top HUD and Inspector Enlist buttons automatically disable with a tooltip when treasury gold (`< 9g`, starting gold `8g`) or deployment tiles are insufficient. Clicking an empty owned Capital/Village (including its raised roof hit-box) opens Enlist directly (or shows a gold-needed toast); clicking an occupied owned settlement selects the unit on 1st click and opens Enlist on 2nd click.
+  - **Craft Supreme General (`#general-modal`) & Promotion Notice (`#promote-general-notice`)**: Unlocks after 3 enlisted platoons (`10g`). As soon as a human player becomes eligible (at turn start or mid-turn, waiting until `#enlist-modal` and cutscenes are closed), a non-interactive `960px` **"👑 Promote a General!"** banner with faction-specific artwork appears for `3.0s` (or until clicked), guiding them to commission via the top HUD or an owned Capital/Village. The modal features an animated General showcase, live 6-axis SVG stat radar comparing Vanguard vs. General vs. Army Aura, and faction-specific Command Powers.
 - **On-Map Overhead Unit Actions**: Clicking a friendly unit displays circular action icons directly above its head on the map (hidden unless that unit is selected).
 - **Stratego Hidden Banners & Clandestine Ops**: Enemies appear as `?` banners until unmasked by adjacency, combat, **Spy Recon**, or active reveal powers. Use **Sabotage** and **Ambush** from Forests/Darklands/Fog.
 - **Mountain Cave Progression, Crawler & Avalanche Pass (Boulder Dodge)**:
@@ -24,28 +24,17 @@ A turn-based tactical strategy game blending **Polytopia**, **Stratego**, **Ches
 - **Timing-Then-Mash Trials & Nomad Horde Raids**: Mount Olympus **Titan**, Abyssal Whirlpool **Kraken**, Underworld **Hades**, and **Nomad Horde Blitz Raids** pair timing strikes with rapid-mash bursts; Boss Trials keep the target zone locked at `21%` width across all 5 strikes while escalating needle speed (`0.95 → 2.05`).
 - **Guardian Giants, Gold Caves & Supernatural Events**: Autonomous Guardian Giants spawn every 10 victories, D6 Mountain Gold Caves offer locked-in 1–6 turn mining, D20 Wild Encounters trigger in rough terrain, and enlarged cinematic popups present relics and wild mishaps.
 - **Pre-Ledger Outcome Cutscene & Royal Ledger Scorecard (Option A)**:
-  - **Outcome Cutscene (`#outcome-cutscene-modal`)**: Generic pre-ledger **Victory** (`assets/events/victory_banner.jpg`) and **Defeat** (`assets/events/defeat_banner.jpg`) cinematic splash modal that auto-advances after `4.2s` or opens immediately via `📜 View Royal Ledger ▶` (with `assets/splash-bg.jpg` composite fallback until generated).
+  - **Outcome Cutscene (`#outcome-cutscene-modal`)**: Generic pre-ledger **Victory** (`assets/events/victory_banner.jpg`, universal people-free royal treasure hoard) and **Defeat** (`assets/events/defeat_banner.jpg`) cinematic splash modal that waits for click-to-continue (`📜 View Royal Ledger ▶`, with a 250ms backdrop-click guard).
   - **Royal Ledger & Scorecard (`#victory-modal`)**: Sortable War-Council comparison table across all commanders/factions tracking **Score**, **Units Enlisted** (+ Supreme General status), **Units Killed**, **Tiles Moved**, **Kings Captured** (+ `⛓️ Jailed` badges), **Capitals & Villages Captured**, **Gold Earned**, **Mythic Relics Claimed**, and **Guardian Giants Summoned**, with `★` category-leader highlights, **War Council Honours** (*Warmaster*, *Pathfinder*, *Conqueror*, *Mythic Seeker*), and **Watch Bots Battle (No Fog)** spectator mode when eliminated.
 
 ---
 
-## Event & Cutscene Artwork Status (17 Remaining Needed)
-All event/outcome paintings are `768px`-wide `16:9` JPEGs in `public/assets/events/` (prompts ready in `scripts/generate-remaining-30-art.mjs`; visual checklist in `_context/popup-art-audit.html`):
-- **23 Already Present & Wired**: `excalibur_{denmark,romans,greeks,saxons,druids,puebloans}.jpg`, `alien_tech.jpg`, `phoenix_feather.jpg`, `fae_relic.jpg`, `capital_capture.jpg`, `village_captured.jpg`, `king_jailed.jpg`, `king_transferred.jpg`, `starfall_meteor.jpg`, `chrono_portal.jpg`, `pooped_{denmark,romans}.jpg`, `rebellion_{denmark,romans,greeks,saxons,druids}.jpg`, and `drunk_denmark.jpg`.
-- **17 Remaining Paintings to Generate** *(23 present + 17 remaining = 40 total)*:
-  - **Pre-Ledger Match Outcome (2 — Generic / Non-Faction-Specific, already wired in `playOutcomeCutscene()` with `splash-bg.jpg` fallback)**:
-    1. `victory_banner.jpg` — Generic Match Victory splash preceding the Royal Ledger.
-    2. `defeat_banner.jpg` — Generic Match Defeat splash preceding the Royal Ledger.
-  - **Milestones, Grim Disasters & Nomad Raids (5 — Universal)**:
-    3. `king_rescued.jpg` — Wire in `playKingCutscene()` (`ev.type === 'rescued'`, replacing inline SVG).
-    4. `general_dead.jpg` — Wire in `playGeneralDeathCutscene()` (replacing inline SVG).
-    5. `plague.jpg` — Wire in `UNIVERSAL_EVENT_ART.plague` inside `renderSupernaturalArt()`.
-    6. `famine.jpg` — Wire in `UNIVERSAL_EVENT_ART.famine` inside `renderSupernaturalArt()`.
-    7. `horde_raid.jpg` — Wire in `openHordeRaidModal()` (replacing `'assets/splash-bg.jpg'`).
-  - **Faction-Bespoke Funny Mishaps (10 — wire in `BESPOKE_EVENT_ART` inside `renderSupernaturalArt()`)**:
-    8–11. `pooped_greeks.jpg`, `pooped_saxons.jpg`, `pooped_druids.jpg`, `pooped_puebloans.jpg` *(keys: `pooped_pants_<faction>`)*.
-    12. `rebellion_puebloans.jpg` *(key: `unit_rebellion_puebloans`)*.
-    13–17. `drunk_romans.jpg`, `drunk_greeks.jpg`, `drunk_saxons.jpg`, `drunk_druids.jpg`, `drunk_puebloans.jpg` *(keys: `got_drunk_<faction>`)*.
+## Event & Cutscene Artwork Status (40 / 40 Complete & Wired)
+All 40 event and outcome paintings are `16:9` JPEGs (`1344×756`) in `public/assets/events/` (prompts in `scripts/generate-remaining-30-art.mjs`; visual checklist in `_context/popup-art-audit.html`):
+- **Pre-Ledger Match Outcome (2 — Universal)**: `victory_banner.jpg` (people-free royal treasure hoard), `defeat_banner.jpg`.
+- **Milestones, Disasters & Raids (11 — Universal)**: `capital_capture.jpg`, `village_captured.jpg`, `king_jailed.jpg`, `king_transferred.jpg`, `king_rescued.jpg`, `general_dead.jpg`, `starfall_meteor.jpg`, `chrono_portal.jpg`, `plague.jpg`, `famine.jpg`, `horde_raid.jpg`.
+- **Mythic Relics (3 — Universal)**: `alien_tech.jpg`, `phoenix_feather.jpg`, `fae_relic.jpg`.
+- **Faction-Bespoke (24 — All 6 Factions)**: `excalibur_{denmark,romans,greeks,saxons,druids,puebloans}.jpg`, `pooped_{denmark,romans,greeks,saxons,druids,puebloans}.jpg`, `rebellion_{denmark,romans,greeks,saxons,druids,puebloans}.jpg`, `drunk_{denmark,romans,greeks,saxons,druids,puebloans}.jpg`.
 
 ---
 
@@ -71,5 +60,3 @@ Deployed as a **Render Web Service** (Free tier) with auto-deploy enabled on pus
 - **Build Command:** `npm install` *(zero runtime dependencies)*
 - **Start Command:** `node server/server.js`
 - **Constraints:** `server/server.js` binds to `process.env.PORT` and exposes `/api/health`, `/api/rooms`, and SSE `/api/rooms/:code/events`. Note that the Render Free tier sleeps after 15 minutes of inactivity, which clears in-memory SSE subscriptions (room files reside under `data/rooms/`).
-
-- **Batch Enlist & Radial Settlement Deployment**: Step 3 of the Enlist Platoon wizard (`#enlist-modal`) offers `1×`, `2×`, and `3×` batch recruitment options when treasury gold and open land tiles allow. Units always remain anchored to the player's chosen Capital or Village—never jumping to another settlement—and automatically expand outward ring-by-ring by closest Euclidean distance as surrounding tiles fill.
