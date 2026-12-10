@@ -11118,6 +11118,52 @@
       ctx.restore();
     },
 
+    showPromoteGeneralNotice(playerId) {
+      const el = document.getElementById('promote-general-notice');
+      if (!el || !this.state) return Promise.resolve();
+
+      const p = ENGINE.getPlayer(this.state, playerId);
+      const f = DATA.FACTIONS[p.factionId];
+      if (!f) return Promise.resolve();
+
+      const artImg = document.getElementById('pgn-art');
+      const tagEl = document.getElementById('pgn-faction-tag');
+      const fillEl = document.getElementById('pgn-timer-fill');
+      const card = el.querySelector('.pgn-card');
+
+      if (artImg) {
+        artImg.src = this.getFactionArtPath(f.id);
+      }
+      if (tagEl) {
+        tagEl.textContent = `${f.emblem} ${f.name.toUpperCase()} GENERAL AVAILABLE`;
+      }
+      if (fillEl) {
+        fillEl.style.transition = 'none';
+        fillEl.style.width = '100%';
+        fillEl.offsetHeight; // force reflow
+      }
+
+      el.classList.remove('hidden');
+      card?.classList.add('show');
+
+      this.playSfx('select');
+
+      if (fillEl) {
+        fillEl.style.transition = 'width 1000ms linear';
+        fillEl.style.width = '0%';
+      }
+
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          card?.classList.remove('show');
+          setTimeout(() => {
+            el.classList.add('hidden');
+            resolve();
+          }, 200);
+        }, 1000);
+      });
+    },
+
     escapeHtml(str) {
       return String(str || '')
         .replace(/&/g, '&amp;')

@@ -8,6 +8,26 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- Promote General Notice (1.0s non-interactive) -->
+  <div id="promote-general-notice" class="hidden fixed inset-0 flex items-center justify-center z-[9999] pointer-events-none">
+    <div class="pgn-card bg-slate-900 border-2 border-amber-500 rounded-xl shadow-2xl p-5 flex items-center gap-5 max-w-md w-full relative transform scale-95 opacity-0 transition-all duration-200 pointer-events-auto select-none">
+      <div class="flex-shrink-0 w-24 h-28 bg-slate-950 border border-amber-500 rounded-lg overflow-hidden relative">
+        <img id="pgn-art" src="" class="w-full h-full object-cover" alt="General" />
+        <div class="absolute top-1 left-1 bg-amber-950/85 border border-amber-500 text-amber-300 text-xs px-1.5 py-0.5 rounded font-bold">👑</div>
+      </div>
+      <div class="flex-1">
+        <div id="pgn-faction-tag" class="inline-block text-[10px] font-black tracking-wider text-amber-300 bg-amber-950/60 border border-amber-600/50 px-2 py-0.5 rounded mb-1 uppercase">ROMAN SUPREME GENERAL</div>
+        <h3 class="text-xl font-extrabold text-white leading-tight">👑 Promote a General!</h3>
+        <p class="text-xs text-slate-300 mt-1.5 leading-normal font-medium">Your empire can now commission a Supreme General.</p>
+        <p class="text-xs text-amber-200 mt-1 leading-normal font-semibold">Commission at an owned Capital or Village (10 Gold).</p>
+        <div class="w-full bg-slate-950 h-1 rounded-full overflow-hidden mt-3.5 relative">
+          <div id="pgn-timer-fill" class="bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 h-full w-full transition-all duration-1000 ease-linear" style="width: 100%;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
   <div class="app-shell">
     <!-- TOP BAR -->
     <header class="top-hud">
