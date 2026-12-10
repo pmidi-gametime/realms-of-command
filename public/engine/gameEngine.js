@@ -3315,10 +3315,16 @@
       const mustBePositive = player.consecutiveNegatives >= 2;
 
       const isAllowed = (e) => {
+        // Protect every player from Famine & Plague during their first 3 turns!
+        if ((e.id === 'famine' || e.id === 'plague') && (state.turn || 1) <= 3) {
+          return false;
+        }
         if (e.isNegative) {
           if (mustBePositive) return false;
-          if (usedNegIds.has(e.id)) return false;
+          // Allow Got Drunk to repeat across the match; other negative events stay once-per-player
+          if (e.id !== 'got_drunk' && usedNegIds.has(e.id)) return false;
         }
+        if (e.id === 'got_drunk' && unit.isDrunkThisTurn) return false;
         if (e.id === 'unit_rebellion' && combat.length <= 1) return false;
         if (e.id === 'pooped_pants' && unit.needsUnderwearChange) return false;
         return true;
@@ -3328,13 +3334,19 @@
       const fresh = allowed.filter((e) => !existingIds.has(e.id) && e.id !== player.lastSupernaturalEventId);
       const noDupOnUnit = allowed.filter((e) => !existingIds.has(e.id));
       const positiveFallback = events.filter((e) => !e.isNegative);
-      const ePool = fresh.length > 0
+      const basePool = fresh.length > 0
         ? fresh
         : noDupOnUnit.length > 0
           ? noDupOnUnit
           : allowed.length > 0
             ? allowed
             : positiveFallback;
+      // Weight Got Drunk 3x higher so tavern benders happen more often!
+      const ePool = [];
+      for (const ev of basePool) {
+        const copies = ev.id === 'got_drunk' ? 3 : 1;
+        for (let c = 0; c < copies; c++) ePool.push(ev);
+      }
       template = ePool[Math.floor(nextRng(state) * ePool.length)];
     }
 
