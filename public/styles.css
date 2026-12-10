@@ -7037,7 +7037,7 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  background: rgba(5, 8, 16, 0.48) !important;
+  background: rgba(5, 8, 16, 0.56) !important;
   z-index: 99999 !important;
   cursor: pointer !important;
 }
@@ -7047,14 +7047,14 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
 .pgn-card {
   display: flex !important;
   align-items: center !important;
-  gap: 24px !important;
-  max-width: 680px !important;
-  width: calc(100% - 40px) !important;
-  padding: 28px 32px !important;
+  gap: 32px !important;
+  max-width: 960px !important;
+  width: calc(100% - 48px) !important;
+  padding: 36px 42px !important;
   background: linear-gradient(135deg, #141c2e 0%, #0f172a 55%, #090d16 100%) !important;
-  border: 3px solid #f59e0b !important;
-  border-radius: 18px !important;
-  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(254, 240, 138, 0.3) !important;
+  border: 3.5px solid #f59e0b !important;
+  border-radius: 22px !important;
+  box-shadow: 0 32px 72px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(254, 240, 138, 0.35) !important;
   transform: scale(0.94);
   opacity: 0;
   transition: transform 0.18s ease-out, opacity 0.18s ease-out;
@@ -7067,12 +7067,12 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
 .pgn-art-wrap {
   position: relative !important;
   flex-shrink: 0 !important;
-  width: 148px !important;
-  height: 176px !important;
-  border-radius: 14px !important;
+  width: 220px !important;
+  height: 260px !important;
+  border-radius: 16px !important;
   overflow: hidden !important;
   background: #060912 !important;
-  border: 2.5px solid #eab308 !important;
+  border: 3px solid #eab308 !important;
 }
 .pgn-art-wrap img {
   width: 100% !important;
@@ -7082,13 +7082,13 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
 }
 .pgn-crown {
   position: absolute !important;
-  top: 8px !important;
-  left: 8px !important;
-  background: rgba(120, 53, 15, 0.92) !important;
+  top: 10px !important;
+  left: 10px !important;
+  background: rgba(120, 53, 15, 0.94) !important;
   border: 1.5px solid #facc15 !important;
-  border-radius: 7px !important;
-  padding: 2px 7px !important;
-  font-size: 15px !important;
+  border-radius: 8px !important;
+  padding: 3px 9px !important;
+  font-size: 19px !important;
 }
 .pgn-body {
   flex: 1 !important;
@@ -7096,45 +7096,45 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
 }
 .pgn-tag {
   display: inline-block !important;
-  font-size: 12px !important;
+  font-size: 14px !important;
   font-weight: 900 !important;
   letter-spacing: 0.08em !important;
   text-transform: uppercase !important;
   color: #fef08a !important;
-  background: rgba(127, 29, 29, 0.82) !important;
-  border: 1.5px solid rgba(234, 88, 12, 0.75) !important;
-  border-radius: 7px !important;
-  padding: 4px 11px !important;
-  margin-bottom: 10px !important;
+  background: rgba(127, 29, 29, 0.85) !important;
+  border: 1.5px solid rgba(234, 88, 12, 0.8) !important;
+  border-radius: 8px !important;
+  padding: 6px 14px !important;
+  margin-bottom: 14px !important;
 }
 .pgn-title {
   margin: 0 !important;
-  font-size: 30px !important;
+  font-size: 42px !important;
   font-weight: 900 !important;
   color: #ffffff !important;
-  line-height: 1.18 !important;
+  line-height: 1.15 !important;
 }
 .pgn-desc {
-  margin: 10px 0 0 !important;
-  font-size: 16px !important;
+  margin: 14px 0 0 !important;
+  font-size: 21px !important;
   font-weight: 600 !important;
   color: #cbd5e1 !important;
   line-height: 1.4 !important;
 }
 .pgn-sub {
-  margin: 6px 0 0 !important;
-  font-size: 15.5px !important;
+  margin: 8px 0 0 !important;
+  font-size: 20px !important;
   font-weight: 700 !important;
   color: #fef08a !important;
   line-height: 1.4 !important;
 }
 .pgn-track {
   width: 100% !important;
-  height: 7px !important;
+  height: 10px !important;
   background: #090d16 !important;
   border-radius: 999px !important;
   overflow: hidden !important;
-  margin-top: 16px !important;
+  margin-top: 22px !important;
 }
 .pgn-fill {
   height: 100% !important;

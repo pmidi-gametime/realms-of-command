@@ -11180,15 +11180,15 @@
       const card = el.querySelector('.pgn-card');
 
       if (card) {
-        card.style.maxWidth = '680px';
-        card.style.padding = '28px 32px';
-        card.style.gap = '24px';
+        card.style.maxWidth = '960px';
+        card.style.padding = '36px 42px';
+        card.style.gap = '32px';
       }
       if (artImg) {
         artImg.src = this.getFactionArtPath(f.id);
         if (artImg.parentElement) {
-          artImg.parentElement.style.width = '148px';
-          artImg.parentElement.style.height = '176px';
+          artImg.parentElement.style.width = '220px';
+          artImg.parentElement.style.height = '260px';
         }
       }
       if (tagEl) tagEl.textContent = `${f.emblem} ${f.name.toUpperCase()} GENERAL AVAILABLE`;
