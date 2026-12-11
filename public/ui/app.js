@@ -7222,7 +7222,7 @@
       c.addEventListener('wheel', (e) => {
         e.preventDefault();
         const factor = e.deltaY < 0 ? 1.12 : 0.89;
-        this.renderer.zoom = Math.max(0.45, Math.min(2.0, this.renderer.zoom * factor));
+        this.renderer.zoom = Math.max(0.45, Math.min(6.0, this.renderer.zoom * factor));
       }, { passive: false });
     },
 
@@ -7468,7 +7468,7 @@
       document.getElementById('btn-confirm-resign').onclick = () => this.confirmResign();
       document.getElementById('btn-rules').onclick = () => document.getElementById('rules-modal').classList.remove('hidden');
 
-      document.getElementById('btn-zoom-in').onclick = () => { this.renderer.zoom = Math.min(2.0, this.renderer.zoom * 1.18); };
+      document.getElementById('btn-zoom-in').onclick = () => { this.renderer.zoom = Math.min(6.0, this.renderer.zoom * 1.18); };
       document.getElementById('btn-zoom-out').onclick = () => { this.renderer.zoom = Math.max(0.45, this.renderer.zoom * 0.85); };
       document.getElementById('btn-center-cap').onclick = () => this.centerOnPlayerCapital(this.ui.viewerPlayerId, true);
       document.getElementById('btn-next-unit').onclick = () => this.centerOnNextReadyUnit();
