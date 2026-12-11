@@ -1,0 +1,2296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Realms of Command — The Strategist's Field Guide</title>
+  <style>
+    :root {
+      --bg: #0b111c;
+      --bg-elev: #121b2b;
+      --bg-card: #162235;
+      --bg-card-2: #1c2a42;
+      --border: rgba(148, 163, 184, 0.22);
+      --border-gold: rgba(250, 204, 21, 0.42);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --gold: #facc15;
+      --gold-soft: #fef08a;
+      --accent: #38bdf8;
+      --green: #4ade80;
+      --red: #f87171;
+      --purple: #c084fc;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at 20% 0%, #17243a 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Sticky Top Nav */
+    .topnav {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 10px 22px;
+      background: rgba(11, 17, 28, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.03em;
+      color: var(--gold-soft);
+      text-decoration: none;
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 7px;
+      transition: color 0.15s, background 0.15s;
+    }
+    .nav-links a:hover {
+      color: #fff;
+      background: rgba(148, 163, 184, 0.14);
+    }
+    .nav-cta {
+      background: linear-gradient(135deg, #eab308, #ca8a04);
+      color: #0f172a !important;
+      font-weight: 800 !important;
+      padding: 6px 13px !important;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 12.5px;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(234, 179, 8, 0.3);
+    }
+    .nav-cta:hover { filter: brightness(1.08); }
+
+    /* Hero Banner */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      min-height: 410px;
+      display: flex;
+      align-items: flex-end;
+      border-bottom: 1px solid var(--border-gold);
+      background: linear-gradient(135deg, #1b2a44 0%, #0d1524 100%);
+    }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 35%;
+      opacity: 0.48;
+      filter: saturate(1.08) contrast(1.04);
+    }
+    .hero-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(11,17,28,0.28) 0%, rgba(11,17,28,0.72) 55%, rgba(11,17,28,0.98) 100%);
+    }
+    .hero-inner {
+      position: relative;
+      z-index: 2;
+      max-width: 1120px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 56px 24px 38px;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--gold);
+      background: rgba(250, 204, 21, 0.12);
+      border: 1px solid var(--border-gold);
+      padding: 4px 11px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    .hero h1 {
+      font-size: clamp(2rem, 4.4vw, 3.2rem);
+      font-weight: 900;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      color: #fff;
+      text-shadow: 0 4px 24px rgba(0,0,0,0.65);
+      margin-bottom: 14px;
+    }
+    .hero h1 span { color: var(--gold); }
+    .hero-lead {
+      max-width: 820px;
+      font-size: 15.5px;
+      color: #cbd5e1;
+      margin-bottom: 20px;
+    }
+    .hero-pillars {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+    .pillar {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 8px;
+      background: rgba(22, 34, 53, 0.85);
+      border: 1px solid var(--border);
+      color: #f1f5f9;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #facc15, #ca8a04);
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 14px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      text-decoration: none;
+      box-shadow: 0 6px 20px rgba(234, 179, 8, 0.32);
+    }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(30, 41, 59, 0.85);
+      color: #e2e8f0;
+      border: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 13.5px;
+      padding: 9px 15px;
+      border-radius: 10px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn-secondary:hover { background: rgba(51, 65, 85, 0.9); }
+
+    /* Main Container */
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 36px 24px 80px;
+    }
+
+    section {
+      margin-bottom: 58px;
+      scroll-margin-top: 72px;
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 20px;
+    }
+    .sec-num {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--gold);
+      display: block;
+      margin-bottom: 3px;
+    }
+    h2 {
+      font-size: clamp(1.45rem, 2.5vw, 1.95rem);
+      font-weight: 900;
+      color: #fff;
+      letter-spacing: -0.01em;
+    }
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--gold-soft);
+      margin: 26px 0 12px;
+    }
+    p { margin-bottom: 14px; color: #cbd5e1; }
+    strong { color: #f8fafc; }
+
+    .callout {
+      background: linear-gradient(135deg, rgba(250, 204, 21, 0.09), rgba(56, 189, 248, 0.06));
+      border: 1px solid var(--border-gold);
+      border-left: 4px solid var(--gold);
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 16px 0 22px;
+      font-size: 14px;
+      color: #e2e8f0;
+    }
+
+    /* Faction Grid */
+    .faction-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 18px;
+      margin: 20px 0 28px;
+    }
+    .faction-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--fac-color, var(--gold));
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    }
+    .faction-art-wrap {
+      position: relative;
+      height: 168px;
+      background: linear-gradient(135deg, var(--fac-dark, #1e293b), #0f172a);
+      overflow: hidden;
+    }
+    .faction-art-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 25%;
+      display: block;
+    }
+    .faction-art-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(11,17,28,0.08) 0%, rgba(11,17,28,0.88) 100%);
+    }
+    .faction-title-overlay {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 10px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .faction-name {
+      font-size: 18px;
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+    }
+    .faction-arch {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--gold-soft);
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255,255,255,0.16);
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .faction-body {
+      padding: 14px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+    }
+    .mod-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid var(--border);
+      color: #e2e8f0;
+    }
+    .chip.pos { color: var(--green); border-color: rgba(74, 222, 128, 0.35); background: rgba(20, 83, 45, 0.25); }
+    .chip.neg { color: var(--red); border-color: rgba(248, 113, 113, 0.35); background: rgba(127, 29, 29, 0.25); }
+    .chip.gold { color: var(--gold-soft); border-color: var(--border-gold); background: rgba(180, 83, 9, 0.22); }
+    .faction-body p {
+      font-size: 13.5px;
+      margin-bottom: 0;
+    }
+    .synergy {
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px dashed rgba(148, 163, 184, 0.2);
+      font-size: 12.8px;
+      color: #93c5fd;
+    }
+    .synergy strong { color: #bae6fd; }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      margin: 16px 0 24px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      vertical-align: top;
+    }
+    th {
+      background: rgba(15, 23, 42, 0.78);
+      color: var(--gold-soft);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 800;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(56, 189, 248, 0.05); }
+
+    /* Terrain Cards with Live Isometric Canvases */
+    .terrain-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+      margin: 18px 0 26px;
+    }
+    .terrain-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+    }
+    .terrain-canvas {
+      width: 96px;
+      height: 88px;
+      flex-shrink: 0;
+      border-radius: 9px;
+      background: radial-gradient(circle at 50% 60%, #24354c, #111a29);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .terrain-info h4 {
+      font-size: 15px;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 4px;
+    }
+    .terrain-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 7px;
+    }
+    .terrain-info p {
+      font-size: 12.8px;
+      margin: 0;
+      line-height: 1.5;
+    }
+
+    /* Wild Encounters Strip */
+    .encounter-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 14px;
+      margin: 14px 0 24px;
+    }
+    .encounter-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .encounter-card img {
+      width: 100%;
+      height: 124px;
+      object-fit: cover;
+      display: block;
+    }
+    .encounter-body {
+      padding: 10px 13px 12px;
+    }
+    .encounter-body strong {
+      display: block;
+      font-size: 14px;
+      color: var(--gold-soft);
+      margin-bottom: 3px;
+    }
+    .encounter-body .relic-copy {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin: 0;
+      line-height: 1.5;
+    }
+    .encounter-body .relic-hl {
+      color: var(--gold-soft);
+      font-weight: 700;
+    }
+    .encounter-body span {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    /* Faction Preview Switcher for Units */
+    .faction-switcher {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 16px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 10px;
+    }
+    .faction-switcher span {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+    .fac-btn {
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .fac-btn:hover { background: #334155; }
+    .fac-btn.active {
+      background: var(--gold);
+      color: #0f172a;
+      border-color: var(--gold-soft);
+    }
+
+    /* Unit Roster Cards */
+    .unit-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(305px, 1fr));
+      gap: 14px;
+      margin: 16px 0 26px;
+    }
+    .unit-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px;
+      display: flex;
+      gap: 13px;
+      align-items: center;
+    }
+    .unit-card.hero-unit {
+      border-color: var(--border-gold);
+      background: linear-gradient(135deg, rgba(250, 204, 21, 0.08), var(--bg-card));
+    }
+    .unit-canvas {
+      width: 84px;
+      height: 88px;
+      flex-shrink: 0;
+      border-radius: 9px;
+      background: radial-gradient(circle at 50% 65%, #23334b, #101928);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .unit-info { flex: 1; min-width: 0; }
+    .unit-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+    .unit-top h4 {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: #fff;
+    }
+    .cost-pill {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--gold-soft);
+      background: rgba(180, 83, 9, 0.35);
+      border: 1px solid var(--border-gold);
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .stat-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 6px;
+    }
+    .stat-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(15, 23, 42, 0.72);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .unit-info p {
+      font-size: 12.6px;
+      margin: 0;
+      line-height: 1.45;
+    }
+
+    /* 3-Step Enlistment & Officers */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin: 16px 0 22px;
+    }
+    .step-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .step-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #0f172a;
+      background: var(--gold);
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .step-card h4 { font-size: 15px; color: #fff; margin-bottom: 6px; }
+    .step-card p, .step-card li { font-size: 13px; color: #cbd5e1; }
+    .officer-list {
+      list-style: none;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .officer-list li {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 6px;
+      padding: 5px 7px;
+      font-size: 11.8px;
+    }
+
+    /* Formula Boxes */
+    .formula-box {
+      background: #0d1524;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 12px 0 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13.5px;
+      color: #bae6fd;
+      overflow-x: auto;
+    }
+    .formula-box .label {
+      color: var(--gold);
+      font-weight: 800;
+    }
+
+    /* Visual Mechanics Diagrams */
+    .diagram-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+      margin: 14px 0 24px;
+    }
+    .diagram-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .diagram-card h4 {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--gold-soft);
+      margin: 0;
+    }
+    .diagram-card p {
+      font-size: 12.6px;
+      margin: 0;
+      line-height: 1.5;
+    }
+    .diagram-svg {
+      width: 100%;
+      height: auto;
+      border-radius: 9px;
+      background: #0b1220;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      display: block;
+    }
+    .legend-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .legend-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: #e2e8f0;
+    }
+
+    /* Feature Visual Split */
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+      margin: 18px 0 26px;
+    }
+    .visual-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .visual-panel-img {
+      width: 100%;
+      height: 170px;
+      object-fit: cover;
+      display: block;
+    }
+    .visual-panel-canvas-wrap {
+      height: 150px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 60%, #24354c, #101928);
+      border-bottom: 1px solid var(--border);
+    }
+    .visual-panel-body {
+      padding: 16px;
+      flex: 1;
+    }
+    .visual-panel-body h4 {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--gold-soft);
+      margin-bottom: 8px;
+    }
+    .visual-panel-body ol, .visual-panel-body ul {
+      padding-left: 18px;
+      font-size: 13.5px;
+      color: #cbd5e1;
+    }
+    .visual-panel-body li { margin-bottom: 6px; }
+
+    /* Objectives Grid */
+    .obj-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 12px;
+      margin: 14px 0 24px;
+    }
+    .obj-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    .obj-canvas {
+      width: 78px;
+      height: 76px;
+      flex-shrink: 0;
+      border-radius: 8px;
+      background: radial-gradient(circle at 50% 60%, #24354c, #101928);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .obj-card h4 { font-size: 14px; color: #fff; margin-bottom: 3px; }
+    .obj-card p { font-size: 12.5px; margin: 0; line-height: 1.45; }
+
+    /* Summary Box */
+    .summary-box {
+      background: linear-gradient(135deg, rgba(250, 204, 21, 0.1), rgba(22, 34, 53, 0.95));
+      border: 1px solid var(--border-gold);
+      border-radius: 14px;
+      padding: 22px 24px;
+    }
+    .summary-box h3 { margin-top: 0; color: var(--gold); }
+    .summary-box ul {
+      padding-left: 20px;
+      margin: 10px 0 14px;
+      color: #e2e8f0;
+      font-size: 14.5px;
+    }
+    .summary-box li { margin-bottom: 8px; }
+
+    footer {
+      text-align: center;
+      padding: 28px 20px 44px;
+      color: var(--muted);
+      font-size: 13px;
+      border-top: 1px solid var(--border);
+    }
+    footer a { color: var(--gold-soft); text-decoration: none; font-weight: 700; }
+
+    @media print {
+      .topnav, .faction-switcher, .hero-actions { display: none !important; }
+      body { background: #0b111c; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .faction-card, .terrain-card, .unit-card, .visual-panel { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+
+  <nav class="topnav">
+    <a class="nav-brand" href="#">⚔️ Realms of Command · Field Guide</a>
+    <div class="nav-links">
+      <a href="#factions">1. Factions</a>
+      <a href="#terrain">2. Terrain</a>
+      <a href="#roster">3. Roster</a>
+      <a href="#combat">4. Combat</a>
+      <a href="#frontier-events">5. Frontier &amp; Events</a>
+      <a href="#regicide">Regicide &amp; Summary</a>
+    </div>
+    <a class="nav-cta" href="index.html" target="_blank" rel="noopener noreferrer">Play Game ↗</a>
+  </nav>
+
+  <header class="hero">
+    <img class="hero-bg" src="assets/splash-bg.jpg" alt="Realms of Command Citadel" onerror="this.style.display='none'" />
+    <div class="hero-scrim"></div>
+    <div class="hero-inner">
+      <div class="eyebrow">📜 Official Strategist's Field Guide</div>
+      <h1>Realms of Command:<br /><span>The Strategist's Field Guide</span></h1>
+      <p class="hero-lead">
+        Welcome, aspiring commanders, to the tactical battlefield of <em>Realms of Command</em>! Step into a rich turn-based strategy experience designed to blend the timeless depth of classic tabletop and digital strategy gaming. Whether leading a local defensive vanguard or commanding a sweeping multi-faction empire, your victory depends on sound tactical principles. This field guide equips you with a clear, foundational understanding of faction doctrines, environmental positioning, army enlistment, stealth mechanics, and deterministic combat calculations so you can lead your legions with confidence.
+      </p>
+      <div class="hero-pillars">
+        <span class="pillar">♟️ Chess — Deliberate Placement &amp; Regicide</span>
+        <span class="pillar">❓ Stratego — Hidden Unit Identities &amp; Stealth</span>
+        <span class="pillar">🏰 Polytopia — Territory &amp; Empire Growth</span>
+        <span class="pillar">🗺️ Minecraft — Procedural 8×8 Frontier Chunks</span>
+      </div>
+      <div class="hero-actions">
+        <a class="btn-primary" href="index.html" target="_blank" rel="noopener noreferrer">⚔️ Launch Realms of Command</a>
+        <a class="btn-secondary" href="#factions">Explore Factions ↓</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- ==================== SECTION 1: FACTIONS ==================== -->
+    <section id="factions">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">Section 1</span>
+          <h2>Faction Doctrines &amp; Strategic Archetypes</h2>
+        </div>
+      </div>
+
+      <p>
+        Every campaign in <em>Realms of Command</em> begins by selecting a faction culture. Each of the six playable factions possesses distinct stat modifiers, movement traits, and combat specializations that dictate how their armies maneuver, hold key chokepoints, and crush opposing forces.
+      </p>
+      <div class="callout">
+        Understanding these doctrines enables you to align your battlefield strategy with your chosen culture's natural synergies while mitigating its inherent limitations. Note that <strong>standard platoon Officers</strong> (which grant localized unit buffs) are available across all six factions, whereas <strong>Olympian Patrons</strong> are an exclusive feature of Greek Supreme Generals.
+      </div>
+
+      <div class="faction-grid">
+        <!-- Denmark -->
+        <article class="faction-card" style="--fac-color:#dc2626; --fac-dark:#450a0a;">
+          <div class="faction-art-wrap">
+            <img src="assets/factions/denmark.jpg" alt="Denmark Heavy Raiders" onerror="this.style.display='none'" />
+            <div class="faction-art-scrim"></div>
+            <div class="faction-title-overlay">
+              <div class="faction-name">🪓 Denmark</div>
+              <span class="faction-arch">Heavy Raiders</span>
+            </div>
+          </div>
+          <div class="faction-body">
+            <div class="mod-chips">
+              <span class="chip pos">+2 ATK</span>
+              <span class="chip pos">+1 SIGHT</span>
+              <span class="chip neg">-1 SPD</span>
+              <span class="chip gold">Swamp Mastery</span>
+            </div>
+            <p>
+              <strong>Archetype &amp; Playstyle:</strong> The Viking raiders of Denmark prioritize brutal offensive power and relentless momentum. Supported by <strong>+2 Attack</strong> and <strong>+1 Sight</strong>, Danish platoons strike hard and spot enemy movements early across open ground. Their high offensive strength is balanced by a <strong>-1 Speed</strong> penalty on standard terrain. However, their signature <strong>Swamp Mastery</strong> allows them to traverse bogs at a movement cost of 1 with zero defense penalty.
+            </p>
+            <div class="synergy">
+              <strong>Tactical Synergy:</strong> Force engagements inside marshlands where opposing troops are heavily penalized, using raw attack power to shatter bogged-down lines.
+            </div>
+          </div>
+        </article>
+
+        <!-- Romans -->
+        <article class="faction-card" style="--fac-color:#b91c1c; --fac-dark:#4c0519;">
+          <div class="faction-art-wrap">
+            <img src="assets/factions/romans.jpg" alt="Romans Disciplined Phalanx" onerror="this.style.display='none'" />
+            <div class="faction-art-scrim"></div>
+            <div class="faction-title-overlay">
+              <div class="faction-name">🦅 Romans</div>
+              <span class="faction-arch">Disciplined Phalanx</span>
+            </div>
+          </div>
+          <div class="faction-body">
+            <div class="mod-chips">
+              <span class="chip pos">+2 DEF</span>
+              <span class="chip pos">+1 SPD</span>
+              <span class="chip pos">+1 SIGHT</span>
+              <span class="chip neg">-1 ATK</span>
+              <span class="chip gold">Testudo Discipline</span>
+            </div>
+            <p>
+              <strong>Archetype &amp; Playstyle:</strong> The Roman Legions rely on military discipline, overlapping defensive shields, and swift marches. Featuring a stalwart <strong>+2 Defense</strong> modifier along with <strong>+1 Speed</strong> and <strong>+1 Sight</strong>, their resilience is balanced by a <strong>-1 Attack</strong> penalty. Their signature <strong>Testudo Discipline</strong> provides high battlefield armor and sustained movement speed across the overworld.
+            </p>
+            <div class="synergy">
+              <strong>Tactical Synergy:</strong> Establish tight defensive phalanxes to choke off narrow passes, Capitals, and Frontier Villages, forcing enemies to waste their armies against your shieldwalls.
+            </div>
+          </div>
+        </article>
+
+        <!-- Greeks -->
+        <article class="faction-card" style="--fac-color:#2563eb; --fac-dark:#172554;">
+          <div class="faction-art-wrap">
+            <img src="assets/factions/greeks.jpg" alt="Greeks Blessed by Olympus" onerror="this.style.display='none'" />
+            <div class="faction-art-scrim"></div>
+            <div class="faction-title-overlay">
+              <div class="faction-name">⚡ Greeks</div>
+              <span class="faction-arch">Blessed by Olympus</span>
+            </div>
+          </div>
+          <div class="faction-body">
+            <div class="mod-chips">
+              <span class="chip pos">+1 DEF</span>
+              <span class="chip pos">+1 SIGHT</span>
+              <span class="chip gold">Powers of the Gods</span>
+            </div>
+            <p>
+              <strong>Archetype &amp; Playstyle:</strong> Representing the Hellenic League, the Greeks favor balanced versatility (<strong>+1 Defense</strong>, <strong>+1 Sight</strong>). Their defining feature is <strong>Powers of the Gods</strong>. When commissioning a Supreme General, Greek strategists choose one of six Olympian Patrons (Zeus, Athena, Ares, Hermes, Apollo, or Poseidon) to bestow permanent army-wide attribute buffs and active tactical powers.
+            </p>
+            <div class="synergy">
+              <strong>Tactical Synergy:</strong> Tailor your overarching strategy to your chosen god, relying on Zeus for piercing bolts, Athena for protective shields, Ares for offensive charges, Hermes for woodland speed, Apollo for vision, or Poseidon for naval dominance.
+            </div>
+          </div>
+        </article>
+
+        <!-- Saxons -->
+        <article class="faction-card" style="--fac-color:#d97706; --fac-dark:#451a03;">
+          <div class="faction-art-wrap">
+            <img src="assets/factions/saxons.jpg" alt="Saxons Clandestine Rangers" onerror="this.style.display='none'" />
+            <div class="faction-art-scrim"></div>
+            <div class="faction-title-overlay">
+              <div class="faction-name">🗡️ Saxons</div>
+              <span class="faction-arch">Clandestine Rangers</span>
+            </div>
+          </div>
+          <div class="faction-body">
+            <div class="mod-chips">
+              <span class="chip pos">+2 INFIL</span>
+              <span class="chip pos">+1 RNG</span>
+              <span class="chip pos">+1 Ranged ATK</span>
+              <span class="chip gold">Shadow Doctrine</span>
+            </div>
+            <p>
+              <strong>Archetype &amp; Playstyle:</strong> The Shadowborn clans of the Saxons are masters of scouting, ambush, and ranged warfare. Their modifier profile includes <strong>+2 Infiltration</strong>, <strong>+1 Range</strong>, and <strong>+1 Ranged Attack</strong>. Through <strong>Shadow Doctrine</strong>, Saxon armies benefit from extended Spy Recon coverage, potent Sabotage debuffs, and lethal Ambush strikes from cover.
+            </p>
+            <div class="synergy">
+              <strong>Tactical Synergy:</strong> Strike from Forests, Darklands, and unseen fog, unmasking hidden enemy banners while softening incoming targets with boosted ranged volleys.
+            </div>
+          </div>
+        </article>
+
+        <!-- Druids -->
+        <article class="faction-card" style="--fac-color:#16a34a; --fac-dark:#052e16;">
+          <div class="faction-art-wrap">
+            <img src="assets/factions/druids.jpg" alt="Druids Verdant Circle" onerror="this.style.display='none'" />
+            <div class="faction-art-scrim"></div>
+            <div class="faction-title-overlay">
+              <div class="faction-name">🌿 Druids</div>
+              <span class="faction-arch">Verdant Circle</span>
+            </div>
+          </div>
+          <div class="faction-body">
+            <div class="mod-chips">
+              <span class="chip pos">+1 RNG</span>
+              <span class="chip pos">+1 Ranged ATK</span>
+              <span class="chip neg">-1 DEF</span>
+              <span class="chip gold">Swamp Mastery &amp; Wayfarers</span>
+            </div>
+            <p>
+              <strong>Archetype &amp; Playstyle:</strong> The Druids excel at skirmishing, wilderness mobility, and sustained scouting. They possess <strong>+1 Range</strong> and <strong>+1 Ranged Attack</strong> at the cost of <strong>-1 Defense</strong>. In addition to <strong>Swamp Mastery</strong>, Druids can recruit the exclusive <strong>Verdant Wayfarers</strong>—a long-range expedition platoon that automatically restores +2 HP every turn.
+            </p>
+            <div class="synergy">
+              <strong>Tactical Synergy:</strong> Deploy self-sustaining Wayfarers along distant flanks and marshy frontiers to secure objectives without relying on immediate support units.
+            </div>
+          </div>
+        </article>
+
+        <!-- Puebloans -->
+        <article class="faction-card" style="--fac-color:#ea580c; --fac-dark:#431407;">
+          <div class="faction-art-wrap">
+            <img src="assets/factions/puebloans.jpg" alt="Puebloans Mountain Guardians" onerror="this.style.display='none'" />
+            <div class="faction-art-scrim"></div>
+            <div class="faction-title-overlay">
+              <div class="faction-name">⛰️ Puebloans</div>
+              <span class="faction-arch">Mountain Guardians</span>
+            </div>
+          </div>
+          <div class="faction-body">
+            <div class="mod-chips">
+              <span class="chip pos">+2 DEF</span>
+              <span class="chip pos">+1 SPD</span>
+              <span class="chip neg">-1 ATK</span>
+              <span class="chip gold">Mountain Mastery (+3 DEF)</span>
+            </div>
+            <p>
+              <strong>Archetype &amp; Playstyle:</strong> The Cliffwalkers are masters of high-altitude warfare. Featuring <strong>+2 Defense</strong> and <strong>+1 Speed</strong> offset by a <strong>-1 Attack</strong> penalty, Puebloans utilize <strong>Mountain Mastery</strong>. While mountain peaks slow other factions severely, Puebloans cross jagged mountains at a move cost of 1 and gain a <strong>+3 Defense</strong> bonus on mountain tiles.
+            </p>
+            <div class="synergy">
+              <strong>Tactical Synergy:</strong> Control mountain ranges and cave entrances, using mountain ridges as high-speed expressways to outflank bogged-down enemy forces.
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <h3>Faction Quick-Reference Table</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Faction</th>
+              <th>Archetype</th>
+              <th>Stat Modifiers</th>
+              <th>Signature Trait</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>🪓 Denmark</strong></td>
+              <td>Heavy Raiders</td>
+              <td>+2 ATK, -1 SPD, +1 SIGHT</td>
+              <td><strong>Swamp Mastery:</strong> Ignores movement penalties and defense reductions in Swamps.</td>
+            </tr>
+            <tr>
+              <td><strong>🦅 Romans</strong></td>
+              <td>Disciplined Phalanx</td>
+              <td>+2 DEF, +1 SPD, +1 SIGHT, -1 ATK</td>
+              <td><strong>Testudo Discipline:</strong> Enhanced battlefield defense and rapid marching cohorts.</td>
+            </tr>
+            <tr>
+              <td><strong>⚡ Greeks</strong></td>
+              <td>Blessed by Olympus</td>
+              <td>+1 DEF, +1 SIGHT</td>
+              <td><strong>Powers of the Gods:</strong> Selects 1 of 6 Olympian Patrons for Supreme General abilities.</td>
+            </tr>
+            <tr>
+              <td><strong>🗡️ Saxons</strong></td>
+              <td>Clandestine Rangers</td>
+              <td>+2 INFIL, +1 RNG, +1 Ranged ATK</td>
+              <td><strong>Shadow Doctrine:</strong> Extended Spy radius, stronger Sabotage, and lethal Ambush strikes.</td>
+            </tr>
+            <tr>
+              <td><strong>🌿 Druids</strong></td>
+              <td>Verdant Circle</td>
+              <td>+1 RNG, +1 Ranged ATK, -1 DEF</td>
+              <td><strong>Swamp Mastery &amp; Verdant Wayfarers:</strong> Bog immunity plus exclusive self-healing archers.</td>
+            </tr>
+            <tr>
+              <td><strong>⛰️ Puebloans</strong></td>
+              <td>Mountain Guardians</td>
+              <td>+2 DEF, +1 SPD, -1 ATK</td>
+              <td><strong>Mountain Mastery:</strong> Traverses mountains at cost 1 and gains +3 Defense on peaks.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 2: TERRAIN ==================== -->
+    <section id="terrain">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">Section 2</span>
+          <h2>Terrain Navigation &amp; Environmental Tactical Positioning</h2>
+        </div>
+      </div>
+
+      <p>
+        Battlefields in <em>Realms of Command</em> feature expanding 8×8 procedural frontier chunks generated as scouts explore the edge fog, alongside bounded maps and archipelago island chains. Map positioning is dictated by movement costs, defense cover, and environmental hazards.
+      </p>
+      <div class="callout">
+        <strong>First-Step Exception:</strong> If a platoon spends its very first movement point of a turn stepping into rough terrain, it can successfully enter that tile even if the movement cost exceeds the unit's maximum speed.
+      </div>
+
+      <h3>Primary Overworld Terrains (Live In-Game Isometric Art)</h3>
+      <div class="terrain-grid">
+        <div class="terrain-card">
+          <canvas class="terrain-canvas" data-terrain="plains" width="192" height="176"></canvas>
+          <div class="terrain-info">
+            <h4>Plains</h4>
+            <div class="terrain-meta">
+              <span class="chip">Move: 1</span>
+              <span class="chip">Def: +0</span>
+            </div>
+            <p>Open grasslands offering unimpeded lines of sight and full marching speed, making them ideal for rapid army movements.</p>
+          </div>
+        </div>
+
+        <div class="terrain-card">
+          <canvas class="terrain-canvas" data-terrain="forest" width="192" height="176"></canvas>
+          <div class="terrain-info">
+            <h4>Forests</h4>
+            <div class="terrain-meta">
+              <span class="chip">Move: 1.5</span>
+              <span class="chip pos">Def: +2</span>
+              <span class="chip gold">Ambush</span>
+            </div>
+            <p>Dense woodlands granting <strong>Ambush</strong> cover for concealed strikes. Marching or resting in woods carries a 10% chance of triggering an <strong>Evil Sprite</strong> encounter between turns.</p>
+          </div>
+        </div>
+
+        <div class="terrain-card">
+          <canvas class="terrain-canvas" data-terrain="mountain" width="192" height="176"></canvas>
+          <div class="terrain-info">
+            <h4>Mountains</h4>
+            <div class="terrain-meta">
+              <span class="chip">Move: 3 (1 Pueblo)</span>
+              <span class="chip pos">Def: +2 (+3 Pueblo)</span>
+            </div>
+            <p>Frozen crags housing opposing <strong>Mountain Cave Entrances</strong> leading to subterranean caverns and central <strong>Mount Olympus Spires</strong>. Non-Puebloan units face a 10% <strong>Demon Eagle</strong> encounter chance.</p>
+          </div>
+        </div>
+
+        <div class="terrain-card">
+          <canvas class="terrain-canvas" data-terrain="swamp" width="192" height="176"></canvas>
+          <div class="terrain-info">
+            <h4>Swamp</h4>
+            <div class="terrain-meta">
+              <span class="chip">Move: 3 (1 Den/Druid)</span>
+              <span class="chip neg">Def: -1 (0 Den/Druid)</span>
+            </div>
+            <p>Treacherous bogs that slow troops and penalize defense. Denmark and Druids ignore these penalties via <strong>Swamp Mastery</strong> (costing 1 move with 0 defense penalty).</p>
+          </div>
+        </div>
+
+        <div class="terrain-card">
+          <canvas class="terrain-canvas" data-terrain="darklands" width="192" height="176"></canvas>
+          <div class="terrain-info">
+            <h4>Darklands</h4>
+            <div class="terrain-meta">
+              <span class="chip">Move: 1</span>
+              <span class="chip pos">Def: +1</span>
+              <span class="chip gold">1-Tile Sight Cap</span>
+            </div>
+            <p>Perpetual twilight capped at a strict <strong>1-tile sight distance</strong> for all units, concealing identities and enabling Ambush attacks. Carries a 25% <strong>Shadow Cloak</strong> encounter chance.</p>
+          </div>
+        </div>
+
+        <div class="terrain-card">
+          <canvas class="terrain-canvas" data-terrain="ocean" width="192" height="176"></canvas>
+          <div class="terrain-info">
+            <h4>Ocean</h4>
+            <div class="terrain-meta">
+              <span class="chip">Ship: 4g (ends turn)</span>
+              <span class="chip">No Water Combat</span>
+            </div>
+            <p>Impassable on foot. Coastal platoons spend 4 Gold to embark onto a transport <strong>Ship</strong> (ending their turn). Ships carry no weapons. Deep oceans may spawn hazardous <strong>Abyssal Whirlpools</strong>.</p>
+          </div>
+        </div>
+
+        <div class="terrain-card">
+          <canvas class="terrain-canvas" data-terrain="volcano" width="192" height="176"></canvas>
+          <div class="terrain-info">
+            <h4>Volcanoes</h4>
+            <div class="terrain-meta">
+              <span class="chip neg">Impassable</span>
+              <span class="chip neg">1/30 Eruption/Round</span>
+            </div>
+            <p>Natural hazards with a <strong>1 in 30 chance per round</strong> to erupt, dealing <strong>18 damage</strong> to all units within 1 tile and <strong>11 damage</strong> to units 2 tiles away.</p>
+          </div>
+        </div>
+      </div>
+
+      <h3>Wild Frontier Encounters</h3>
+      <div class="encounter-grid">
+        <div class="encounter-card">
+          <img src="assets/encounters/evil_sprite.jpg" alt="Evil Sprite" onerror="this.style.display='none'" />
+          <div class="encounter-body">
+            <strong>🧚 Evil Sprite · Forests (10% chance)</strong>
+            <span>Ambushes platoons marching or resting in dense woodlands between turns.</span>
+          </div>
+        </div>
+        <div class="encounter-card">
+          <img src="assets/encounters/demon_eagle.jpg" alt="Demon Eagle" onerror="this.style.display='none'" />
+          <div class="encounter-body">
+            <strong>🦅 Demon Eagle · Mountains (10% chance)</strong>
+            <span>Strikes non-Puebloan troops crossing jagged mountain peaks.</span>
+          </div>
+        </div>
+        <div class="encounter-card">
+          <img src="assets/encounters/shadow_cloak.jpg" alt="Shadow Cloak" onerror="this.style.display='none'" />
+          <div class="encounter-body">
+            <strong>👻 Shadow Cloak · Darklands (25% chance)</strong>
+            <span>Lurks in perpetual twilight where sight is capped to 1 tile.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Terrain</th>
+              <th>Move Cost</th>
+              <th>Defense Bonus</th>
+              <th>Special Rules</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Plains</strong></td><td>1</td><td>+0</td><td>Open ground for rapid army advances and clear sightlines.</td></tr>
+            <tr><td><strong>Forests</strong></td><td>1.5</td><td>+2</td><td>Grants Ambush cover; 10% Evil Sprite wild encounter chance.</td></tr>
+            <tr><td><strong>Mountains</strong></td><td>3 (1 Pueblo)</td><td>+2 (+3 Pueblo)</td><td>Houses Mountain Cave Entrances and Mount Olympus Spires; 10% Demon Eagle chance.</td></tr>
+            <tr><td><strong>Swamp</strong></td><td>3 (1 Denmark/Druid)</td><td>-1 (0 Denmark/Druid)</td><td>Slows troops and penalizes defense unless protected by Swamp Mastery.</td></tr>
+            <tr><td><strong>Darklands</strong></td><td>1</td><td>+1</td><td>Capped at 1-tile sight distance; enables Ambush strikes; 25% Shadow Cloak chance.</td></tr>
+            <tr><td><strong>Ocean</strong></td><td>Impassable on foot</td><td>+0</td><td>Embark transport Ship (4g, ends turn); no water combat; Abyssal Whirlpools.</td></tr>
+            <tr><td><strong>Volcanoes</strong></td><td>Impassable</td><td>—</td><td>Erupts (1 in 30 chance/round) dealing 18 dmg (1-tile radius) &amp; 11 dmg (2-tile radius).</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 3: ROSTER ==================== -->
+    <section id="roster">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">Section 3</span>
+          <h2>The Enlistment Roster &amp; Platoon Roles</h2>
+        </div>
+      </div>
+
+      <p>
+        A victorious commander maintains a balanced force containing front-line defenders, ranged skirmishers, cavalry scouts, clandestine specialists, support units, and high-value leadership pieces.
+      </p>
+
+      <div class="faction-switcher" id="faction-switcher">
+        <span>Preview Unit Art as Faction:</span>
+        <button class="fac-btn active" data-fid="denmark">🪓 Denmark</button>
+        <button class="fac-btn" data-fid="romans">🦅 Romans</button>
+        <button class="fac-btn" data-fid="greeks">⚡ Greeks</button>
+        <button class="fac-btn" data-fid="saxons">🗡️ Saxons</button>
+        <button class="fac-btn" data-fid="druids">🌿 Druids</button>
+        <button class="fac-btn" data-fid="puebloans">⛰️ Puebloans</button>
+      </div>
+
+      <h3>Standard Platoon Classes</h3>
+      <div class="unit-grid">
+        <div class="unit-card">
+          <canvas class="unit-canvas" data-unit="vanguard" width="168" height="176"></canvas>
+          <div class="unit-info">
+            <div class="unit-top"><h4>Vanguard</h4><span class="cost-pill">9g</span></div>
+            <div class="stat-row">
+              <span class="stat-tag">HP 18</span><span class="stat-tag">ATK 6</span><span class="stat-tag">DEF 4</span>
+              <span class="stat-tag">SPD 3</span><span class="stat-tag">SIGHT 3</span><span class="stat-tag">RNG 1</span><span class="stat-tag">INF 1</span>
+            </div>
+            <p>Cost-effective front-line infantry forming the core of early armies. Every commander begins with one Eagle Scout Vanguard platoon.</p>
+          </div>
+        </div>
+
+        <div class="unit-card">
+          <canvas class="unit-canvas" data-unit="elite_vanguard" width="168" height="176"></canvas>
+          <div class="unit-info">
+            <div class="unit-top"><h4>Elite Vanguard</h4><span class="cost-pill">14g</span></div>
+            <div class="stat-row">
+              <span class="stat-tag">HP 20</span><span class="stat-tag">ATK 8</span><span class="stat-tag">DEF 4</span>
+              <span class="stat-tag">SPD 3</span><span class="stat-tag">SIGHT 3</span><span class="stat-tag">RNG 1</span><span class="stat-tag">INF 1</span>
+            </div>
+            <p>Upgraded assault infantry boasting increased health (+2 HP) and upgraded striking power (+2 ATK) to break enemy defensive lines.</p>
+          </div>
+        </div>
+
+        <div class="unit-card">
+          <canvas class="unit-canvas" data-unit="shieldwall" width="168" height="176"></canvas>
+          <div class="unit-info">
+            <div class="unit-top"><h4>Shieldwall</h4><span class="cost-pill">11g</span></div>
+            <div class="stat-row">
+              <span class="stat-tag">HP 24</span><span class="stat-tag">ATK 5</span><span class="stat-tag">DEF 7</span>
+              <span class="stat-tag">SPD 2</span><span class="stat-tag">SIGHT 2</span><span class="stat-tag">RNG 1</span><span class="stat-tag">INF 0</span>
+            </div>
+            <p>Heavy armored defenders possessing high health and physical defense. Built to anchor Capitals, Frontier Villages, and narrow choke points.</p>
+          </div>
+        </div>
+
+        <div class="unit-card">
+          <canvas class="unit-canvas" data-unit="marksmen" width="168" height="176"></canvas>
+          <div class="unit-info">
+            <div class="unit-top"><h4>Marksmen</h4><span class="cost-pill">11g</span></div>
+            <div class="stat-row">
+              <span class="stat-tag">HP 13</span><span class="stat-tag">ATK 5</span><span class="stat-tag">DEF 2</span>
+              <span class="stat-tag">SPD 3</span><span class="stat-tag">SIGHT 3</span><span class="stat-tag">RNG 2</span><span class="stat-tag">INF 1</span>
+            </div>
+            <p>Ranged archers capable of striking targets from 2 tiles away, dealing damage safely without triggering melee counter-attacks.</p>
+          </div>
+        </div>
+
+        <div class="unit-card">
+          <canvas class="unit-canvas" data-unit="outriders" width="168" height="176"></canvas>
+          <div class="unit-info">
+            <div class="unit-top"><h4>Outriders</h4><span class="cost-pill">11g</span></div>
+            <div class="stat-row">
+              <span class="stat-tag">HP 15</span><span class="stat-tag">ATK 3</span><span class="stat-tag">DEF 3</span>
+              <span class="stat-tag">SPD 4</span><span class="stat-tag">SIGHT 4</span><span class="stat-tag">RNG 1</span><span class="stat-tag">INF 2</span>
+            </div>
+            <p>High-speed cavalry scouts ideal for revealing fog of war, capturing unclaimed gold bounties, and seizing outer objectives.</p>
+          </div>
+        </div>
+
+        <div class="unit-card">
+          <canvas class="unit-canvas" data-unit="shadow_corps" width="168" height="176"></canvas>
+          <div class="unit-info">
+            <div class="unit-top"><h4>Shadow Corps</h4><span class="cost-pill">12g</span></div>
+            <div class="stat-row">
+              <span class="stat-tag">HP 14</span><span class="stat-tag">ATK 5</span><span class="stat-tag">DEF 3</span>
+              <span class="stat-tag">SPD 3</span><span class="stat-tag">SIGHT 3</span><span class="stat-tag">RNG 1</span><span class="stat-tag">INF 4</span>
+            </div>
+            <p>Clandestine specialists with high infiltration for long-range <strong>Spy Recon</strong>, <strong>Sabotage</strong> debuffs (-2 DEF, -1 SPD for 2 turns), and 1.35× <strong>Ambush</strong> strikes.</p>
+          </div>
+        </div>
+
+        <div class="unit-card">
+          <canvas class="unit-canvas" data-unit="siege" width="168" height="176"></canvas>
+          <div class="unit-info">
+            <div class="unit-top"><h4>Siege Catapult</h4><span class="cost-pill">15g</span></div>
+            <div class="stat-row">
+              <span class="stat-tag">HP 14</span><span class="stat-tag">ATK 10</span><span class="stat-tag">DEF 2</span>
+              <span class="stat-tag">SPD 2</span><span class="stat-tag">SIGHT 2</span><span class="stat-tag">RNG 3</span><span class="stat-tag">INF 0</span>
+            </div>
+            <p>Heavy artillery with a 3-tile range and 14 HP. Delivers a <strong>+40% damage bonus</strong> against Shieldwalls, Capitals, and Outposts.</p>
+          </div>
+        </div>
+
+        <div class="unit-card">
+          <canvas class="unit-canvas" data-unit="medics" width="168" height="176"></canvas>
+          <div class="unit-info">
+            <div class="unit-top"><h4>Medics &amp; Supply</h4><span class="cost-pill">11g</span></div>
+            <div class="stat-row">
+              <span class="stat-tag">HP 15</span><span class="stat-tag">ATK 2</span><span class="stat-tag">DEF 4</span>
+              <span class="stat-tag">SPD 3</span><span class="stat-tag">SIGHT 3</span><span class="stat-tag">RNG 1</span><span class="stat-tag">INF 1</span>
+            </div>
+            <p>Support units that restore health to adjacent wounded platoons (<strong>+6 HP</strong>) and instantly clear Sabotage debuffs.</p>
+          </div>
+        </div>
+
+        <div class="unit-card">
+          <canvas class="unit-canvas" data-unit="wayfarers" data-force-faction="druids" width="168" height="176"></canvas>
+          <div class="unit-info">
+            <div class="unit-top"><h4>Verdant Wayfarers <small style="color:var(--green);">(Druids Only)</small></h4><span class="cost-pill">14g</span></div>
+            <div class="stat-row">
+              <span class="stat-tag">HP 14</span><span class="stat-tag">ATK 4</span><span class="stat-tag">DEF 1</span>
+              <span class="stat-tag">SPD 4</span><span class="stat-tag">SIGHT 4</span><span class="stat-tag">RNG 3</span><span class="stat-tag">INF 2</span>
+            </div>
+            <p>Exclusive long-range expedition archers (Range 3) who automatically self-heal <strong>+2 HP</strong> at the start of every turn.</p>
+          </div>
+        </div>
+      </div>
+
+      <h3>High-Value Leadership Pieces</h3>
+      <div class="unit-grid">
+        <div class="unit-card hero-unit">
+          <canvas class="unit-canvas" data-unit="king" width="168" height="176"></canvas>
+          <div class="unit-info">
+            <div class="unit-top"><h4>🤴 Royal King</h4><span class="cost-pill">0g (Turn 1)</span></div>
+            <div class="stat-row">
+              <span class="stat-tag">HP 22</span><span class="stat-tag">ATK 4</span><span class="stat-tag">DEF 6</span>
+              <span class="stat-tag">SPD 2</span><span class="stat-tag">SIGHT 3</span>
+            </div>
+            <p>Present from Turn 1 like the King in Chess. Cannot enter Mountain Caves or work in Gold Caves. If defeated, captured for a <strong>+20 Gold bounty</strong> and locked in the victor's <strong>Capital Jail</strong>.</p>
+          </div>
+        </div>
+
+        <div class="unit-card hero-unit">
+          <canvas class="unit-canvas" data-unit="general" width="168" height="176"></canvas>
+          <div class="unit-info">
+            <div class="unit-top"><h4>👑 Supreme General</h4><span class="cost-pill">10g (3 Platoons)</span></div>
+            <div class="stat-row">
+              <span class="stat-tag">HP 28</span><span class="stat-tag">ATK 9</span><span class="stat-tag">DEF 6</span>
+              <span class="stat-tag">SPD 4</span><span class="stat-tag">SIGHT 4</span>
+            </div>
+            <p>Your army's Chess Queen—unlocks after enlisting <strong>3 standard platoons</strong>. Projects an army-wide buff and active faction powers. If slain, a <strong>2-turn respawn cooldown</strong> applies.</p>
+          </div>
+        </div>
+
+        <div class="unit-card hero-unit">
+          <canvas class="unit-canvas" data-unit="giant" width="168" height="176"></canvas>
+          <div class="unit-info">
+            <div class="unit-top"><h4>🗿 Guardian Giant</h4><span class="cost-pill">Auto (10 Wins)</span></div>
+            <div class="stat-row">
+              <span class="stat-tag">HP 48</span><span class="stat-tag">ATK 19</span><span class="stat-tag">DEF 7</span>
+              <span class="stat-tag">SPD 3</span><span class="stat-tag">SIGHT 3</span>
+            </div>
+            <p>Auto-summoned near your Capital every <strong>10 total victories</strong>. Patrols assigned Capitals or Villages autonomously, or marches at 3 tiles/turn when reassigned.</p>
+          </div>
+        </div>
+      </div>
+
+      <h3>Complete Unit Stats Reference</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Class</th>
+              <th>Cost</th>
+              <th>HP / ATK / DEF</th>
+              <th>SPD / SIGHT</th>
+              <th>RNG / INFIL</th>
+              <th>Primary Role &amp; Distinction</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Vanguard</strong></td><td>9g</td><td>18 / 6 / 4</td><td>3 / 3</td><td>1 / 1</td><td>Balanced front-line infantry; flexible officer fit.</td></tr>
+            <tr><td><strong>Elite Vanguard</strong></td><td>14g</td><td>20 / 8 / 4</td><td>3 / 3</td><td>1 / 1</td><td>Heavy assault infantry (+2 HP, +2 ATK over Vanguard).</td></tr>
+            <tr><td><strong>Shieldwall</strong></td><td>11g</td><td>24 / 5 / 7</td><td>2 / 2</td><td>1 / 0</td><td>Heavy armor tank built to hold settlements and passes.</td></tr>
+            <tr><td><strong>Marksmen</strong></td><td>11g</td><td>13 / 5 / 2</td><td>3 / 3</td><td>2 / 1</td><td>Safe ranged archer; avoids melee counter-attacks at Range 2.</td></tr>
+            <tr><td><strong>Outriders</strong></td><td>11g</td><td>15 / 3 / 3</td><td>4 / 4</td><td>1 / 2</td><td>High-speed cavalry scout for map vision and bounties.</td></tr>
+            <tr><td><strong>Shadow Corps</strong></td><td>12g</td><td>14 / 5 / 3</td><td>3 / 3</td><td>1 / 4</td><td>Infiltration specialist for Spy, Sabotage, and 1.35× Ambush.</td></tr>
+            <tr><td><strong>Siege Catapult</strong></td><td>15g</td><td>14 / 10 / 2</td><td>2 / 2</td><td>3 / 0</td><td>Long-range artillery (Range 3, +40% vs Shieldwalls &amp; Capitals).</td></tr>
+            <tr><td><strong>Medics &amp; Supply</strong></td><td>11g</td><td>15 / 2 / 4</td><td>3 / 3</td><td>1 / 1</td><td>Heals adjacent allies (+6 HP) and cures Sabotage.</td></tr>
+            <tr><td><strong>Verdant Wayfarers</strong></td><td>14g</td><td>14 / 4 / 1</td><td>4 / 4</td><td>3 / 2</td><td>Druid Exclusive: Range 3 self-healing archer (+2 HP/turn).</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>The 3-Step Guided Enlistment Process</h3>
+      <p>Platoon enlistment takes place through an interactive 3-step wizard anchored to any owned Capital or Frontier Village:</p>
+      <div class="steps-grid">
+        <div class="step-card">
+          <span class="step-badge">Step 1</span>
+          <h4>Choose Unit Class</h4>
+          <p>Select an affordable platoon card from your faction's roster.</p>
+        </div>
+        <div class="step-card">
+          <span class="step-badge">Step 2</span>
+          <h4>Attach Free Special Officer</h4>
+          <p>Select 1 of 6 free Special Officers for a permanent specialization:</p>
+          <ul class="officer-list">
+            <li>⚔️ <strong>War Captain:</strong> +2 ATK</li>
+            <li>🛡️ <strong>Bastion Warden:</strong> +2 DEF</li>
+            <li>👟 <strong>Swift Marshal:</strong> +1 SPD</li>
+            <li>👁️ <strong>Eagle Scout:</strong> +2 SIGHT</li>
+            <li>🎯 <strong>Deadeye Officer:</strong> +1 RNG</li>
+            <li>🕵️ <strong>Spymaster:</strong> +2 INFIL</li>
+          </ul>
+        </div>
+        <div class="step-card">
+          <span class="step-badge">Step 3</span>
+          <h4>Batch Confirm &amp; Deploy</h4>
+          <p>Review combined stats and select <strong>1×, 2×, or 3× batch enlistment</strong> (based on available gold and open land tiles). Spawned platoons remain anchored to the chosen settlement and expand outward ring-by-ring by Euclidean distance.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 4: COMBAT ==================== -->
+    <section id="combat">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">Section 4</span>
+          <h2>Combat Mechanics &amp; Engagement Rules</h2>
+        </div>
+      </div>
+
+      <p>
+        Combat in <em>Realms of Command</em> is governed by a deterministic damage formula. Standard battles do not rely on random dice rolls; engagement outcomes are calculated directly from unit attributes, defensive cover, terrain modifiers, and tactical multipliers.
+      </p>
+
+      <h3>Deterministic Damage Calculations</h3>
+      <div class="formula-box">
+        <div><span class="label">Raw Damage</span>   = (Attacker ATK * 2.2) - (Defender Total DEF * 0.72) + Charge Bonus</div>
+        <div style="margin-top:6px;"><span class="label">Final Damage</span> = Max(2, Round(Raw Damage * Ambush Multiplier * Siege Multiplier))</div>
+      </div>
+      <p>
+        Where <strong>Defender Total DEF</strong> includes base defense, officer bonuses, general aura buffs, and tile terrain defense bonuses.
+      </p>
+
+      <div class="steps-grid">
+        <div class="step-card">
+          <span class="step-badge">Ambush</span>
+          <h4>1.2× / 1.35× Cover Strike</h4>
+          <p>Striking from Forest, Darklands, or unseen fog applies a <strong>1.2×</strong> multiplier—increasing to <strong>1.35×</strong> with Infiltration ≥ 3 or Saxon <strong>Shadow Doctrine</strong>.</p>
+        </div>
+        <div class="step-card">
+          <span class="step-badge">Siege</span>
+          <h4>1.4× Fortification Bonus</h4>
+          <p>Siege Catapults attacking Shieldwalls, Capitals, or fortified outposts apply a <strong>1.4×</strong> damage multiplier.</p>
+        </div>
+        <div class="step-card">
+          <span class="step-badge">Charge</span>
+          <h4>+3 Flat Bonus Damage</h4>
+          <p>Attacking with offensive Supreme Generals (such as Ares or Odin) adds a flat <strong>+3 bonus damage</strong> to the strike.</p>
+        </div>
+      </div>
+
+      <h3>The Counter-Attack Rule</h3>
+      <p>
+        If a defender survives an incoming strike, it counter-attacks <strong>only if</strong> the attacker is within the defender's maximum attack range. Ranged units (such as Marksmen at Range 2 or Siege Catapults at Range 3) strike safely without triggering melee counter-attacks.
+      </p>
+      <div class="formula-box">
+        <span class="label">Counter Damage</span> = Max(1, Round(((Defender ATK * 1.7) - (Attacker Total DEF * 0.65)) * 0.75))
+      </div>
+
+      <!-- Mystery Banner + General Fallen Split -->
+      <div class="split-grid">
+        <div class="visual-panel">
+          <div class="visual-panel-canvas-wrap">
+            <canvas id="mystery-canvas" width="220" height="150"></canvas>
+          </div>
+          <div class="visual-panel-body">
+            <h4>❓ Hidden Unit Identity (Stratego Mystery Banners)</h4>
+            <p style="font-size:13.2px;">Unrevealed enemy units appear as faction-colored mystery banners marked with a <strong>?</strong>. Class, health, officer buffs, and stats stay hidden until unmasked by:</p>
+            <ol>
+              <li><strong>Adjacency:</strong> Moving within 1 tile immediately unmasks the enemy unit.</li>
+              <li><strong>Combat Engagement:</strong> Initiating or receiving an attack unmasks both units.</li>
+              <li><strong>Spy Recon:</strong> Shadow Corps or Spymaster platoons unmask enemies within their infiltration radius.</li>
+              <li><strong>Active Reveal Powers:</strong> Abilities like Apollo's <em>Solar Flare</em> or Saxon <em>Raven Watch</em> unmask all units within 3 tiles.</li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="visual-panel">
+          <img class="visual-panel-img" src="assets/events/capital_capture.jpg" alt="Capital Capture" onerror="this.style.display='none'" />
+          <div class="visual-panel-body">
+            <h4>🚩 Post-Combat Advancement &amp; Capture</h4>
+            <p style="font-size:13.2px;">When a melee platoon eliminates an enemy unit on an adjacent tile, the victorious attacker automatically advances onto the conquered tile, capturing any neutral or enemy-held objective standing there.</p>
+            <p style="font-size:13.2px; margin-bottom:0;">Controlling settlements and frontier sites fuels your treasury, unlocks forward deployment anchors, expands vision through fog of war, and permanently upgrades newly enlisted platoons.</p>
+          </div>
+        </div>
+      </div>
+
+      <h3>Map Objectives &amp; Frontier Sites</h3>
+      <div class="obj-grid">
+        <div class="obj-card">
+          <canvas class="obj-canvas" data-obj="capital" width="156" height="152"></canvas>
+          <div>
+            <h4>🏰 Capitals &amp; Frontier Villages (+3g/turn)</h4>
+            <p>Strategic settlements that generate revenue and serve as deployment anchors for enlisting new platoons.</p>
+          </div>
+        </div>
+        <div class="obj-card">
+          <canvas class="obj-canvas" data-obj="forge" width="156" height="152"></canvas>
+          <div>
+            <h4>⚒️ Ancient Forges (+2g/turn)</h4>
+            <p>Industrial sites granting a permanent <strong>+1 Attack bonus</strong> to all newly enlisted platoons across your empire.</p>
+          </div>
+        </div>
+        <div class="obj-card">
+          <canvas class="obj-canvas" data-obj="watchtower" width="156" height="152"></canvas>
+          <div>
+            <h4>🗼 Watchtowers (+2g/turn)</h4>
+            <p>Military outposts providing permanent <strong>4-tile vision</strong> through surrounding fog of war.</p>
+          </div>
+        </div>
+        <div class="obj-card">
+          <canvas class="obj-canvas" data-obj="cache" width="156" height="152"></canvas>
+          <div>
+            <h4>💰 Gold Bounties</h4>
+            <p>One-time treasure caches awarding <strong>+3 to +6 Gold</strong> immediately upon collection.</p>
+          </div>
+        </div>
+        <div class="obj-card">
+          <canvas class="obj-canvas" data-obj="native_camp" width="156" height="152"></canvas>
+          <div>
+            <h4>⛺ Native Peoples Camps</h4>
+            <p>Frontier tribal settlements that convert into a new standard platoon upon contact (or +6 Gold if no open adjacent tile exists).</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 5: FRONTIER MECHANICS & SPECIAL EVENTS ==================== -->
+    <section id="frontier-events">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">Section 5</span>
+          <h2>Frontier Mechanics, Relics &amp; Special Events</h2>
+        </div>
+      </div>
+
+      <p>
+        Beyond standard marches and deterministic skirmishes, the frontier tests commanders with subterranean caves, ancient landmarks, supernatural omens, nomad blitz raids, and custom pre-battle map setup.
+      </p>
+
+      <div class="steps-grid">
+        <div class="step-card">
+          <span class="step-badge">Recovery</span>
+          <h4>⛺ Recover Health (Rest Full Turn)</h4>
+          <p>Any wounded platoon that has not moved or attacked yet can spend its entire turn on <strong>Recover Health</strong>, restoring it to <strong>full HP</strong> and clearing <strong>Sabotage</strong> debuffs.</p>
+        </div>
+
+        <div class="step-card">
+          <span class="step-badge">D6 Mining</span>
+          <h4>⛏️ Mountain Gold Caves</h4>
+          <p>Rare caves spawn near mountains (1 per set-size map, or at least 40 tiles apart in Expanding Frontier). Any standard platoon from any faction can enter—even if others are inside—choose <strong>1–6 turns</strong> (locked in), and roll a <strong>D6</strong> each turn for Gold. Mining 2+ turns grants a <strong>15% chance upon exit for +5 Bonus Gold</strong> (<em>"Gold prices are up!"</em>). Kings and Supreme Generals cannot work in the mines.</p>
+        </div>
+
+        <div class="step-card">
+          <span class="step-badge">Battle Setup</span>
+          <h4>🗺️ Battle Setup Mode (Custom Capitals)</h4>
+          <p>Choose <strong>Battle Setup</strong> on any fixed-size map (Small, Medium, or Large) to generate a random map and place each faction's starting Capital wherever you like—overwriting terrain or features like caves—then play with either <strong>Fog of War</strong> or <strong>No Fog</strong>.</p>
+        </div>
+      </div>
+
+      <h3>Underworld Caverns, Mount Olympus &amp; Abyssal Whirlpools</h3>
+      <div class="split-grid">
+        <div class="visual-panel">
+          <img class="visual-panel-img" src="assets/events/chrono_portal.jpg" alt="Underworld Cavern and Mount Olympus" onerror="this.style.display='none'" />
+          <div class="visual-panel-body">
+            <h4>🕳️ Mountain Caves &amp; ⚡ Mount Olympus</h4>
+            <ul>
+              <li><strong>Opposing Cave Entrances:</strong> Mountain ranges feature opposing <strong>Mountain Cave Entrances</strong> leading into subterranean caverns (with hazards like boulders, crumbling floors, magma vents, and bats) and a second Stygian gate guarding the path to battle <strong>Hades</strong> (permadeath if slain; Kings cannot enter; exiting ends your turn and emerges next turn).</li>
+              <li><strong>Mount Olympus Spire:</strong> Central celestial peaks where commanders can challenge a <strong>Titan</strong> trial.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="visual-panel">
+          <img class="visual-panel-img" src="assets/events/horde_raid.jpg" alt="Abyssal Whirlpools and Nomad Raids" onerror="this.style.display='none'" />
+          <div class="visual-panel-body">
+            <h4>🌀 Abyssal Whirlpools &amp; 🐎 Nomad Blitz Raids</h4>
+            <ul>
+              <li><strong>Ocean Whirlpools:</strong> Sail a transport Ship onto an ocean <strong>Whirlpool</strong> to trigger a <strong>Kraken</strong> boss trial.</li>
+              <li><strong>Nomad Blitz Raids:</strong> Mounted warbands (such as Mongol, Hun, or Barbarian hordes) can thunder across the map between turns, striking exposed platoons unless defended or parried in the raid defense sequence.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <h3>Cave Layout, Hazards &amp; Boss Battle Diagrams</h3>
+      <p>
+        Visual guides to subterranean tunnel travel, cave hazard tiles, and the two-phase boss meter used in Titan, Kraken, and Hades encounters:
+      </p>
+
+      <div class="diagram-grid">
+        <!-- Cave & Tunnel Flow Diagram -->
+        <div class="diagram-card">
+          <h4>🕳️ Subterranean Cavern &amp; Opposing Entrance Flow</h4>
+          <svg class="diagram-svg" viewBox="0 0 460 156" xmlns="http://www.w3.org/2000/svg">
+            <!-- Left Entrance -->
+            <rect x="14" y="24" width="112" height="108" rx="9" fill="#132238" stroke="#38bdf8" stroke-width="1.5"/>
+            <text x="70" y="45" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">CAVE ENTRANCE A</text>
+            <text x="70" y="63" text-anchor="middle" fill="#e2e8f0" font-size="10">Standard Platoon</text>
+            <text x="70" y="78" text-anchor="middle" fill="#94a3b8" font-size="9.5">(No Kings / Generals)</text>
+            <rect x="26" y="90" width="88" height="28" rx="5" fill="rgba(56,189,248,0.14)"/>
+            <text x="70" y="108" text-anchor="middle" fill="#fde047" font-size="9.5" font-weight="700">Step In → Cavern</text>
+
+            <!-- Arrow 1 -->
+            <line x1="126" y1="78" x2="156" y2="78" stroke="#facc15" stroke-width="2.2"/>
+            <polygon points="156,73 166,78 156,83" fill="#facc15"/>
+
+            <!-- Middle Dungeon & Stygian Gate -->
+            <rect x="168" y="16" width="128" height="124" rx="9" fill="#1a162d" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="232" y="36" text-anchor="middle" fill="#e9d5ff" font-size="11" font-weight="800">UNDERWORLD DUNGEON</text>
+            <text x="232" y="54" text-anchor="middle" fill="#fca5a5" font-size="9.5">🪨 Boulders · 💥 Crumble</text>
+            <text x="232" y="69" text-anchor="middle" fill="#fdba74" font-size="9.5">🔥 Magma · 🦇 Bats</text>
+            <rect x="180" y="80" width="104" height="24" rx="5" fill="rgba(192,132,252,0.18)" stroke="rgba(192,132,252,0.4)"/>
+            <text x="232" y="96" text-anchor="middle" fill="#f5d0fe" font-size="9.5" font-weight="700">🚪 Stygian Gate → Hades</text>
+            <text x="232" y="122" text-anchor="middle" fill="#cbd5e1" font-size="9">WASD / Arrows · E / Space</text>
+
+            <!-- Arrow 2 -->
+            <line x1="296" y1="78" x2="324" y2="78" stroke="#4ade80" stroke-width="2.2"/>
+            <polygon points="324,73 334,78 324,83" fill="#4ade80"/>
+
+            <!-- Right Exit -->
+            <rect x="336" y="24" width="110" height="108" rx="9" fill="#132922" stroke="#4ade80" stroke-width="1.5"/>
+            <text x="391" y="45" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">OPPOSING EXIT B</text>
+            <text x="391" y="64" text-anchor="middle" fill="#e2e8f0" font-size="9.5">Exiting ends turn</text>
+            <text x="391" y="79" text-anchor="middle" fill="#e2e8f0" font-size="9.5">&amp; emerges next turn</text>
+            <rect x="346" y="91" width="90" height="27" rx="5" fill="rgba(248,113,113,0.14)"/>
+            <text x="391" y="108" text-anchor="middle" fill="#fca5a5" font-size="9" font-weight="700">Slain = Permadeath</text>
+          </svg>
+          <div class="legend-pills">
+            <span class="legend-pill">🪨 Boulders &amp; 🦇 Bats</span>
+            <span class="legend-pill">💥 Crumbling Floors</span>
+            <span class="legend-pill">🔥 Magma Vents</span>
+            <span class="legend-pill">⚠️ Permadeath if Slain</span>
+          </div>
+          <p>
+            Mountain ranges link opposing <strong>Mountain Cave Entrances</strong> through an underground puzzle cavern with a <strong>Stygian Gate</strong> leading to <strong>Hades</strong>. Exiting through an exit ends your unit's turn so it emerges at the start of your next turn; falling in the cavern or losing to Hades is lethal (permadeath).
+          </p>
+        </div>
+
+        <!-- Two-Phase Boss Battle Diagram -->
+        <div class="diagram-card">
+          <h4>⚔️ Two-Phase Boss Trial Loop (Titan · Kraken · Hades)</h4>
+          <svg class="diagram-svg" viewBox="0 0 460 156" xmlns="http://www.w3.org/2000/svg">
+            <!-- Phase 1 Box -->
+            <rect x="14" y="22" width="194" height="112" rx="9" fill="#26192b" stroke="#f59e0b" stroke-width="1.5"/>
+            <text x="111" y="42" text-anchor="middle" fill="#fde047" font-size="11" font-weight="800">PHASE 1: FURY BARRAGE</text>
+            <text x="111" y="61" text-anchor="middle" fill="#e2e8f0" font-size="10">Mash SPACEBAR / Click Strike</text>
+            <!-- Armor bar -->
+            <rect x="28" y="72" width="166" height="12" rx="6" fill="#0f172a"/>
+            <rect x="28" y="72" width="112" height="12" rx="6" fill="#f59e0b"/>
+            <text x="111" y="99" text-anchor="middle" fill="#cbd5e1" font-size="9.5">Crack armor/shell to threshold</text>
+            <text x="111" y="116" text-anchor="middle" fill="#fca5a5" font-size="9">Boss collapses then rises enraged</text>
+
+            <!-- Arrow -->
+            <line x1="208" y1="78" x2="236" y2="78" stroke="#38bdf8" stroke-width="2.2"/>
+            <polygon points="236,73 246,78 236,83" fill="#38bdf8"/>
+
+            <!-- Phase 2 Meter Box -->
+            <rect x="248" y="22" width="198" height="112" rx="9" fill="#122238" stroke="#38bdf8" stroke-width="1.5"/>
+            <text x="347" y="42" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">PHASE 2: 5 PRECISION LOCKS</text>
+            <text x="347" y="60" text-anchor="middle" fill="#e2e8f0" font-size="9.5">Hit SPACE inside center sweet spot (5×)</text>
+            <!-- Timing meter -->
+            <rect x="262" y="70" width="170" height="18" rx="4" fill="#090d16" stroke="#475569"/>
+            <rect x="322" y="71" width="50" height="16" rx="2" fill="rgba(250,204,21,0.35)" stroke="#facc15"/>
+            <line x1="364" y1="67" x2="364" y2="91" stroke="#38bdf8" stroke-width="3"/>
+            <text x="347" y="105" text-anchor="middle" fill="#86efac" font-size="9.5" font-weight="700">5/5 Lock Strikes = Boss Defeated</text>
+            <text x="347" y="121" text-anchor="middle" fill="#fca5a5" font-size="9">Miss = Shield/Hull Dmg · Hades = -8 HP</text>
+          </svg>
+          <div class="legend-pills">
+            <span class="legend-pill">⚡ Titan (Mount Olympus)</span>
+            <span class="legend-pill">🌀 Kraken (Whirlpool)</span>
+            <span class="legend-pill">💀 Hades (Underworld)</span>
+          </div>
+          <p>
+            <strong>Titan</strong>, <strong>Kraken</strong>, and <strong>Hades</strong> trials share the two-phase cadence: mash <strong>SPACEBAR</strong> in Phase 1 to break the boss's guard, then land <strong>5 precision strikes</strong> inside the sweet spot in Phase 2 before the clock or your shield/hull runs out.
+          </p>
+        </div>
+      </div>
+
+      <h3>How the Mini-Games Are Played &amp; Won</h3>
+      <p>
+        Special encounters and trials shift into dedicated mini-game sequences with distinct rules, win conditions, and risk/reward outcomes:
+      </p>
+
+      <div class="steps-grid">
+        <div class="step-card">
+          <span class="step-badge">D20 Roll</span>
+          <h4>🎲 Wild Frontier Encounters</h4>
+          <p>
+            Triggered between turns in <strong>Forests</strong> (10% Evil Sprite), <strong>Mountains</strong> (10% Demon Eagle, non-Puebloan), or <strong>Darklands</strong> (25% Shadow Cloak). Click the <strong>D20</strong> to roll 1–20 and meet or beat the target roll needed:
+          </p>
+          <ul style="padding-left:16px; margin-top:6px;">
+            <li><strong>Win / Natural 20:</strong> Defeat the creature for bonus <strong>Gold</strong> (and extra healing/triumph on a Natural 20).</li>
+            <li><strong>Miss / Natural 1:</strong> Take HP damage from the wild creature (can be lethal if HP hits 0).</li>
+          </ul>
+        </div>
+
+        <div class="step-card">
+          <span class="step-badge">D6 Mining</span>
+          <h4>⛏️ Mountain Gold Cave Mining</h4>
+          <p>
+            Enter a Mountain Gold Cave entrance with a standard platoon (Kings and Supreme Generals cannot enter) and pick <strong>1–6 turns</strong> to stay locked underground:
+          </p>
+          <ul style="padding-left:16px; margin-top:6px;">
+            <li><strong>Each Turn:</strong> Roll a <strong>D6</strong> to earn <strong>1–6 Gold</strong> while locked in.</li>
+            <li><strong>Exit &amp; Surge Bonus:</strong> Emerge once your chosen turns finish; staying <strong>2+ turns</strong> gives a <strong>15% chance</strong> for <strong>+5 Bonus Gold</strong> (<em>"Gold prices are up!"</em>).</li>
+          </ul>
+        </div>
+
+        <div class="step-card">
+          <span class="step-badge">Shield Parry</span>
+          <h4>🐎 Nomad Blitz Raid Defense</h4>
+          <p>
+            When a nomad horde raid strikes your platoons, click or press <strong>SPACEBAR</strong> to strike with your shield wall as incoming riders enter the <strong>golden parry zone</strong> across 14 escalating waves:
+          </p>
+          <ul style="padding-left:16px; margin-top:6px;">
+            <li><strong>Winning / Blocking:</strong> Timing strikes inside the golden zone (especially dead-center parries) builds combo streaks and reduces raid damage taken.</li>
+            <li><strong>Losing / Breaches:</strong> Early whiffs or riders passing through the zone drain wall integrity and deal higher damage to exposed platoons.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="split-grid">
+        <div class="visual-panel">
+          <img class="visual-panel-img" src="assets/events/starfall_meteor.jpg" alt="Titan and Kraken Boss Trials" onerror="this.style.display='none'" />
+          <div class="visual-panel-body">
+            <h4>⚡ Mount Olympus (Titan) &amp; 🌀 Whirlpool (Kraken) Trials</h4>
+            <p style="font-size:13.2px;">
+              Ascending a <strong>Mount Olympus Spire</strong> challenges the <strong>Olympian Titan</strong>; sailing a transport Ship into an ocean <strong>Whirlpool</strong> challenges the <strong>Abyssal Kraken</strong>. Both follow a two-phase combat rhythm before the timer runs out:
+            </p>
+            <ol>
+              <li><strong>Phase 1 (Fury Barrage):</strong> Rapidly mash <strong>SPACEBAR</strong> (or click strike) to crack the boss's armor/shell down toward the phase threshold before the boss collapses and rises enraged.</li>
+              <li><strong>Phase 2 (Precision Lock — 5 Strikes):</strong> Time your <strong>SPACEBAR</strong> strike when the moving marker crosses the center sweet spot (5 successful lock strikes in a row to win). Missing damages your shield/hull; dropping to 0 shield/hull or running out of time loses the trial.</li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="visual-panel">
+          <img class="visual-panel-img" src="assets/events/plague.jpg" alt="Underworld Cavern and Hades Trial" onerror="this.style.display='none'" />
+          <div class="visual-panel-body">
+            <h4>🕳️ Cave Dungeon Crawler &amp; 💀 Trial of Hades</h4>
+            <p style="font-size:13.2px;">
+              Mountain Cave Entrances open into a subterranean puzzle cavern leading to a Stygian gate and <strong>Hades, Lord of the Dead</strong>:
+            </p>
+            <ol>
+              <li><strong>Navigating the Cavern:</strong> Move with <strong>WASD / Arrow keys</strong> (or on-screen/click controls) and interact with <strong>E / SPACE / ENTER</strong> while avoiding boulders, crumbling floors, magma vents, and bats.</li>
+              <li><strong>Winning vs. Losing:</strong> Reach the Stygian gate and defeat <strong>Hades</strong> using the two-phase barrage-and-precision trial to claim victory. Falling in the cavern or losing the Hades trial deals severe damage (<strong>-8 HP</strong> on Hades defeat—lethal if HP reaches 0; exiting ends your turn and emerges next turn).</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <h3>Supernatural Relics &amp; Wild Mishaps</h3>
+      <p>
+        Every <strong>2–3 turns</strong>, fate may strike a platoon with either a mythic/sci-fi <strong>Supernatural Relic</strong> boon or a wild <strong>Mishap</strong> affliction:
+      </p>
+      <div class="encounter-grid">
+        <div class="encounter-card">
+          <img src="assets/events/phoenix_feather.jpg" alt="Supernatural Relics" onerror="this.style.display='none'" />
+          <div class="encounter-body">
+            <strong>✨ Supernatural Relics (Boons)</strong>
+            <p class="relic-copy">Includes mythic and sci-fi boons such as <span class="relic-hl">Excalibur</span>, <span class="relic-hl">Alien Tech</span>, <span class="relic-hl">Phoenix Feather</span>, <span class="relic-hl">Aegis Meteor</span>, <span class="relic-hl">Time Rift</span>, and <span class="relic-hl">Fae Relic</span> that empower the blessed platoon.</p>
+          </div>
+        </div>
+        <div class="encounter-card">
+          <img src="assets/events/plague.jpg" alt="Plague Mishap" onerror="this.style.display='none'" />
+          <div class="encounter-body">
+            <strong>⚠️ Wild Mishaps — Plague &amp; Famine</strong>
+            <span><strong>Plague</strong> pestilence deals heavy damage (-10 HP) to the afflicted platoon, while <strong>Famine</strong> strains supplies across rations.</span>
+          </div>
+        </div>
+        <div class="encounter-card">
+          <img src="assets/events/pooped_denmark.jpg" alt="Pooped Pants and Tavern Mishaps" onerror="this.style.display='none'" />
+          <div class="encounter-body">
+            <strong>🍺 Mishaps — Getting Drunk, Pooped Pants &amp; AWOL</strong>
+            <span><strong>Getting Drunk</strong> causes a lost turn (*hic!*), <strong>Pooped Pants</strong> blocks attacking until the platoon marches to a Village or Capital for fresh underwear, and <strong>Hawaii Rebellion</strong> / AWOL events test unit discipline.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== REGICIDE & TACTICAL SUMMARY ==================== -->
+    <section id="regicide">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">Victory &amp; Grand Strategy</span>
+          <h2>Regicide &amp; Capital Jail Mechanics</h2>
+        </div>
+      </div>
+
+      <p>Under the default <strong>Regicide</strong> victory decree, capturing enemy Kings is the primary objective:</p>
+
+      <div class="split-grid">
+        <div class="visual-panel">
+          <img class="visual-panel-img" src="assets/events/king_jailed.jpg" alt="Royal King Imprisoned" onerror="this.style.display='none'" />
+          <div class="visual-panel-body">
+            <h4>⛓️ 1. Capture, Bounty &amp; Transfers</h4>
+            <ul>
+              <li><strong>Capture &amp; Bounty:</strong> Defeating an enemy Royal King awards a <strong>+20 Gold bounty</strong>. The fallen King is removed from the map and incarcerated in the capturer's <strong>Capital Jail</strong>.</li>
+              <li><strong>Transferring Prisoners:</strong> If a third-party empire captures a Capital holding an imprisoned King, the captive sovereign is transferred to the new conqueror's Capital Jail.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="visual-panel">
+          <img class="visual-panel-img" src="assets/events/king_rescued.jpg" alt="Royal King Rescued" onerror="this.style.display='none'" />
+          <div class="visual-panel-body">
+            <h4>👑 2. Rescuing a Captured King</h4>
+            <ul>
+              <li><strong>Royal Rescue:</strong> If a King's original empire conquers the Capital where their sovereign is imprisoned, the King is <strong>rescued</strong>, restored to full HP, and redeployed onto an adjacent tile.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="summary-box">
+        <h3>🧭 Tactical Summary for Novice Strategists</h3>
+        <p style="margin-bottom:8px;">To achieve victory across the expanding frontier, weave these foundational mechanics into a unified grand strategy:</p>
+        <ul>
+          <li>Place heavy <strong>Shieldwalls</strong> on high-defense Forest (+2 DEF) or Mountain (+2 DEF) tiles to create impassable defensive chokepoints.</li>
+          <li>Use fast <strong>Outriders</strong> and stealthy <strong>Shadow Corps</strong> to unmask enemy mystery banners and secure gold bounties.</li>
+          <li>Soften target lines with <strong>Marksmen</strong> and <strong>Siege Catapults</strong> from range to avoid taking counter-attack damage.</li>
+          <li>Protect your <strong>Royal King</strong> at all costs while maneuvering your <strong>Supreme General</strong> to apply army-wide buffs.</li>
+        </ul>
+        <p style="margin-bottom:0; color:var(--gold-soft); font-weight:700;">Master the terrain, secure key objectives, and command your legions to victory across the realm!</p>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    Realms of Command — The Strategist's Field Guide · Play live at
+    <a href="index.html" target="_blank" rel="noopener noreferrer">index.html</a>
+  </footer>
+
+  <script>
+    // Authentic low-poly Canvas 2D sprite renderer matching public/ui/renderer.js
+    const FACTIONS = {
+      denmark:   { id: 'denmark',   color: '#dc2626', colorLight: '#f87171', colorDark: '#991b1b', skin: '#f6cfb0' },
+      romans:    { id: 'romans',    color: '#b91c1c', colorLight: '#ef4444', colorDark: '#7f1d1d', skin: '#a66c46' },
+      greeks:    { id: 'greeks',    color: '#2563eb', colorLight: '#60a5fa', colorDark: '#1e3a8a', skin: '#f6cfb0' },
+      saxons:    { id: 'saxons',    color: '#d97706', colorLight: '#fbbf24', colorDark: '#92400e', skin: '#f6cfb0' },
+      druids:    { id: 'druids',    color: '#16a34a', colorLight: '#4ade80', colorDark: '#14532d', skin: '#f6cfb0' },
+      puebloans: { id: 'puebloans', color: '#ea580c', colorLight: '#fb923c', colorDark: '#9a3412', skin: '#4a2715' },
+    };
+
+    let activeFactionId = 'denmark';
+
+    function traceDiamond(ctx, cx, cy, hw, hh) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - hh);
+      ctx.lineTo(cx + hw, cy);
+      ctx.lineTo(cx, cy + hh);
+      ctx.lineTo(cx - hw, cy);
+      ctx.closePath();
+    }
+
+    function drawSlab(ctx, cx, cy, hw, hh, sh, top, left, right, stroke) {
+      ctx.fillStyle = left;
+      ctx.beginPath();
+      ctx.moveTo(cx - hw, cy); ctx.lineTo(cx, cy + hh);
+      ctx.lineTo(cx, cy + hh + sh); ctx.lineTo(cx - hw, cy + sh);
+      ctx.closePath(); ctx.fill();
+
+      ctx.fillStyle = right;
+      ctx.beginPath();
+      ctx.moveTo(cx + hw, cy); ctx.lineTo(cx, cy + hh);
+      ctx.lineTo(cx, cy + hh + sh); ctx.lineTo(cx + hw, cy + sh);
+      ctx.closePath(); ctx.fill();
+
+      ctx.fillStyle = top;
+      traceDiamond(ctx, cx, cy, hw, hh);
+      ctx.fill();
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.4; ctx.stroke(); }
+    }
+
+    function drawIsoBox(ctx, cx, cy, w, d, h, top, left, right) {
+      ctx.fillStyle = left;
+      ctx.beginPath();
+      ctx.moveTo(cx - w, cy); ctx.lineTo(cx, cy + d);
+      ctx.lineTo(cx, cy + d - h); ctx.lineTo(cx - w, cy - h);
+      ctx.closePath(); ctx.fill();
+
+      ctx.fillStyle = right;
+      ctx.beginPath();
+      ctx.moveTo(cx + w, cy); ctx.lineTo(cx, cy + d);
+      ctx.lineTo(cx, cy + d - h); ctx.lineTo(cx + w, cy - h);
+      ctx.closePath(); ctx.fill();
+
+      ctx.fillStyle = top;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - d - h); ctx.lineTo(cx + w, cy - h);
+      ctx.lineTo(cx, cy + d - h); ctx.lineTo(cx - w, cy - h);
+      ctx.closePath(); ctx.fill();
+    }
+
+    function drawIsoRoof(ctx, rx, ry, rw, rh, peakH, colL, colR) {
+      ctx.fillStyle = colL;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry - peakH); ctx.lineTo(rx - rw * 1.12, ry); ctx.lineTo(rx, ry + rh * 1.08);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = colR;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry - peakH); ctx.lineTo(rx + rw * 1.12, ry); ctx.lineTo(rx, ry + rh * 1.08);
+      ctx.closePath(); ctx.fill();
+    }
+
+    function drawPine(ctx, x, y, r, h) {
+      ctx.fillStyle = 'rgba(0,0,0,0.24)';
+      ctx.beginPath(); ctx.ellipse(x + r * 0.2, y + r * 0.1, r * 0.9, r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#6b4226';
+      ctx.fillRect(x - r * 0.16, y - h * 0.2, r * 0.32, h * 0.24);
+      for (const tier of [{ b: y - h * 0.14, t: y - h * 0.72, w: r * 1.05 }, { b: y - h * 0.44, t: y - h * 1.05, w: r * 0.8 }]) {
+        ctx.fillStyle = '#3f8a42';
+        ctx.beginPath(); ctx.moveTo(x, tier.t); ctx.lineTo(x - tier.w, tier.b); ctx.lineTo(x, tier.b + r * 0.22); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#255c2b';
+        ctx.beginPath(); ctx.moveTo(x, tier.t); ctx.lineTo(x + tier.w, tier.b); ctx.lineTo(x, tier.b + r * 0.22); ctx.closePath(); ctx.fill();
+      }
+    }
+
+    function drawTerrainCard(canvas) {
+      const ctx = canvas.getContext('2d');
+      const t = canvas.dataset.terrain;
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      const cx = w * 0.5, cy = h * 0.62, hw = 72, hh = 36, sh = 20;
+
+      if (t === 'plains') {
+        drawSlab(ctx, cx, cy, hw, hh, sh, '#88ca5e', '#6b8c4e', '#4d6836', 'rgba(255,255,255,0.16)');
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(cx + 18, cy + 5, 3, 0, Math.PI * 2);
+        ctx.arc(cx - 16, cy + 8, 2.5, 0, Math.PI * 2);
+        ctx.arc(cx - 4, cy - 10, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (t === 'forest') {
+        drawSlab(ctx, cx, cy, hw, hh, sh, '#5a9946', '#597441', '#3f542d', 'rgba(255,255,255,0.12)');
+        drawPine(ctx, cx - 24, cy - 6, 15, 36);
+        drawPine(ctx, cx + 22, cy - 8, 14, 34);
+        drawPine(ctx, cx + 2, cy + 8, 17, 42);
+      } else if (t === 'mountain') {
+        drawSlab(ctx, cx, cy, hw, hh, sh, '#8f9aa3', '#636d78', '#464f59', 'rgba(255,255,255,0.18)');
+        const baseY = cy + 6, peakY = cy - 52;
+        ctx.fillStyle = '#9aa5b1';
+        ctx.beginPath(); ctx.moveTo(cx, peakY); ctx.lineTo(cx - 46, baseY); ctx.lineTo(cx, baseY + 12); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#5c6773';
+        ctx.beginPath(); ctx.moveTo(cx, peakY); ctx.lineTo(cx + 46, baseY); ctx.lineTo(cx, baseY + 12); ctx.closePath(); ctx.fill();
+        const snowY = peakY + (baseY - peakY) * 0.36;
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.moveTo(cx, peakY); ctx.lineTo(cx - 17, snowY); ctx.lineTo(cx, snowY + 5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath(); ctx.moveTo(cx, peakY); ctx.lineTo(cx + 17, snowY); ctx.lineTo(cx, snowY + 5); ctx.closePath(); ctx.fill();
+      } else if (t === 'swamp') {
+        drawSlab(ctx, cx, cy, hw, hh, sh * 0.85, '#5a7e5c', '#465e49', '#324535', 'rgba(130,220,180,0.2)');
+        ctx.fillStyle = '#316a64';
+        ctx.beginPath(); ctx.ellipse(cx - 10, cy + 3, 24, 11, 0.1, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(cx + 22, cy - 6, 14, 7, -0.1, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#6ec26b';
+        ctx.beginPath(); ctx.ellipse(cx - 8, cy + 2, 7, 4, 0, 0.2, Math.PI * 1.85); ctx.fill();
+        ctx.strokeStyle = '#9ec479'; ctx.lineWidth = 2.4;
+        for (const dx of [-24, -18, 18]) {
+          ctx.beginPath(); ctx.moveTo(cx + dx, cy + 4); ctx.quadraticCurveTo(cx + dx + 3, cy - 12, cx + dx + 5, cy - 26); ctx.stroke();
+        }
+      } else if (t === 'darklands') {
+        drawSlab(ctx, cx, cy, hw, hh, sh, '#33294a', '#221a33', '#161124', 'rgba(167,139,250,0.32)');
+        ctx.strokeStyle = 'rgba(192,132,252,0.45)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(cx - 24, cy + 2); ctx.lineTo(cx, cy + 10); ctx.lineTo(cx + 24, cy - 3); ctx.stroke();
+        ctx.fillStyle = '#6d4bc4';
+        ctx.beginPath(); ctx.moveTo(cx + 6, cy - 38); ctx.lineTo(cx - 4, cy); ctx.lineTo(cx + 6, cy + 6); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#3b2478';
+        ctx.beginPath(); ctx.moveTo(cx + 6, cy - 38); ctx.lineTo(cx + 16, cy); ctx.lineTo(cx + 6, cy + 6); ctx.closePath(); ctx.fill();
+      } else if (t === 'ocean') {
+        drawSlab(ctx, cx, cy + 6, hw, hh, sh * 0.55, '#2e88c9', '#1d5d8f', '#154870', 'rgba(160,220,255,0.35)');
+        ctx.strokeStyle = 'rgba(224,244,255,0.75)'; ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(cx - 28, cy + 2); ctx.quadraticCurveTo(cx - 10, cy - 8, cx + 8, cy + 2);
+        ctx.moveTo(cx - 8, cy + 16); ctx.quadraticCurveTo(cx + 10, cy + 6, cx + 28, cy + 16);
+        ctx.stroke();
+      } else if (t === 'volcano') {
+        drawSlab(ctx, cx, cy, hw, hh, sh, '#4b3f3c', '#352b29', '#241d1b', 'rgba(255,120,40,0.35)');
+        const baseY = cy + 6, topY = cy - 42, rimW = 16;
+        ctx.fillStyle = '#4a3d3b';
+        ctx.beginPath(); ctx.moveTo(cx - rimW, topY); ctx.lineTo(cx - 48, baseY); ctx.lineTo(cx, baseY + 12); ctx.lineTo(cx, topY + 6); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#2d2423';
+        ctx.beginPath(); ctx.moveTo(cx + rimW, topY); ctx.lineTo(cx + 48, baseY); ctx.lineTo(cx, baseY + 12); ctx.lineTo(cx, topY + 6); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#ff5e14';
+        ctx.beginPath(); ctx.ellipse(cx, topY + 2, rimW, 7, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.ellipse(cx, topY + 2, rimW * 0.5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ff841e'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(cx - 3, topY + 6); ctx.lineTo(cx - 10, cy - 10); ctx.lineTo(cx - 2, cy + 6); ctx.stroke();
+      }
+    }
+
+    function drawHeadgear(ctx, x, y, s, f) {
+      if (f.id === 'denmark') {
+        ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(x, y - 1 * s, 6.2 * s, Math.PI, 0); ctx.fill();
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2 * s;
+        ctx.beginPath();
+        ctx.moveTo(x - 5 * s, y - 3 * s); ctx.quadraticCurveTo(x - 10 * s, y - 6 * s, x - 8 * s, y - 11 * s);
+        ctx.moveTo(x + 5 * s, y - 3 * s); ctx.quadraticCurveTo(x + 10 * s, y - 6 * s, x + 8 * s, y - 11 * s);
+        ctx.stroke();
+      } else if (f.id === 'romans') {
+        ctx.fillStyle = '#d97706'; ctx.beginPath(); ctx.arc(x, y - 1 * s, 6 * s, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.ellipse(x, y - 8 * s, 6.5 * s, 3 * s, 0, Math.PI, 0); ctx.fill();
+      } else if (f.id === 'greeks') {
+        ctx.fillStyle = '#eab308'; ctx.beginPath(); ctx.arc(x, y - 1 * s, 6 * s, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.moveTo(x - 2 * s, y - 6 * s); ctx.quadraticCurveTo(x + 2 * s, y - 13 * s, x + 8 * s, y - 6 * s); ctx.closePath(); ctx.fill();
+      } else if (f.id === 'druids') {
+        ctx.fillStyle = '#15803d'; ctx.beginPath(); ctx.arc(x, y - 1 * s, 6.5 * s, Math.PI, 0); ctx.fill();
+        ctx.strokeStyle = '#d6b485'; ctx.lineWidth = 1.6 * s;
+        ctx.beginPath(); ctx.moveTo(x - 3 * s, y - 6 * s); ctx.lineTo(x - 7 * s, y - 12 * s);
+        ctx.moveTo(x + 3 * s, y - 6 * s); ctx.lineTo(x + 7 * s, y - 12 * s); ctx.stroke();
+      } else if (f.id === 'puebloans') {
+        ctx.fillStyle = '#14b8a6'; ctx.fillRect(x - 6 * s, y - 4 * s, 12 * s, 2.5 * s);
+        ctx.strokeStyle = '#f97316'; ctx.lineWidth = 2 * s;
+        ctx.beginPath(); ctx.moveTo(x - 2 * s, y - 4 * s); ctx.lineTo(x - 6 * s, y - 12 * s);
+        ctx.moveTo(x + 2 * s, y - 4 * s); ctx.lineTo(x + 5 * s, y - 12 * s); ctx.stroke();
+      } else {
+        ctx.fillStyle = '#64748b'; ctx.beginPath(); ctx.arc(x, y - 1 * s, 6 * s, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = '#f59e0b'; ctx.fillRect(x - 6 * s, y - 2.5 * s, 12 * s, 2 * s);
+      }
+    }
+
+    function drawBaseBody(ctx, cx, cy, s, f, ws) {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(cx - 5 * s * ws, cy - 8 * s, 4 * s, 9 * s);
+      ctx.fillRect(cx + 1 * s * ws, cy - 8 * s, 4 * s, 9 * s);
+      ctx.fillStyle = f.colorLight;
+      ctx.beginPath(); ctx.moveTo(cx, cy - 23 * s); ctx.lineTo(cx - 8 * s * ws, cy - 20 * s); ctx.lineTo(cx - 6 * s * ws, cy - 6 * s); ctx.lineTo(cx, cy - 5 * s); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = f.colorDark;
+      ctx.beginPath(); ctx.moveTo(cx, cy - 23 * s); ctx.lineTo(cx + 8 * s * ws, cy - 20 * s); ctx.lineTo(cx + 6 * s * ws, cy - 6 * s); ctx.lineTo(cx, cy - 5 * s); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = f.skin;
+      ctx.beginPath(); ctx.arc(cx, cy - 26 * s, 5.5 * s, 0, Math.PI * 2); ctx.fill();
+      drawHeadgear(ctx, cx, cy - 26 * s, s, f);
+    }
+
+    function drawUnitCard(canvas) {
+      const ctx = canvas.getContext('2d');
+      const kind = canvas.dataset.unit;
+      const fid = canvas.dataset.forceFaction || activeFactionId;
+      const f = FACTIONS[fid] || FACTIONS.denmark;
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const cx = w * 0.5, cy = h - 30;
+      // Isometric plinth
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
+      traceDiamond(ctx, cx, cy + 4, 48, 22);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      const s = kind === 'giant' ? 1.55 : (kind === 'outriders' || kind === 'siege' ? 2.1 : 2.55);
+
+      if (kind === 'vanguard' || kind === 'elite_vanguard') {
+        const elite = kind === 'elite_vanguard';
+        if (elite) {
+          ctx.fillStyle = f.colorDark;
+          ctx.beginPath(); ctx.moveTo(cx - 7 * s, cy - 22 * s); ctx.lineTo(cx - 14 * s, cy - 4 * s); ctx.lineTo(cx + 11 * s, cy - 5 * s); ctx.lineTo(cx + 7 * s, cy - 22 * s); ctx.closePath(); ctx.fill();
+        }
+        drawBaseBody(ctx, cx, cy, s, f, elite ? 1.12 : 1.0);
+        if (elite) {
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath(); ctx.arc(cx - 8 * s, cy - 21 * s, 3.2 * s, 0, Math.PI * 2); ctx.arc(cx + 8 * s, cy - 21 * s, 3.2 * s, 0, Math.PI * 2); ctx.fill();
+        }
+        // Sword / axe
+        ctx.strokeStyle = elite ? '#fef08a' : '#e2e8f0'; ctx.lineWidth = (elite ? 3.4 : 2.6) * s;
+        ctx.beginPath(); ctx.moveTo(cx + 9 * s, cy - 14 * s); ctx.lineTo(cx + 16 * s, cy - 33 * s); ctx.stroke();
+        ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.5 * s;
+        ctx.beginPath(); ctx.moveTo(cx + 6 * s, cy - 16 * s); ctx.lineTo(cx + 13 * s, cy - 13 * s); ctx.stroke();
+        // Shield
+        ctx.fillStyle = f.color; ctx.strokeStyle = elite ? '#facc15' : '#e2e8f0'; ctx.lineWidth = 1.8 * s;
+        ctx.beginPath(); ctx.arc(cx - 9.5 * s, cy - 13 * s, (elite ? 7.6 : 6.8) * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (kind === 'shieldwall') {
+        drawBaseBody(ctx, cx, cy, s, f, 1.18);
+        ctx.strokeStyle = '#92400e'; ctx.lineWidth = 2.2 * s;
+        ctx.beginPath(); ctx.moveTo(cx + 8 * s, cy - 2 * s); ctx.lineTo(cx + 11 * s, cy - 40 * s); ctx.stroke();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath(); ctx.moveTo(cx + 11 * s, cy - 45 * s); ctx.lineTo(cx + 8 * s, cy - 37 * s); ctx.lineTo(cx + 14 * s, cy - 37 * s); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = f.color; ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2 * s;
+        ctx.fillRect(cx - 11.5 * s, cy - 23.5 * s, 17.5 * s, 22.5 * s);
+        ctx.strokeRect(cx - 11.5 * s, cy - 23.5 * s, 17.5 * s, 22.5 * s);
+      } else if (kind === 'marksmen' || kind === 'wayfarers') {
+        const wf = kind === 'wayfarers';
+        if (wf) {
+          ctx.fillStyle = '#14532d';
+          ctx.beginPath(); ctx.moveTo(cx, cy - 27 * s); ctx.lineTo(cx - 13 * s, cy - 2 * s); ctx.lineTo(cx + 10 * s, cy - 2 * s); ctx.closePath(); ctx.fill();
+        }
+        drawBaseBody(ctx, cx, cy, s, f, 0.92);
+        ctx.strokeStyle = wf ? '#4ade80' : '#d97706'; ctx.lineWidth = 2.6 * s;
+        ctx.beginPath(); ctx.arc(cx + 7 * s, cy - 16 * s, 12.5 * s, -Math.PI * 0.45, Math.PI * 0.45); ctx.stroke();
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 1.1 * s;
+        ctx.beginPath(); ctx.moveTo(cx + 9 * s, cy - 28 * s); ctx.lineTo(cx + 5 * s, cy - 16 * s); ctx.lineTo(cx + 9 * s, cy - 4 * s); ctx.stroke();
+        ctx.strokeStyle = wf ? '#86efac' : '#fde047'; ctx.lineWidth = 1.8 * s;
+        ctx.beginPath(); ctx.moveTo(cx + 4 * s, cy - 16 * s); ctx.lineTo(cx + 21 * s, cy - 18 * s); ctx.stroke();
+      } else if (kind === 'outriders') {
+        // Warhorse + mounted rider
+        ctx.fillStyle = '#784421'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.ellipse(cx - 1 * s, cy - 13 * s, 14 * s, 6.5 * s, -0.18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx + 5 * s, cy - 17 * s); ctx.lineTo(cx + 14 * s, cy - 30 * s); ctx.lineTo(cx + 22 * s, cy - 24 * s); ctx.lineTo(cx + 12 * s, cy - 12 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#4a2a12'; ctx.lineWidth = 3 * s;
+        ctx.beginPath(); ctx.moveTo(cx - 8 * s, cy - 8 * s); ctx.lineTo(cx - 10 * s, cy + 2 * s); ctx.moveTo(cx + 8 * s, cy - 10 * s); ctx.lineTo(cx + 14 * s, cy - 3 * s); ctx.stroke();
+        ctx.fillStyle = f.color; ctx.fillRect(cx - 7 * s, cy - 20 * s, 12 * s, 8 * s);
+        ctx.fillStyle = f.colorLight; ctx.fillRect(cx - 6 * s, cy - 31 * s, 10 * s, 12 * s);
+        ctx.fillStyle = f.skin; ctx.beginPath(); ctx.arc(cx - 1 * s, cy - 35 * s, 5 * s, 0, Math.PI * 2); ctx.fill();
+        drawHeadgear(ctx, cx - 1 * s, cy - 35 * s, s * 0.9, f);
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2 * s;
+        ctx.beginPath(); ctx.moveTo(cx - 8 * s, cy - 16 * s); ctx.lineTo(cx - 10 * s, cy - 48 * s); ctx.stroke();
+        ctx.fillStyle = f.color; ctx.beginPath(); ctx.moveTo(cx - 10 * s, cy - 47 * s); ctx.lineTo(cx - 22 * s, cy - 42 * s); ctx.lineTo(cx - 10 * s, cy - 37 * s); ctx.closePath(); ctx.fill();
+      } else if (kind === 'shadow_corps') {
+        ctx.fillStyle = '#1e1b2e';
+        ctx.beginPath(); ctx.moveTo(cx, cy - 28 * s); ctx.lineTo(cx - 12 * s, cy - 2 * s); ctx.lineTo(cx + 11 * s, cy - 2 * s); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = f.colorLight; ctx.fillRect(cx - 7 * s, cy - 18 * s, 14 * s, 3.8 * s);
+        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(cx, cy - 23 * s, 5.8 * s, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#38bdf8'; ctx.fillRect(cx - 3 * s, cy - 23.5 * s, 2 * s, 1.5 * s); ctx.fillRect(cx + 1 * s, cy - 23.5 * s, 2 * s, 1.5 * s);
+        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2.3 * s;
+        ctx.beginPath(); ctx.moveTo(cx - 8 * s, cy - 12 * s); ctx.lineTo(cx - 17 * s, cy - 19 * s); ctx.moveTo(cx + 8 * s, cy - 12 * s); ctx.lineTo(cx + 17 * s, cy - 19 * s); ctx.stroke();
+      } else if (kind === 'siege') {
+        drawIsoBox(ctx, cx, cy - 3 * s, 15 * s, 8 * s, 8 * s, '#a16207', '#854d0e', '#713f12');
+        for (const wx of [-10, 10]) {
+          ctx.fillStyle = '#451a03'; ctx.beginPath(); ctx.arc(cx + wx * s, cy - 1 * s, 5.5 * s, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.6 * s; ctx.stroke();
+        }
+        ctx.strokeStyle = '#b45309'; ctx.lineWidth = 3.2 * s;
+        ctx.beginPath(); ctx.moveTo(cx + 4 * s, cy - 10 * s); ctx.lineTo(cx - 14 * s, cy - 27 * s); ctx.stroke();
+        ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(cx - 15 * s, cy - 29 * s, 5.2 * s, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = f.color; ctx.beginPath(); ctx.moveTo(cx + 10 * s, cy - 10 * s); ctx.lineTo(cx + 10 * s, cy - 25 * s); ctx.lineTo(cx + 21 * s, cy - 21 * s); ctx.lineTo(cx + 10 * s, cy - 17 * s); ctx.closePath(); ctx.fill();
+      } else if (kind === 'medics') {
+        drawBaseBody(ctx, cx, cy, s, f, 0.95);
+        ctx.fillStyle = '#f8fafc'; ctx.fillRect(cx - 6 * s, cy - 19 * s, 12 * s, 12 * s);
+        ctx.fillStyle = '#16a34a'; ctx.fillRect(cx - 1.6 * s, cy - 17 * s, 3.2 * s, 8 * s); ctx.fillRect(cx - 4 * s, cy - 14.6 * s, 8 * s, 3.2 * s);
+        ctx.strokeStyle = '#92400e'; ctx.lineWidth = 2 * s;
+        ctx.beginPath(); ctx.moveTo(cx + 10 * s, cy - 2 * s); ctx.lineTo(cx + 10 * s, cy - 28 * s); ctx.stroke();
+        ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.arc(cx + 10 * s, cy - 30 * s, 4 * s, 0, Math.PI * 2); ctx.fill();
+      } else if (kind === 'king') {
+        ctx.fillStyle = f.colorDark;
+        ctx.beginPath(); ctx.moveTo(cx - 9 * s, cy - 26 * s); ctx.lineTo(cx - 19 * s, cy); ctx.lineTo(cx + 19 * s, cy); ctx.lineTo(cx + 9 * s, cy - 26 * s); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2.4 * s; ctx.stroke();
+        ctx.fillStyle = f.color; ctx.fillRect(cx - 8 * s, cy - 24 * s, 16 * s, 21 * s);
+        ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.ellipse(cx, cy - 23 * s, 11 * s, 4 * s, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = f.skin; ctx.beginPath(); ctx.arc(cx, cy - 30.5 * s, 6.4 * s, 0, Math.PI * 2); ctx.fill();
+        const ky = cy - 35.5 * s;
+        ctx.fillStyle = '#facc15'; ctx.strokeStyle = '#92400e'; ctx.lineWidth = 1.2 * s;
+        ctx.beginPath();
+        ctx.moveTo(cx - 8.5 * s, ky); ctx.lineTo(cx - 10 * s, ky - 9.5 * s); ctx.lineTo(cx - 4.5 * s, ky - 4 * s);
+        ctx.lineTo(cx, ky - 13 * s); ctx.lineTo(cx + 4.5 * s, ky - 4 * s); ctx.lineTo(cx + 10 * s, ky - 9.5 * s);
+        ctx.lineTo(cx + 8.5 * s, ky); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#eab308'; ctx.lineWidth = 2.6 * s;
+        ctx.beginPath(); ctx.moveTo(cx + 12 * s, cy - 2 * s); ctx.lineTo(cx + 13 * s, cy - 34 * s); ctx.stroke();
+        ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(cx + 13 * s, cy - 36 * s, 3.8 * s, 0, Math.PI * 2); ctx.fill();
+      } else if (kind === 'general') {
+        ctx.fillStyle = f.colorDark;
+        ctx.beginPath(); ctx.moveTo(cx - 7 * s, cy - 25 * s); ctx.lineTo(cx - 19 * s, cy - 1 * s); ctx.lineTo(cx + 14 * s, cy - 2 * s); ctx.lineTo(cx + 7 * s, cy - 25 * s); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.4 * s; ctx.stroke();
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.4 * s;
+        ctx.beginPath(); ctx.moveTo(cx - 12 * s, cy - 1 * s); ctx.lineTo(cx - 12 * s, cy - 45 * s); ctx.stroke();
+        ctx.fillStyle = f.color; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.1 * s;
+        ctx.beginPath(); ctx.moveTo(cx - 12 * s, cy - 43 * s); ctx.lineTo(cx + 5 * s, cy - 38 * s); ctx.lineTo(cx - 12 * s, cy - 31 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
+        drawBaseBody(ctx, cx, cy, s, f, 1.05);
+        ctx.fillStyle = '#eab308'; ctx.beginPath(); ctx.arc(cx - 8.5 * s, cy - 21 * s, 3.3 * s, 0, Math.PI * 2); ctx.arc(cx + 8.5 * s, cy - 21 * s, 3.3 * s, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 3.2 * s;
+        ctx.beginPath(); ctx.moveTo(cx + 9 * s, cy - 14 * s); ctx.lineTo(cx + 17 * s, cy - 35 * s); ctx.stroke();
+      } else if (kind === 'giant') {
+        const skin = f.id === 'denmark' ? '#93c5fd' : f.id === 'druids' ? '#6b4423' : f.id === 'puebloans' ? '#c4622d' : f.id === 'greeks' ? '#d59c72' : '#a3b18a';
+        ctx.fillStyle = skin; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.roundRect(cx - 15 * s, cy - 22 * s, 11 * s, 21 * s, 4 * s); ctx.roundRect(cx + 4 * s, cy - 22 * s, 11 * s, 21 * s, 4 * s); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(cx, cy - 35 * s, 20 * s, 18 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = f.color; ctx.fillRect(cx - 15 * s, cy - 24 * s, 30 * s, 11 * s);
+        ctx.fillStyle = skin; ctx.beginPath(); ctx.roundRect(cx - 10.5 * s, cy - 64 * s, 21 * s, 19 * s, 6 * s); ctx.fill(); ctx.stroke();
+        if (f.id === 'greeks') {
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(cx, cy - 55 * s, 6.5 * s, 5 * s, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0284c7'; ctx.beginPath(); ctx.arc(cx, cy - 55 * s, 3.2 * s, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(cx - 4.2 * s, cy - 55 * s, 2.5 * s, 0, Math.PI * 2); ctx.arc(cx + 4.2 * s, cy - 55 * s, 2.5 * s, 0, Math.PI * 2); ctx.fill();
+        }
+        // Club
+        ctx.fillStyle = f.id === 'denmark' ? '#bae6fd' : '#78350f';
+        ctx.beginPath(); ctx.moveTo(cx + 20 * s, cy - 12 * s); ctx.lineTo(cx + 28 * s, cy - 42 * s); ctx.lineTo(cx + 18 * s, cy - 40 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    }
+
+    function drawMysteryBanner() {
+      const c = document.getElementById('mystery-canvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, c.width, c.height);
+      const cx = 110, cy = 122, s = 2.4;
+      const px = cx - 6 * s;
+      ctx.strokeStyle = '#78350f'; ctx.lineWidth = 3 * s; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(px, cy + 1 * s); ctx.lineTo(px, cy - 39 * s); ctx.stroke();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath(); ctx.moveTo(px, cy - 45 * s); ctx.lineTo(px - 3.5 * s, cy - 38 * s); ctx.lineTo(px + 3.5 * s, cy - 38 * s); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.moveTo(px + 1 * s, cy - 37 * s); ctx.lineTo(px + 22 * s, cy - 34 * s);
+      ctx.lineTo(px + 16 * s, cy - 27.5 * s); ctx.lineTo(px + 22 * s, cy - 21 * s); ctx.lineTo(px + 1 * s, cy - 20 * s);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.4 * s; ctx.stroke();
+      const sx = cx + 4 * s, sy = cy - 11 * s;
+      ctx.fillStyle = '#f87171';
+      ctx.beginPath(); ctx.moveTo(sx, sy - 11 * s); ctx.lineTo(sx - 9 * s, sy - 9 * s); ctx.lineTo(sx - 8 * s, sy + 2 * s); ctx.lineTo(sx, sy + 11 * s); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#991b1b';
+      ctx.beginPath(); ctx.moveTo(sx, sy - 11 * s); ctx.lineTo(sx + 9 * s, sy - 9 * s); ctx.lineTo(sx + 8 * s, sy + 2 * s); ctx.lineTo(sx, sy + 11 * s); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.8 * s;
+      ctx.beginPath(); ctx.moveTo(sx, sy - 11 * s); ctx.lineTo(sx - 9 * s, sy - 9 * s); ctx.lineTo(sx - 8 * s, sy + 2 * s); ctx.lineTo(sx, sy + 11 * s); ctx.lineTo(sx + 8 * s, sy + 2 * s); ctx.lineTo(sx + 9 * s, sy - 9 * s); ctx.closePath(); ctx.stroke();
+      ctx.font = '900 32px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fef08a'; ctx.fillText('?', sx, sy + 1);
+    }
+
+    function drawObjectiveCard(canvas) {
+      const ctx = canvas.getContext('2d');
+      const kind = canvas.dataset.obj;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const cx = canvas.width * 0.5, cy = canvas.height * 0.66, hw = 54, hh = 27;
+      drawSlab(ctx, cx, cy, hw, hh, 14, '#7ec255', '#6b8c4e', '#4d6836', 'rgba(250,204,21,0.45)');
+      if (kind === 'capital') {
+        drawIsoBox(ctx, cx, cy + 2, 22, 11, 20, '#cbd5e1', '#94a3b8', '#64748b');
+        drawIsoBox(ctx, cx, cy - 18, 14, 7, 18, '#e2e8f0', '#94a3b8', '#64748b');
+        drawIsoRoof(ctx, cx, cy - 36, 15, 8, 18, '#fbbf24', '#b45309');
+        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(cx, cy - 52); ctx.lineTo(cx, cy - 70); ctx.stroke();
+        ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.moveTo(cx, cy - 70); ctx.lineTo(cx + 18, cy - 65); ctx.lineTo(cx, cy - 60); ctx.closePath(); ctx.fill();
+      } else if (kind === 'forge') {
+        drawIsoBox(ctx, cx, cy + 2, 20, 10, 18, '#64748b', '#475569', '#334155');
+        ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.arc(cx - 7, cy - 2, 7, Math.PI, 0); ctx.fill();
+        drawIsoBox(ctx, cx + 8, cy - 16, 6, 3, 18, '#475569', '#334155', '#1e293b');
+      } else if (kind === 'watchtower') {
+        drawIsoBox(ctx, cx, cy, 12, 6, 40, '#e2e8f0', '#cbd5e1', '#94a3b8');
+        drawIsoBox(ctx, cx, cy - 40, 15, 8, 8, '#eab308', '#ca8a04', '#854d0e');
+        ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(cx, cy - 54, 7, 0, Math.PI * 2); ctx.fill();
+      } else if (kind === 'cache') {
+        drawIsoBox(ctx, cx, cy + 2, 16, 8, 14, '#facc15', '#a16207', '#78350f');
+        ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(cx, cy - 18, 6, 0, Math.PI * 2); ctx.fill();
+      } else if (kind === 'native_camp') {
+        ctx.fillStyle = '#fef3c7'; ctx.beginPath(); ctx.moveTo(cx - 12, cy - 24); ctx.lineTo(cx - 26, cy + 4); ctx.lineTo(cx + 2, cy + 4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.moveTo(cx + 12, cy - 18); ctx.lineTo(cx, cy + 6); ctx.lineTo(cx + 24, cy + 6); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(cx, cy + 8, 5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    function renderAllUnits() {
+      document.querySelectorAll('.unit-canvas').forEach(drawUnitCard);
+    }
+
+    document.querySelectorAll('#faction-switcher .fac-btn').forEach((btn) => {
+      btn.onclick = () => {
+        activeFactionId = btn.dataset.fid;
+        document.querySelectorAll('#faction-switcher .fac-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderAllUnits();
+      };
+    });
+
+    document.querySelectorAll('.terrain-canvas').forEach(drawTerrainCard);
+    document.querySelectorAll('.obj-canvas').forEach(drawObjectiveCard);
+    renderAllUnits();
+    drawMysteryBanner();
+  </script>
+</body>
+</html>

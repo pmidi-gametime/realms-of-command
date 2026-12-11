@@ -1157,14 +1157,21 @@
     attachNetworkHandlers() {
       this.network.onStateUpdate = (newState) => {
         if (!newState) return;
+        if (this.botTimer) {
+          clearTimeout(this.botTimer);
+          this.botTimer = null;
+        }
         this.state = newState;
         this.clearSelection();
         this.syncViewerPlayer();
         this.updateAllHUD();
-        const played = this.startTurnRecap(this.ui.viewerPlayerId);
+        const played = this.startTurnRecap(this.ui.viewerPlayerId, () => {
+          this.maybeRunBotTurn();
+        });
         if (!played) {
           this.focusOnFactionStart(this.ui.viewerPlayerId, true);
           this.showToast(`Synced Turn ${newState.turn} (${ENGINE.getCurrentPlayer(newState).name}'s turn)`, 'info');
+          this.maybeRunBotTurn();
         }
       };
     },
@@ -4837,6 +4844,10 @@
 
       const stepDelay = this.ui.spectatorMode ? 520 : 260;
 
+      if (this.botTimer) {
+        clearTimeout(this.botTimer);
+        this.botTimer = null;
+      }
       this.botTimer = setTimeout(async () => {
         if (!this.state || this.state.winnerId) return;
         AI.runBotTurn(this.state);
