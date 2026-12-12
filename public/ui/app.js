@@ -7477,7 +7477,9 @@
       document.getElementById('btn-end-spectator').onclick = () => this.endSpectatorGame();
       document.getElementById('btn-resign').onclick = () => this.openResignModal();
       document.getElementById('btn-confirm-resign').onclick = () => this.confirmResign();
-      document.getElementById('btn-rules').onclick = () => document.getElementById('rules-modal').classList.remove('hidden');
+      document.getElementById('btn-rules').onclick = () => {
+        window.open('realms-of-command-field-guide-v5.html', '_blank', 'noopener,noreferrer');
+      };
 
       document.getElementById('btn-zoom-in').onclick = () => { this.renderer.zoom = Math.min(6.0, this.renderer.zoom * 1.18); };
       document.getElementById('btn-zoom-out').onclick = () => { this.renderer.zoom = Math.max(0.45, this.renderer.zoom * 0.85); };
