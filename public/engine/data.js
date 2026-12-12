@@ -140,6 +140,21 @@
 
   const FACTION_LIST = Object.values(FACTIONS);
 
+  const PLAYER_ALT_PALETTES = [
+    { color: '#0891b2', colorLight: '#38bdf8', colorDark: '#164e63' }, // Cyan
+    { color: '#7c3aed', colorLight: '#a78bfa', colorDark: '#4c1d95' }, // Violet
+    { color: '#db2777', colorLight: '#f472b6', colorDark: '#831843' }, // Magenta
+    { color: '#65a30d', colorLight: '#a3e635', colorDark: '#365314' }, // Lime
+    { color: '#4338ca', colorLight: '#818cf8', colorDark: '#1e1b4b' }, // Indigo
+    { color: '#0d9488', colorLight: '#2dd4bf', colorDark: '#134e4a' }, // Teal
+  ];
+
+  const TEAMS = {
+    '1': { id: '1', name: 'Team 1', short: 'T1', color: '#38bdf8', bg: 'rgba(14, 165, 233, 0.92)' },
+    '2': { id: '2', name: 'Team 2', short: 'T2', color: '#f87171', bg: 'rgba(220, 38, 38, 0.92)' },
+    '3': { id: '3', name: 'Team 3', short: 'T3', color: '#facc15', bg: 'rgba(202, 138, 4, 0.92)' },
+  };
+
   const TERRAINS = {
     plains: {
       id: 'plains',
@@ -1196,6 +1211,8 @@
     GIANT_NAMES,
     FACTIONS,
     FACTION_LIST,
+    PLAYER_ALT_PALETTES,
+    TEAMS,
     TERRAINS,
     TERRAIN_PREFS,
     CLASSES,

@@ -3,6 +3,13 @@
   const { tileKey } = MAP;
 
   const App = {
+    getPlayerFaction(player) {
+      if (!player) return DATA.FACTIONS.denmark;
+      if (ENGINE.getPlayerFactionTheme && this.state) {
+        return ENGINE.getPlayerFactionTheme(this.state, player);
+      }
+      return DATA.FACTIONS[player.factionId] || DATA.FACTIONS.denmark;
+    },
     state: null,
     renderer: null,
     audio: AUDIO ? AUDIO.instance : null,
@@ -15,9 +22,9 @@
     seenGeneralDeathIds: new Set(),
     playerName: '',
     setupPlayers: [
-      { name: 'Commander', factionId: 'denmark', isBot: false, botDifficulty: 'medium' },
-      { name: 'Bot Aurelius', factionId: 'romans', isBot: true, botDifficulty: 'medium' },
-      { name: 'Bot Athena', factionId: 'greeks', isBot: true, botDifficulty: 'medium' },
+      { name: 'Commander', factionId: 'denmark', isBot: false, botDifficulty: 'medium', teamId: null },
+      { name: 'Bot Aurelius', factionId: 'romans', isBot: true, botDifficulty: 'medium', teamId: null },
+      { name: 'Bot Athena', factionId: 'greeks', isBot: true, botDifficulty: 'medium', teamId: null },
     ],
     splashState: {
       active: false,
@@ -1008,11 +1015,13 @@
           ? 'bot_hard'
           : 'bot_medium';
 
+        const teamInfo = p.teamId && DATA.TEAMS ? DATA.TEAMS[String(p.teamId)] : null;
         card.innerHTML = `
           <div class="hr-cmd-art">
             <img src="${this.getFactionArtPath(p.factionId)}" alt="${this.escapeHtml(faction.name)}" />
             <div class="hr-cmd-art-scrim"></div>
             <span class="hr-cmd-editing-badge">Editing</span>
+            ${teamInfo ? `<span class="hr-cmd-team-pill" style="background:${teamInfo.bg}">${teamInfo.short}</span>` : ''}
             <span class="hr-cmd-fac-pill">${faction.emblem} ${this.escapeHtml(faction.name)}</span>
             ${this.setupPlayers.length > 1 ? `<button class="hr-cmd-remove sp-remove" data-idx="${idx}" title="Remove commander" type="button">✕</button>` : ''}
           </div>
@@ -1023,6 +1032,12 @@
               <option value="bot_easy" ${roleVal === 'bot_easy' ? 'selected' : ''}>🤖 Bot Easy</option>
               <option value="bot_medium" ${roleVal === 'bot_medium' ? 'selected' : ''}>⚔️ Bot Med</option>
               <option value="bot_hard" ${roleVal === 'bot_hard' ? 'selected' : ''}>🧠 Bot Hard</option>
+            </select>
+            <select class="sp-team" data-idx="${idx}" title="Assign Team">
+              <option value="" ${!p.teamId ? 'selected' : ''}>⚔️ Solo (FFA)</option>
+              <option value="1" ${String(p.teamId) === '1' ? 'selected' : ''}>🔵 Team 1</option>
+              <option value="2" ${String(p.teamId) === '2' ? 'selected' : ''}>🔴 Team 2</option>
+              <option value="3" ${String(p.teamId) === '3' ? 'selected' : ''}>🟡 Team 3</option>
             </select>
           </div>
         `;
@@ -1076,6 +1091,13 @@
           this.setupPlayers[i].botDifficulty = v === 'bot_easy' ? 'easy' : v === 'bot_hard' ? 'hard' : 'medium';
         };
       });
+      list.querySelectorAll('.sp-team').forEach((el) => {
+        el.onchange = (e) => {
+          const i = +e.target.dataset.idx;
+          this.setupPlayers[i].teamId = e.target.value || null;
+          this.renderSetupPlayers();
+        };
+      });
       list.querySelectorAll('.sp-remove').forEach((el) => {
         el.onclick = (e) => {
           e.stopPropagation();
@@ -1097,6 +1119,7 @@
         factionId: nextFac.id,
         isBot: true,
         botDifficulty: 'medium',
+        teamId: null,
       });
       this.setupFocusIdx = this.setupPlayers.length - 1;
       this.renderSetupPlayers();
@@ -1188,7 +1211,7 @@
       const box = document.getElementById('seat-options');
       box.innerHTML = '';
       humans.forEach((p) => {
-        const fac = DATA.FACTIONS[p.factionId];
+        const fac = this.getPlayerFaction(p);
         const btn = document.createElement('button');
         btn.className = 'btn btn-secondary seat-btn';
         btn.innerHTML = `<span class="sp-swatch" style="background:${fac.color}"></span> ${fac.emblem} ${this.escapeHtml(p.name)} (${fac.name})`;
@@ -5021,7 +5044,7 @@
     openEnlistModal(preferredSiteKey) {
       if (!this.isMyTurnToControl()) return;
       const player = ENGINE.getCurrentPlayer(this.state);
-      const faction = DATA.FACTIONS[player.factionId];
+      const faction = this.getPlayerFaction(player);
       let spawns = ENGINE.getEnlistSpawnTiles(this.state, player.id);
       if (spawns.length === 0) {
         this.showToast('Move a unit off your Capital or capture a Village to open a spawn tile!', 'error');
@@ -5553,7 +5576,7 @@
         this._generalPreviewRaf = null;
       }
 
-      const faction = DATA.FACTIONS[player.factionId];
+      const faction = this.getPlayerFaction(player);
       const powerList = (DATA.FACTION_GENERAL_POWERS && DATA.FACTION_GENERAL_POWERS[player.factionId]) || Object.values(DATA.GREEK_GODS);
       const spawns = ENGINE.getEnlistSpawnTiles(this.state, player.id);
       const modal = document.getElementById('general-modal');
@@ -6010,7 +6033,7 @@
         this.state.players.find((p) => !p.capitalPos) ||
         this.state.players[0];
       if (activePlayer) this.ui.setupActivePlayerId = activePlayer.id;
-      const activeFac = activePlayer ? DATA.FACTIONS[activePlayer.factionId] : null;
+      const activeFac = activePlayer ? this.getPlayerFaction(activePlayer) : null;
 
       const instrEl = document.getElementById('bs-instruction');
       if (instrEl) {
@@ -6047,7 +6070,7 @@
       if (pillsBox) {
         pillsBox.innerHTML = this.state.players
           .map((p) => {
-            const fac = DATA.FACTIONS[p.factionId];
+            const fac = this.getPlayerFaction(p);
             const isActive = p.id === this.ui.setupActivePlayerId;
             const isPlaced = Boolean(p.capitalPos);
             const coords = isPlaced ? `✅ (${p.capitalPos.x}, ${p.capitalPos.y})` : '📍 Place';
@@ -6102,7 +6125,7 @@
       const isSetup = this.state.setupPhase === 'placing_capitals';
       const curr = ENGINE.getCurrentPlayer(this.state);
       const viewer = ENGINE.getPlayer(this.state, this.ui.viewerPlayerId) || curr;
-      const currFac = DATA.FACTIONS[curr.factionId];
+      const currFac = this.getPlayerFaction(curr);
       const viewerIncome = ENGINE.computePlayerIncome(this.state, viewer.id);
       const isSpec = Boolean(this.ui.spectatorMode);
 
@@ -6118,11 +6141,13 @@
         this.state.mapMode === 'expanding' ? `🗺️ ${chunksCount} Chunks` : `${this.state.mapMode.toUpperCase()} Map${noFogTag}`;
 
       const activeBadge = document.getElementById('hud-active-player');
+      const currTeam = curr && curr.teamId && DATA.TEAMS ? DATA.TEAMS[String(curr.teamId)] : null;
+      const currTeamBadge = currTeam ? ` <span class="team-badge-pill" style="background:${currTeam.bg}">${currTeam.short}</span>` : '';
       activeBadge.innerHTML = isSetup
         ? `🎯 <strong>Placing Capitals</strong>`
         : isSpec
-        ? `👁️ <strong>SPECTATING</strong> · <span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} ${this.escapeHtml(curr.name)}`
-        : `<span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} <strong>${this.escapeHtml(curr.name)}</strong>${curr.isBot ? ' (Bot...)' : ''}`;
+        ? `👁️ <strong>SPECTATING</strong> · <span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} ${this.escapeHtml(curr.name)}${currTeamBadge}`
+        : `<span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} <strong>${this.escapeHtml(curr.name)}</strong>${currTeamBadge}${curr.isBot ? ' (Bot...)' : ''}`;
 
       document.getElementById('hud-gold').textContent = isSetup
         ? `🗺️ Pick Starting Sites`
@@ -6227,8 +6252,10 @@
 
       if (unit) {
         const owner = ENGINE.getPlayer(this.state, unit.ownerId);
-        const fac = DATA.FACTIONS[owner.factionId];
-        const isFriendly = unit.ownerId === viewerId;
+        const fac = this.getPlayerFaction(owner);
+        const isOwn = unit.ownerId === viewerId;
+        const isAlly = !isOwn && Boolean(ENGINE.areAllies && ENGINE.areAllies(this.state, unit.ownerId, viewerId));
+        const isFriendly = isOwn || isAlly;
         const isRevealed = isSpec || isFriendly || Boolean(unit.revealedTo[viewerId]) || Boolean(unit.alwaysRevealed) || Boolean(unit.isGiant);
 
         if (!isRevealed) {
@@ -6298,12 +6325,15 @@
             })()
           : '';
 
+        const diploTag = isSpec || isOwn ? '' : isAlly ? ' · <span style="color:#38bdf8;font-weight:800;">🤝 Ally</span>' : ' · <span style="color:#f87171;font-weight:800;">⚔️ Enemy</span>';
+        const ownerTeam = owner && owner.teamId && DATA.TEAMS ? DATA.TEAMS[String(owner.teamId)] : null;
+        const ownerTeamTag = ownerTeam ? ` <span class="team-badge-pill" style="background:${ownerTeam.bg}">${ownerTeam.short}</span>` : '';
         box.innerHTML = `
           <div class="insp-header">
             <span class="insp-icon" style="background:${fac.color}">${cls.icon}</span>
             <div>
               <div class="insp-title">${this.escapeHtml(unit.name)} ${unit.isGiant ? '🗿' : unit.isKing ? '🤴' : unit.isGeneral ? '👑' : ''}</div>
-              <div class="insp-sub">${cls.name} · ${fac.emblem} ${this.escapeHtml(owner.name)}${unit.inShip ? ' · ⛵ At Sea (No Combat)' : ''}${uWorld !== 'overworld' ? ' · 🕳️ Underworld' : ''}</div>
+              <div class="insp-sub">${cls.name} · ${fac.emblem} ${this.escapeHtml(owner.name)}${ownerTeamTag}${diploTag}${unit.inShip ? ' · ⛵ At Sea (No Combat)' : ''}${uWorld !== 'overworld' ? ' · 🕳️ Underworld' : ''}</div>
             </div>
           </div>
           <div class="hp-row">
@@ -6628,17 +6658,19 @@
       scoreBox.innerHTML = ranked
         .map((r, i) => {
           const p = r.player;
-          const fac = DATA.FACTIONS[p.factionId];
+          const fac = this.getPlayerFaction(p);
           const objs = ENGINE.getPlayerOwnedObjectives(this.state, p.id).length;
           const jailNote = r.kingJailed ? ` · ⛓️ King in ${this.escapeHtml(r.kingJailerName || 'Enemy')} Jail` : '';
           const kills = p.kills || 0;
           const livingGiants = this.state.units.filter((u) => u.hp > 0 && u.ownerId === p.id && u.isGiant).length;
           const giantNote = ` · 🗿 ${livingGiants > 0 ? `${livingGiants} Giant${livingGiants > 1 ? 's' : ''}, ` : ''}${kills % giantStep}/${giantStep} wins`;
+          const pTeam = p.teamId && DATA.TEAMS ? DATA.TEAMS[String(p.teamId)] : null;
+          const pTeamBadge = pTeam ? `<span class="team-badge-pill" style="background:${pTeam.bg}">${pTeam.short}</span>` : '';
           return `
             <div class="score-row ${p.eliminated ? 'eliminated' : ''}">
               <span class="sp-swatch" style="background:${fac.color}"></span>
               <div class="score-info">
-                <strong>#${i + 1} ${fac.emblem} ${this.escapeHtml(p.name)}</strong>
+                <strong>#${i + 1} ${fac.emblem} ${this.escapeHtml(p.name)}${pTeamBadge}</strong>
                 <small>${fac.name} · ${r.livingUnits} Units · ${objs} Sites${giantNote}${jailNote}</small>
               </div>
               <div class="score-pts">${p.eliminated ? (p.resigned ? 'RESIGNED' : 'OUT') : r.score + ' pts'}</div>
@@ -6877,7 +6909,7 @@
       const trHtml = rows
         .map((r) => {
           const p = r.player;
-          const pf = DATA.FACTIONS[p.factionId] || DATA.FACTIONS.denmark;
+          const pf = this.getPlayerFaction(p);
           const isYou = this.isOnlineMatch ? this.onlineMyPlayerId === p.id : !p.isBot;
           const rowClasses = [
             r.rank === 1 && !isDefeat ? 'is-rank-1' : '',
@@ -6912,6 +6944,7 @@
                   <div>
                     <div class="vl-cmdr-name">
                       <span>${pf.emblem} ${this.escapeHtml(p.name)}</span>
+                      ${p.teamId && DATA.TEAMS && DATA.TEAMS[String(p.teamId)] ? `<span class="team-badge-pill" style="background:${DATA.TEAMS[String(p.teamId)].bg}">${DATA.TEAMS[String(p.teamId)].short}</span>` : ''}
                       ${isYou ? '<span class="vl-you-pill">You</span>' : ''}
                     </div>
                     <div class="vl-cmdr-sub">
@@ -7017,7 +7050,7 @@
       if (this.checkPendingGeneralDeaths(() => this.showVictoryModal(opts))) return;
       const modal = document.getElementById('victory-modal');
       const winner = ENGINE.getPlayer(this.state, this.state.winnerId);
-      const fac = winner ? DATA.FACTIONS[winner.factionId] : null;
+      const fac = winner ? this.getPlayerFaction(winner) : null;
       const ranked = ENGINE.getRankings(this.state);
       const humans = this.state.players.filter((p) => !p.isBot);
       const allResigned = humans.length > 0 && humans.every((p) => p.resigned);

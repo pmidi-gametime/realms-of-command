@@ -676,7 +676,7 @@
     ) {
       return null;
     }
-    if (tile.ownerId === unit.ownerId) return null;
+    if (tile.ownerId && areAllies(state, tile.ownerId, unit.ownerId)) return null;
 
     const player = getPlayer(state, unit.ownerId);
     const obj = DATA.OBJECTIVES[tile.objective];
@@ -1287,7 +1287,7 @@
     const targets = state.units.filter(
       (u) =>
         u.hp > 0 &&
-        u.ownerId !== unit.ownerId &&
+        !areAllies(state, u.ownerId, unit.ownerId) &&
         !u.inCave &&
         getUnitWorldId(u) === 'overworld' &&
         tileSet.has(tileKey(u.x, u.y))
@@ -1392,7 +1392,7 @@
     if (dist < 1 || dist > maxRange) return { ok: false, error: `Target must be within ${maxRange} tiles` };
 
     const target = getUnitAt(state, targetX, targetY, wid);
-    if (!target || target.ownerId === unit.ownerId || target.inCave) {
+    if (!target || areAllies(state, target.ownerId, unit.ownerId) || target.inCave) {
       return { ok: false, error: 'Select a visible enemy platoon' };
     }
     const vis = getWorldVisible(state, unit.ownerId, wid);
@@ -1843,7 +1843,7 @@
       const viewers = [];
 
       for (const u of state.units) {
-        if (u.hp <= 0 || u.ownerId !== playerId || getUnitWorldId(u) !== 'overworld') continue;
+        if (u.hp <= 0 || !areAllies(state, u.ownerId, playerId) || getUnitWorldId(u) !== 'overworld') continue;
         const stats = getUnitStats(state, u);
         const standing = getTile(state, u.x, u.y, 'overworld');
         const inDarklands = standing && standing.terrain === 'darklands';
@@ -1857,7 +1857,7 @@
 
       for (const key in state.tiles) {
         const t = state.tiles[key];
-        if (t.ownerId === playerId && t.objective) {
+        if (t.ownerId && areAllies(state, t.ownerId, playerId) && t.objective) {
           const obj = DATA.OBJECTIVES[t.objective];
           viewers.push({
             x: t.x,
@@ -1867,7 +1867,7 @@
           });
         }
         // Apollo Solar Flare reveals tiles directly
-        if (t.revealedByFlare && t.flareOwnerId === playerId) {
+        if (t.revealedByFlare && t.flareOwnerId && areAllies(state, t.flareOwnerId, playerId)) {
           vis[key] = true;
           exp[key] = true;
         }
@@ -1911,7 +1911,7 @@
           }
         } else {
           for (const u of state.units) {
-            if (u.hp <= 0 || u.ownerId !== playerId || getUnitWorldId(u) !== wid) continue;
+            if (u.hp <= 0 || !areAllies(state, u.ownerId, playerId) || getUnitWorldId(u) !== wid) continue;
             const stats = getUnitStats(state, u);
             const r = Math.max(2, stats.sight);
             for (let dy = -r; dy <= r; dy++) {
@@ -1925,7 +1925,7 @@
           }
           for (const key in uw.tiles) {
             const t = uw.tiles[key];
-            if (t.revealedByFlare && t.flareOwnerId === playerId) {
+            if (t.revealedByFlare && t.flareOwnerId && areAllies(state, t.flareOwnerId, playerId)) {
               uVis[key] = true;
               uExp[key] = true;
             }
@@ -1937,18 +1937,18 @@
 
     // Stratego auto-reveal: any enemy unit in the SAME world within 1 tile of a friendly unit or inside player's flare is revealed
     for (const enemy of state.units) {
-      if (enemy.hp <= 0 || enemy.ownerId === playerId) continue;
+      if (enemy.hp <= 0 || areAllies(state, enemy.ownerId, playerId)) continue;
       if (enemy.revealedTo[playerId]) continue;
 
       const eWorld = getUnitWorldId(enemy);
       const tile = getTile(state, enemy.x, enemy.y, eWorld);
-      if (tile && tile.revealedByFlare > 0 && tile.flareOwnerId === playerId) {
+      if (tile && tile.revealedByFlare > 0 && tile.flareOwnerId && areAllies(state, tile.flareOwnerId, playerId)) {
         enemy.revealedTo[playerId] = true;
         continue;
       }
 
       for (const ally of state.units) {
-        if (ally.hp <= 0 || ally.ownerId !== playerId) continue;
+        if (ally.hp <= 0 || !areAllies(state, ally.ownerId, playerId)) continue;
         if (getUnitWorldId(ally) !== eWorld) continue;
         if (chebyshev(ally.x, ally.y, enemy.x, enemy.y) <= 1) {
           enemy.revealedTo[playerId] = true;
@@ -1966,7 +1966,7 @@
 
   function canAttackTarget(state, attacker, defender) {
     if (!attacker || !defender || attacker.hp <= 0 || defender.hp <= 0) return false;
-    if (attacker.ownerId === defender.ownerId) return false;
+    if (areAllies(state, attacker.ownerId, defender.ownerId)) return false;
     if (attacker.hasActed) return false;
     if (attacker.needsUnderwearChange) return false;
     // No water combat or attacking units locked underground in a Gold Cave!
@@ -2329,7 +2329,7 @@
     return state.units.filter(
       (e) =>
         e.hp > 0 &&
-        e.ownerId !== unit.ownerId &&
+        !areAllies(state, e.ownerId, unit.ownerId) &&
         !e.inShip &&
         !e.inCave &&
         getUnitWorldId(e) === wid &&
@@ -2382,7 +2382,7 @@
         a.hp > 0 &&
         !a.inCave &&
         getUnitWorldId(a) === wid &&
-        a.ownerId === unit.ownerId &&
+        areAllies(state, a.ownerId, unit.ownerId) &&
         a.id !== unit.id &&
         chebyshev(unit.x, unit.y, a.x, a.y) <= 1 &&
         (a.hp < a.maxHp || a.sabotagedTurns > 0)
@@ -2453,7 +2453,7 @@
     const gPlayer = getPlayer(state, unit.ownerId);
     if (power.active === 'thunderbolt') {
       const target = getUnitAt(state, targetX, targetY, wid);
-      if (!target || target.ownerId === unit.ownerId || target.inShip || target.inCave) {
+      if (!target || areAllies(state, target.ownerId, unit.ownerId) || target.inShip || target.inCave) {
         return { ok: false, error: 'Select a visible enemy platoon on land' };
       }
       const vis = getWorldVisible(state, unit.ownerId, wid);
@@ -2532,7 +2532,7 @@
         }
       }
       for (const e of state.units) {
-        if (e.hp > 0 && e.ownerId !== unit.ownerId && getUnitWorldId(e) === wid && chebyshev(targetX, targetY, e.x, e.y) <= 3) {
+        if (e.hp > 0 && !areAllies(state, e.ownerId, unit.ownerId) && getUnitWorldId(e) === wid && chebyshev(targetX, targetY, e.x, e.y) <= 3) {
           if (!e.revealedTo[unit.ownerId]) {
             e.revealedTo[unit.ownerId] = true;
             unmasked++;
@@ -3279,19 +3279,31 @@
 
     checkPlayerElimination(state);
     const alive = state.players.filter((p) => !p.eliminated);
-    if (alive.length === 1) {
+    if (alive.length >= 1 && alive.every((p) => areAllies(state, alive[0].id, p.id))) {
+      const isTeamWin = alive.length > 1 && Boolean(alive[0].teamId);
       state.winnerId = alive[0].id;
-      state.winReason =
-        state.winCondition === 'conquest'
-          ? `${alive[0].name} eliminated all rival forces!`
-          : state.winCondition === 'regicide'
-          ? `${alive[0].name} captured every rival Royal King!`
-          : `${alive[0].name} conquered the realm!`;
+      state.winningTeamId = alive[0].teamId || null;
+      if (isTeamWin) {
+        const names = alive.map((p) => p.name).join(' & ');
+        state.winReason =
+          state.winCondition === 'conquest'
+            ? `Team ${alive[0].teamId} (${names}) eliminated all rival forces!`
+            : state.winCondition === 'regicide'
+            ? `Team ${alive[0].teamId} (${names}) captured every rival Royal King!`
+            : `Team ${alive[0].teamId} (${names}) conquered the realm!`;
+      } else {
+        state.winReason =
+          state.winCondition === 'conquest'
+            ? `${alive[0].name} eliminated all rival forces!`
+            : state.winCondition === 'regicide'
+            ? `${alive[0].name} captured every rival Royal King!`
+            : `${alive[0].name} conquered the realm!`;
+      }
       addLog(state, `🏆 VICTORY! ${state.winReason}`, 'victory');
       return state.winnerId;
     }
 
-    // In Capture the Flag (capital) mode, holding all capitals on the map wins immediately
+    // In Capture the Flag (capital) mode, holding all capitals on the map (or by one team) wins immediately
     if (state.winCondition === 'capital') {
       const allCapitals = [];
       for (const k in state.tiles) {
@@ -3299,10 +3311,17 @@
       }
       if (allCapitals.length > 0) {
         const firstOwner = allCapitals[0].ownerId;
-        if (firstOwner && allCapitals.every((c) => c.ownerId === firstOwner)) {
+        if (firstOwner && allCapitals.every((c) => c.ownerId && areAllies(state, firstOwner, c.ownerId))) {
           const winner = getPlayer(state, firstOwner);
+          const ownerIds = new Set(allCapitals.map((c) => c.ownerId));
           state.winnerId = winner.id;
-          state.winReason = `${winner.name} captured every Capital!`;
+          state.winningTeamId = winner.teamId || null;
+          if (ownerIds.size > 1 && winner.teamId) {
+            const teamNames = state.players.filter((p) => p.teamId === winner.teamId).map((p) => p.name).join(' & ');
+            state.winReason = `Team ${winner.teamId} (${teamNames}) captured every Capital!`;
+          } else {
+            state.winReason = `${winner.name} captured every Capital!`;
+          }
           addLog(state, `🏆 VICTORY! ${state.winReason}`, 'victory');
           return state.winnerId;
         }
@@ -3314,6 +3333,7 @@
       const ranked = getRankings(state);
       const best = ranked[0];
       state.winnerId = best.player.id;
+      state.winningTeamId = best.player.teamId || null;
       state.winReason = `${best.player.name} won on Empire Score (${best.score} pts) at Turn ${state.maxTurns}!`;
       addLog(state, `🏆 VICTORY! ${state.winReason}`, 'victory');
       return state.winnerId;
@@ -3737,7 +3757,7 @@
       const trySmashAdjacent = () => {
         if (giant.hasActed || giant.hp <= 0 || state.winnerId) return false;
         const adjEnemies = state.units
-          .filter((e) => e.hp > 0 && !e.inCave && !e.inShip && e.ownerId !== playerId && chebyshev(giant.x, giant.y, e.x, e.y) <= 1)
+          .filter((e) => e.hp > 0 && !e.inCave && !e.inShip && !areAllies(state, e.ownerId, playerId) && chebyshev(giant.x, giant.y, e.x, e.y) <= 1)
           .sort((a, b) => a.hp - b.hp);
         for (const enemy of adjEnemies) {
           if (canAttackTarget(state, giant, enemy)) {
@@ -3812,7 +3832,7 @@
               e.hp > 0 &&
               !e.inCave &&
               !e.inShip &&
-              e.ownerId !== playerId &&
+              !areAllies(state, e.ownerId, playerId) &&
               vis[tileKey(e.x, e.y)] &&
               (chebyshev(home.x, home.y, e.x, e.y) <= patrolRadius + 1 || chebyshev(giant.x, giant.y, e.x, e.y) <= patrolRadius)
           )
@@ -4583,6 +4603,7 @@
           id: `p${idx + 1}`,
           name: (pc.name || `${faction.name} ${idx + 1}`).trim(),
           factionId: faction.id,
+          teamId: pc.teamId ? String(pc.teamId) : null,
           isBot: Boolean(pc.isBot),
           botDifficulty: diff,
           gold: 8,
@@ -4611,6 +4632,8 @@
         state.visible[player.id] = {};
       });
 
+      assignPlayerPalettes(state.players);
+
       if (MAP.initWorldFeatures) {
         MAP.initWorldFeatures(state, []);
       }
@@ -4631,6 +4654,7 @@
         id: `p${idx + 1}`,
         name: (pc.name || `${faction.name} ${idx + 1}`).trim(),
         factionId: faction.id,
+        teamId: pc.teamId ? String(pc.teamId) : null,
         isBot: Boolean(pc.isBot),
         botDifficulty: diff,
         gold: 8,
@@ -4694,6 +4718,8 @@
       kingQueue.push({ player, faction, x: spawns[idx].x, y: spawns[idx].y });
     });
 
+    assignPlayerPalettes(state.players);
+
     // Spawn each faction's Royal King at their Capital!
     for (const kq of kingQueue) {
       const kName = (kq.faction.kingNames && kq.faction.kingNames[0]) || `King of ${kq.faction.name}`;
@@ -4722,9 +4748,93 @@
     return state;
   }
 
+  function areAllies(state, playerAOrId, playerBOrId) {
+    const pA = typeof playerAOrId === 'string' ? getPlayer(state, playerAOrId) : playerAOrId;
+    const pB = typeof playerBOrId === 'string' ? getPlayer(state, playerBOrId) : playerBOrId;
+    if (!pA || !pB) return false;
+    if (pA.id === pB.id) return true;
+    return Boolean(pA.teamId && pB.teamId && String(pA.teamId) === String(pB.teamId));
+  }
+
+  function areEnemies(state, playerAOrId, playerBOrId) {
+    const pA = typeof playerAOrId === 'string' ? getPlayer(state, playerAOrId) : playerAOrId;
+    const pB = typeof playerBOrId === 'string' ? getPlayer(state, playerBOrId) : playerBOrId;
+    if (!pA || !pB) return false;
+    return !areAllies(state, pA, pB);
+  }
+
+  function assignPlayerPalettes(players) {
+    if (!Array.isArray(players) || players.length === 0) return;
+    const altPool = Array.isArray(DATA.PLAYER_ALT_PALETTES) && DATA.PLAYER_ALT_PALETTES.length
+      ? DATA.PLAYER_ALT_PALETTES
+      : [
+          { color: '#0891b2', colorLight: '#38bdf8', colorDark: '#164e63' },
+          { color: '#7c3aed', colorLight: '#a78bfa', colorDark: '#4c1d95' },
+          { color: '#db2777', colorLight: '#f472b6', colorDark: '#831843' },
+          { color: '#65a30d', colorLight: '#a3e635', colorDark: '#365314' },
+          { color: '#4338ca', colorLight: '#818cf8', colorDark: '#1e1b4b' },
+          { color: '#0d9488', colorLight: '#2dd4bf', colorDark: '#134e4a' },
+        ];
+    const seenFactions = new Set();
+    const usedColors = new Set();
+
+    // Reserve canonical colors for each faction's first occurrence
+    for (const p of players) {
+      if (!p) continue;
+      const base = DATA.FACTIONS[p.factionId] || DATA.FACTIONS.denmark;
+      if (!seenFactions.has(base.id)) {
+        seenFactions.add(base.id);
+        usedColors.add(base.color.toLowerCase());
+      }
+    }
+
+    const assignedFactions = new Set();
+    let fallbackIdx = 0;
+    for (const p of players) {
+      if (!p) continue;
+      const base = DATA.FACTIONS[p.factionId] || DATA.FACTIONS.denmark;
+      if (!assignedFactions.has(base.id)) {
+        assignedFactions.add(base.id);
+        p.color = base.color;
+        p.colorLight = base.colorLight;
+        p.colorDark = base.colorDark;
+      } else {
+        let chosen = altPool.find((pal) => !usedColors.has(pal.color.toLowerCase()));
+        if (!chosen) {
+          chosen = altPool[fallbackIdx % altPool.length];
+          fallbackIdx++;
+        }
+        usedColors.add(chosen.color.toLowerCase());
+        p.color = chosen.color;
+        p.colorLight = chosen.colorLight;
+        p.colorDark = chosen.colorDark;
+      }
+    }
+  }
+
+  function getPlayerFactionTheme(state, playerOrId) {
+    const player = typeof playerOrId === 'string' ? getPlayer(state, playerOrId) : playerOrId;
+    const base = (player && DATA.FACTIONS[player.factionId]) || DATA.FACTIONS.denmark;
+    if (!player) return base;
+    if (!player.color && state && Array.isArray(state.players)) {
+      assignPlayerPalettes(state.players);
+    }
+    if (player.color) {
+      return Object.assign({}, base, {
+        color: player.color,
+        colorLight: player.colorLight || base.colorLight,
+        colorDark: player.colorDark || base.colorDark,
+      });
+    }
+    return base;
+  }
+
   return {
     chebyshev,
     getPlayer,
+    areAllies,
+    areEnemies,
+    getPlayerFactionTheme,
     getCurrentPlayer,
     getUnit,
     getUnitWorldId,

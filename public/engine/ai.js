@@ -17,7 +17,7 @@
     // Check if our Capital is threatened on Medium/Hard -> recruit Shieldwall!
     if ((isHard || isMed) && player.capitalPos && player.gold >= DATA.CLASSES.shieldwall.cost) {
       const threatNearCap = state.units.some(
-        (e) => e.hp > 0 && e.ownerId !== player.id && ENGINE.chebyshev(e.x, e.y, player.capitalPos.x, player.capitalPos.y) <= (isHard ? 3 : 2)
+        (e) => e.hp > 0 && !ENGINE.areAllies(state, e.ownerId, player.id) && ENGINE.chebyshev(e.x, e.y, player.capitalPos.x, player.capitalPos.y) <= (isHard ? 3 : 2)
       );
       const guards = myUnits.filter((u) => u.classId === 'shieldwall').length;
       if (threatNearCap && guards < (isHard ? 2 : 1)) return 'shieldwall';
@@ -151,7 +151,7 @@
           const targets = state.units.filter(
             (e) =>
               e.hp > 0 &&
-              e.ownerId !== player.id &&
+              !ENGINE.areAllies(state, e.ownerId, player.id) &&
               !e.inShip &&
               !e.inCave &&
               vis[tileKey(e.x, e.y)] &&
@@ -166,7 +166,7 @@
           const hidden = state.units.find(
             (e) =>
               e.hp > 0 &&
-              e.ownerId !== player.id &&
+              !ENGINE.areAllies(state, e.ownerId, player.id) &&
               !e.revealedTo[player.id] &&
               ENGINE.chebyshev(unit.x, unit.y, e.x, e.y) <= 4
           );
@@ -201,7 +201,7 @@
         const objectives = [];
         for (const tk in worldTiles) {
           const t = worldTiles[tk];
-          if (t.objective && t.ownerId !== player.id) {
+          if (t.objective && !(t.ownerId && ENGINE.areAllies(state, t.ownerId, player.id))) {
             if (wid !== 'overworld' && t.objective === 'tunnel_exit') objectives.push(t);
             else if (wid === 'overworld' && t.objective !== 'cave' && t.objective !== 'tunnel_cave' && t.objective !== 'whirlpool') {
               objectives.push(t);
@@ -209,7 +209,7 @@
           }
         }
         const enemies = state.units.filter(
-          (e) => e.hp > 0 && e.ownerId !== player.id && !e.inShip && ENGINE.getUnitWorldId(e) === wid && worldVis[tileKey(e.x, e.y)]
+          (e) => e.hp > 0 && !ENGINE.areAllies(state, e.ownerId, player.id) && !e.inShip && ENGINE.getUnitWorldId(e) === wid && worldVis[tileKey(e.x, e.y)]
         );
         const homeCap = wid === 'overworld' ? ENGINE.getPrimaryCapitalTile(state, player.id) : null;
 
@@ -223,7 +223,7 @@
             if (wid === 'overworld' && unit.needsUnderwearChange && (tile.objective === 'village' || tile.objective === 'capital')) {
               score += 520;
             }
-            if (tile.objective && tile.ownerId !== player.id) {
+            if (tile.objective && !(tile.ownerId && ENGINE.areAllies(state, tile.ownerId, player.id))) {
               score += tile.objective === 'capital'
                 ? 600
                 : tile.objective === 'native_camp'
@@ -366,7 +366,7 @@
           const nearbyHidden = state.units.some(
             (e) =>
               e.hp > 0 &&
-              e.ownerId !== player.id &&
+              !ENGINE.areAllies(state, e.ownerId, player.id) &&
               !e.revealedTo[player.id] &&
               ENGINE.chebyshev(unit.x, unit.y, e.x, e.y) <= 1 + ENGINE.getUnitStats(state, unit).infiltration
           );

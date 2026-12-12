@@ -367,7 +367,7 @@
       if (isSetupMode) {
         for (const p of state.players) {
           if (!p.capitalPos) continue;
-          const fac = DATA.FACTIONS[p.factionId];
+          const fac = ENGINE.getPlayerFactionTheme ? ENGINE.getPlayerFactionTheme(state, p) : DATA.FACTIONS[p.factionId];
           const c = this.tileToScreenCenter(p.capitalPos.x, p.capitalPos.y);
           const label = `${fac ? fac.emblem : '🏰'} ${p.name}`;
           ctx.save();
@@ -1293,8 +1293,9 @@
 
     drawObjective3D(ctx, state, tile, cx, cy, hw, hh, hasUnit) {
       const owner = tile.ownerId ? ENGINE.getPlayer(state, tile.ownerId) : null;
-      const color = owner ? DATA.FACTIONS[owner.factionId].color : '#d4a847';
-      const lightColor = owner ? DATA.FACTIONS[owner.factionId].colorLight : '#fde047';
+      const ownerFac = owner ? (ENGINE.getPlayerFactionTheme ? ENGINE.getPlayerFactionTheme(state, owner) : DATA.FACTIONS[owner.factionId]) : null;
+      const color = ownerFac ? ownerFac.color : '#d4a847';
+      const lightColor = ownerFac ? ownerFac.colorLight : '#fde047';
 
       // Glowing isometric faction territory border on tile
       this.traceDiamond(ctx, cx, cy, hw * 0.90, hh * 0.90);
@@ -2439,7 +2440,7 @@
           const c = this.tileToScreenCenter(uiState.hoverTile.x, uiState.hoverTile.y);
           if (state.setupPhase === 'placing_capitals' && uiState.setupActivePlayerId) {
             const sp = ENGINE.getPlayer(state, uiState.setupActivePlayerId);
-            const fac = sp ? DATA.FACTIONS[sp.factionId] : null;
+            const fac = sp ? (ENGINE.getPlayerFactionTheme ? ENGINE.getPlayerFactionTheme(state, sp) : DATA.FACTIONS[sp.factionId]) : null;
             const blocked = tile.objective === 'capital' && tile.ownerId && tile.ownerId !== uiState.setupActivePlayerId;
             this.traceDiamond(ctx, c.x, c.y + dip, hw * 0.94, hh * 0.94);
             ctx.fillStyle = blocked ? 'rgba(239, 68, 68, 0.34)' : `${(fac && fac.color) || '#facc15'}55`;
@@ -2486,8 +2487,10 @@
     // ==================== 3D SCULPTED TROOP FIGURES ====================
     drawUnit3D(ctx, state, unit, effHp, viewerId, cx, cy, hw, hh, isSelected, isSpectator) {
       const owner = ENGINE.getPlayer(state, unit.ownerId);
-      const faction = DATA.FACTIONS[owner.factionId];
-      const isFriendly = unit.ownerId === viewerId;
+      const faction = ENGINE.getPlayerFactionTheme ? ENGINE.getPlayerFactionTheme(state, owner) : DATA.FACTIONS[owner.factionId];
+      const isOwn = unit.ownerId === viewerId;
+      const isAlly = !isOwn && Boolean(ENGINE.areAllies && ENGINE.areAllies(state, unit.ownerId, viewerId));
+      const isFriendly = isOwn || isAlly;
       const isGiant = Boolean(unit.isGiant);
       const isRevealed = Boolean(isSpectator) || isFriendly || Boolean(unit.revealedTo[viewerId]) || Boolean(unit.alwaysRevealed) || isGiant;
       const s = this.zoom;
@@ -2510,6 +2513,19 @@
       ctx.beginPath();
       ctx.ellipse(cx, cy + (isGiant ? 5 : 4) * s, hw * (isGiant ? 0.56 : 0.36), hh * (isGiant ? 0.50 : 0.34), 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Clear Overworld Diplomatic Ring (Emerald = Own, Sky Blue = Allied Teammate, Crimson = Enemy)
+      if (!isSpectator) {
+        ctx.strokeStyle = isOwn
+          ? 'rgba(74, 222, 128, 0.72)'
+          : isAlly
+          ? 'rgba(56, 189, 248, 0.90)'
+          : 'rgba(248, 113, 113, 0.85)';
+        ctx.lineWidth = (isAlly ? 2.4 : 1.9) * s;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + (isGiant ? 4.5 : 3.5) * s, hw * (isGiant ? 0.60 : 0.42), hh * (isGiant ? 0.54 : 0.40), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // Guardian Giant ancient stone/gold sentinel dais
       if (isGiant) {
@@ -2647,11 +2663,36 @@
 
       ctx.fillStyle = 'rgba(10, 14, 20, 0.88)';
       ctx.fillRect(bx - 1.2 * s, by - 1.2 * s, barW + 2.4 * s, barH + 2.4 * s);
+      if (!isSpectator) {
+        ctx.strokeStyle = isOwn ? '#4ade80' : isAlly ? '#38bdf8' : '#f87171';
+        ctx.lineWidth = 1.1 * s;
+        ctx.strokeRect(bx - 1.2 * s, by - 1.2 * s, barW + 2.4 * s, barH + 2.4 * s);
+      }
       ctx.fillStyle = hpRatio > 0.5 ? '#22c55e' : hpRatio > 0.25 ? '#f59e0b' : '#ef4444';
       ctx.fillRect(bx, by, barW * hpRatio, barH);
 
-      // Ready-to-move green pip for manually controlled friendly units; amber sentinel diamond for autonomous Giants
-      if (isFriendly && isGiant) {
+      // Compact Team Badge pill (T1/T2/T3) to the left of the HP bar when teams are active
+      if (owner && owner.teamId) {
+        const teamMeta = DATA.TEAMS && DATA.TEAMS[owner.teamId];
+        const tLabel = teamMeta ? teamMeta.short : `T${owner.teamId}`;
+        const tBg = teamMeta ? teamMeta.bg : 'rgba(56, 189, 248, 0.92)';
+        const pw = 16 * s;
+        const ph = Math.max(9 * s, barH + 4 * s);
+        const px = bx - pw - 3 * s;
+        const py = by + barH * 0.5 - ph * 0.5;
+        ctx.fillStyle = tBg;
+        ctx.beginPath();
+        ctx.roundRect(px, py, pw, ph, 3 * s);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `900 ${Math.max(7, Math.round(7.5 * s))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tLabel, px + pw * 0.5, py + ph * 0.55);
+      }
+
+      // Ready-to-move green pip for manually controlled own units; amber sentinel diamond for own autonomous Giants
+      if (isOwn && isGiant) {
         ctx.fillStyle = '#fbbf24';
         ctx.strokeStyle = '#451a03';
         ctx.lineWidth = 1.2 * s;
@@ -2665,7 +2706,7 @@
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-      } else if (isFriendly && !unit.autonomous && (unit.movesLeft > 0 || !unit.hasActed)) {
+      } else if (isOwn && !unit.autonomous && (unit.movesLeft > 0 || !unit.hasActed)) {
         ctx.fillStyle = '#4ade80';
         ctx.strokeStyle = '#052e16';
         ctx.lineWidth = 1.2 * s;
