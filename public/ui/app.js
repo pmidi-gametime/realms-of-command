@@ -4709,7 +4709,12 @@
         this.closeBattleCutscene();
         return;
       }
-      if (this.cutsceneActive || (this.bossTrialState && this.bossTrialState.active) || (this.caveDungeonState && this.caveDungeonState.active)) return;
+      if (
+        this.cutsceneActive ||
+        (this.bossTrialState && this.bossTrialState.active) ||
+        (this.caveDungeonState && this.caveDungeonState.active) ||
+        (this.boulderDodgeState && this.boulderDodgeState.active)
+      ) return;
       const wid = this.ui.activeWorldId || 'overworld';
       const tile = ENGINE.getTile(this.state, tx, ty, wid);
       if (!tile) return;
@@ -4914,18 +4919,8 @@
         }
       }
 
-      const clickViewerPre = ENGINE.getPlayer(this.state, this.ui.viewerPlayerId) || ENGINE.getCurrentPlayer(this.state);
-      const clickedOwnSettlement =
-        wid === 'overworld' &&
-        !this.ui.actionMode &&
-        this.isMyTurnToControl() &&
-        clickViewerPre &&
-        tile.ownerId === clickViewerPre.id &&
-        (tile.objective === 'capital' || tile.objective === 'village') &&
-        !ENGINE.getUnitAt(this.state, tx, ty, wid);
-
-      // Move if clicked a reachable tile (unless clicking an unoccupied owned Capital/Village to enlist)
-      if (!clickedOwnSettlement && selectedUnit && this.ui.reachableTiles && this.ui.reachableTiles[tileKey(tx, ty)] !== undefined) {
+      // Move if clicked a reachable tile
+      if (selectedUnit && this.ui.reachableTiles && this.ui.reachableTiles[tileKey(tx, ty)] !== undefined) {
         const wasInShip = Boolean(selectedUnit.inShip);
         const res = ENGINE.moveUnit(this.state, selectedUnit.id, tx, ty);
         if (res.ok) {
@@ -7605,22 +7600,48 @@
         if (!wasMoved && this.state) {
           let tile = this.renderer.screenToTile(p.x, p.y);
           const wid = this.ui.activeWorldId || 'overworld';
-          if (wid === 'overworld') {
-            const directTile = ENGINE.getTile(this.state, tile.x, tile.y, wid);
-            const directUnit = ENGINE.getUnitAt(this.state, tile.x, tile.y, wid);
-            const isDirectBase = directTile && (directTile.objective === 'capital' || directTile.objective === 'village');
-            if (!directUnit && !isDirectBase) {
-              const z = this.renderer.zoom || 1;
-              const candidates = [
-                { x: tile.x + 1, y: tile.y + 1 },
-                { x: tile.x + 1, y: tile.y },
-                { x: tile.x, y: tile.y + 1 },
-              ];
+          const directTile = ENGINE.getTile(this.state, tile.x, tile.y, wid);
+          const directUnit = ENGINE.getUnitAt(this.state, tile.x, tile.y, wid);
+          const isDirectBase = wid === 'overworld' && directTile && (directTile.objective === 'capital' || directTile.objective === 'village');
+          const tkDirect = tileKey(tile.x, tile.y);
+          const isDirectActionTarget = Boolean(
+            this.ui.selectedUnitId && (
+              (this.ui.reachableTiles && this.ui.reachableTiles[tkDirect] !== undefined) ||
+              (this.ui.embarkTiles && this.ui.embarkTiles.some((t) => t.x === tile.x && t.y === tile.y)) ||
+              (this.ui.specialTargets && this.ui.specialTargets.some((t) => t.x === tile.x && t.y === tile.y))
+            )
+          );
+          if (!directUnit && !isDirectBase && !isDirectActionTarget) {
+            const z = this.renderer.zoom || 1;
+            const candidates = [
+              { x: tile.x + 1, y: tile.y + 1 },
+              { x: tile.x + 1, y: tile.y },
+              { x: tile.x, y: tile.y + 1 },
+            ];
+            const vis = ENGINE.getWorldVisible ? ENGINE.getWorldVisible(this.state, this.ui.viewerPlayerId, wid) : (this.state.visible[this.ui.viewerPlayerId] || {});
+            let snapped = false;
+            // 1. Check foreground tiles for tall unit sprites (head/torso) before snapping to buildings
+            for (const cand of candidates) {
+              const cu = ENGINE.getUnitAt(this.state, cand.x, cand.y, wid);
+              if (!cu) continue;
+              const cuVisible = this.ui.spectatorMode || cu.ownerId === this.ui.viewerPlayerId || (ENGINE.areAllies && ENGINE.areAllies(this.state, cu.ownerId, this.ui.viewerPlayerId)) || Boolean(vis[tileKey(cand.x, cand.y)]);
+              if (!cuVisible) continue;
+              const sc = this.renderer.tileToScreenCenter(cand.x, cand.y);
+              const halfW = (cu.isGiant ? 32 : 22) * z;
+              const topH = (cu.isGiant ? 62 : 46) * z;
+              if (Math.abs(p.x - sc.x) <= halfW && p.y >= sc.y - topH && p.y <= sc.y + 8 * z) {
+                tile = cand;
+                snapped = true;
+                break;
+              }
+            }
+            // 2. Only when idle (no unit selected / no action mode), allow clicking raised Capital/Village roof
+            if (!snapped && wid === 'overworld' && !this.ui.selectedUnitId && !this.ui.actionMode) {
               for (const cand of candidates) {
                 const ct = ENGINE.getTile(this.state, cand.x, cand.y, wid);
                 if (ct && (ct.objective === 'capital' || ct.objective === 'village')) {
                   const sc = this.renderer.tileToScreenCenter(cand.x, cand.y);
-                  if (Math.abs(p.x - sc.x) <= 46 * z && p.y >= sc.y - 76 * z && p.y <= sc.y + 24 * z) {
+                  if (Math.abs(p.x - sc.x) <= 28 * z && p.y >= sc.y - 48 * z && p.y <= sc.y + 12 * z) {
                     tile = cand;
                     break;
                   }
