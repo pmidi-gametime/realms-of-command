@@ -3,7 +3,7 @@
 > **Genre:** Turn-Based Tactical Strategy (Polytopia × Stratego × Chess × Minecraft)  
 > **Players:** 1–6 Players (Human & AI Bots)  
 > **Platforms:** PC, Mac & Tablet (Responsive Web App)  
-> **Modes:** Solo vs. Bots, Pass-and-Play, Online Live & Async via Room Code (`?room=CODE`)  
+> **Modes:** Solo vs. Bots, Hybrid Pass-and-Play, Auto-Hosted Online Live & Async via Room Code (`?room=CODE`)  
 
 ---
 
@@ -97,6 +97,10 @@ Every faction has 4–6 unique **Supreme General Powers** granting an **army-wid
 - **Middle Commission Row**: General Name input (`🎲` randomizer) and Deploy Location selector.
 - **Bottom Doctrine Cards**: 2-column grid (3-column `.is-six` for Greeks), each showing an emerald **Army-Wide Buff** tile and an amber **Signature Power** tile.
 
+### Instant Online Rooms, Seat Locking & Drop-In (`server/server.js`, `public/ui/network.js`)
+- **Auto-Room on Launch:** Clicking **Launch Campaign** automatically creates an online room whenever the server is connected, claims the host's seat with a per-tab `sessionStorage` `clientId`, and updates the browser URL (`history.replaceState`) to `?room=CODE` so refreshes reconnect automatically.
+- **Seat Locking & Live SSE Presence:** `server/server.js` tracks `seats` and live SSE connections (`GET /api/rooms/:code/events?clientId=...`). `POST /api/rooms/:code/claim-seat` rejects attempts to claim a seat actively held by another connected `clientId` (`409 Conflict`).
+- **Streamlined Joining (`#seat-modal`):** Automatically reclaims your seat on refresh or auto-claims if only 1 open human seat exists; otherwise lets joiners pick an open/offline human seat, **take over any Bot** mid-campaign (`takeOverBot: true`), or join as a Spectator. The HUD displays live online count (`🟢 Room: CODE · N Online`) and `⏳ Waiting...` on remote turns.
 ### Overworld Overhead Unit Actions, Diplomatic Visuals & Field Guide (`#unit-map-actions`)
 - **Field Guide (`realms-of-command-field-guide-v5.html`)**: Opened in a new browser tab from the Title Screen (`#btn-splash-guide`), War Council header (`#btn-setup-guide`), and in-game top HUD (`#btn-rules`).
 - **Distinct Mirror-Match Palettes & Diplomatic Indicators**: Duplicate factions (including same-team mirror matches) receive distinct high-contrast palettes from `DATA.PLAYER_ALT_PALETTES` via `ENGINE.getPlayerFactionTheme(state, player)` across unit sprites, shields, headgear, territory borders, and UI swatches. On the overworld, units display diplomatic ground rings and HP bar outlines (**Emerald** = Friendly/Allied, **Gold** + `🕊️` = Diplomatic Truce, **Crimson** = Enemy), plus compact `T1`/`T2`/`T3` team badges.

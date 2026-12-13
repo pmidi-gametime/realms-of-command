@@ -4298,6 +4298,65 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   border-radius: 6px !important;
 }
 
+.seat-btn {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+}
+
+.seat-btn-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.seat-btn.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed !important;
+}
+
+.seat-status-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.seat-status-pill.is-active {
+  background: rgba(22, 163, 74, 0.25);
+  border: 1px solid rgba(74, 222, 128, 0.55);
+  color: #86efac;
+}
+
+.seat-status-pill.is-open {
+  background: rgba(234, 179, 8, 0.22);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fef08a;
+}
+
+.seat-status-pill.is-offline {
+  background: rgba(148, 163, 184, 0.2);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  color: #cbd5e1;
+}
+
+.seat-status-pill.is-bot {
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+
+.hud-wait-pill {
+  color: #fde68a;
+  font-size: 12px;
+  font-weight: 700;
+  margin-left: 6px;
+}
+
 .hr-cmd-remove {
   position: absolute;
   top: 5px;

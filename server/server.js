@@ -49,27 +49,63 @@ function readRoom(code) {
   }
 }
 
-function writeRoom(code, state) {
+function writeRoom(code, state, seatsOverride) {
   const fp = roomFilePath(code);
   if (!fp) return false;
+  const existing = readRoom(code);
+  const seats = seatsOverride !== undefined ? seatsOverride : ((existing && existing.seats) || {});
   const record = {
     code: code.toUpperCase(),
     updatedAt: new Date().toISOString(),
+    seats,
     state,
   };
   fs.writeFileSync(fp, JSON.stringify(record));
   return record;
 }
 
+function getRoomPresence(code, record) {
+  const upper = String(code || '').toUpperCase();
+  const clients = roomClients.get(upper);
+  const onlineClientIds = new Set();
+  if (clients) {
+    for (const c of clients) {
+      if (c && c.clientId) onlineClientIds.add(c.clientId);
+    }
+  }
+  const seats = (record && record.seats) || {};
+  const seatStatus = {};
+  for (const [pid, info] of Object.entries(seats)) {
+    if (info && info.clientId) {
+      seatStatus[pid] = {
+        clientId: info.clientId,
+        active: onlineClientIds.has(info.clientId),
+      };
+    }
+  }
+  return {
+    onlineCount: clients ? clients.size : 0,
+    seatStatus,
+  };
+}
+
+function enrichRoomPayload(code, record) {
+  if (!record) return null;
+  return Object.assign({}, record, {
+    seats: record.seats || {},
+    presence: getRoomPresence(code, record),
+  });
+}
+
 function broadcastRoom(code, record) {
   const clients = roomClients.get(code.toUpperCase());
   if (!clients) return;
-  const payload = `data: ${JSON.stringify(record)}\n\n`;
-  for (const res of clients) {
+  const payload = `data: ${JSON.stringify(enrichRoomPayload(code, record))}\n\n`;
+  for (const client of clients) {
     try {
-      res.write(payload);
+      client.res.write(payload);
     } catch {
-      clients.delete(res);
+      clients.delete(client);
     }
   }
 }
@@ -119,15 +155,22 @@ const server = http.createServer(async (req, res) => {
       if (!body.state) return sendJson(res, 400, { error: 'Missing game state' });
       let code = generateRoomCode();
       while (readRoom(code)) code = generateRoomCode();
-      const record = writeRoom(code, body.state);
-      return sendJson(res, 201, record);
+      const seats = {};
+      if (body.clientId && body.hostPlayerId) {
+        seats[body.hostPlayerId] = {
+          clientId: String(body.clientId),
+          claimedAt: new Date().toISOString(),
+        };
+      }
+      const record = writeRoom(code, body.state, seats);
+      return sendJson(res, 201, enrichRoomPayload(code, record));
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
     }
   }
 
-  // Room routes: /api/rooms/:code, /api/rooms/:code/state, /api/rooms/:code/events, /api/rooms/:code/horde-defense
-  const roomMatch = pathname.match(/^\/api\/rooms\/([A-Za-z0-9_-]{2,16})(?:\/(state|events|horde-defense))?$/);
+  // Room routes: /api/rooms/:code, /api/rooms/:code/state, /api/rooms/:code/events, /api/rooms/:code/horde-defense, /api/rooms/:code/claim-seat
+  const roomMatch = pathname.match(/^\/api\/rooms\/([A-Za-z0-9_-]{2,16})(?:\/(state|events|horde-defense|claim-seat))?$/);
   if (roomMatch) {
     const code = roomMatch[1].toUpperCase();
     const sub = roomMatch[2];
@@ -135,7 +178,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && !sub) {
       const record = readRoom(code);
       if (!record) return sendJson(res, 404, { error: 'Room not found' });
-      return sendJson(res, 200, record);
+      return sendJson(res, 200, enrichRoomPayload(code, record));
     }
 
     if (req.method === 'PUT' && sub === 'state') {
@@ -144,7 +187,72 @@ const server = http.createServer(async (req, res) => {
         if (!body.state) return sendJson(res, 400, { error: 'Missing game state' });
         const record = writeRoom(code, body.state);
         broadcastRoom(code, record);
-        return sendJson(res, 200, { ok: true, updatedAt: record.updatedAt });
+        return sendJson(res, 200, { ok: true, updatedAt: record.updatedAt, presence: getRoomPresence(code, record) });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+
+    if (req.method === 'POST' && sub === 'claim-seat') {
+      try {
+        const body = await readJsonBody(req);
+        const record = readRoom(code);
+        if (!record || !record.state) return sendJson(res, 404, { error: 'Room not found' });
+        const { playerId, clientId, takeOverBot } = body || {};
+        if (!playerId || !clientId) return sendJson(res, 400, { error: 'Missing playerId or clientId' });
+        const targetPlayer = (record.state.players || []).find((p) => p.id === playerId);
+        if (!targetPlayer || targetPlayer.eliminated) {
+          return sendJson(res, 404, { error: 'Commander seat not available' });
+        }
+
+        const seats = Object.assign({}, record.seats || {});
+        const presence = getRoomPresence(code, record);
+        const existing = seats[playerId];
+        if (
+          existing &&
+          existing.clientId &&
+          existing.clientId !== String(clientId) &&
+          presence.seatStatus[playerId] &&
+          presence.seatStatus[playerId].active
+        ) {
+          return sendJson(res, 409, { error: 'That commander is already actively played by another player.' });
+        }
+
+        if (targetPlayer.isBot) {
+          if (!takeOverBot) {
+            return sendJson(res, 400, { error: 'That seat is controlled by a Bot.' });
+          }
+          targetPlayer.isBot = false;
+          if (Array.isArray(record.state.logs)) {
+            record.state.logs.unshift({
+              turn: record.state.turn || 1,
+              text: `🌐 A human commander joined and took over ${targetPlayer.name}!`,
+              kind: 'turn',
+            });
+          }
+        }
+
+        // Release any previous seat held by this clientId so one tab doesn't lock multiple seats
+        for (const [pid, s] of Object.entries(seats)) {
+          if (s && s.clientId === String(clientId) && pid !== playerId) {
+            delete seats[pid];
+          }
+        }
+        seats[playerId] = {
+          clientId: String(clientId),
+          claimedAt: new Date().toISOString(),
+        };
+
+        const updated = writeRoom(code, record.state, seats);
+        broadcastRoom(code, updated);
+        return sendJson(res, 200, {
+          ok: true,
+          playerId,
+          seats: updated.seats,
+          presence: getRoomPresence(code, updated),
+          state: updated.state,
+          updatedAt: updated.updatedAt,
+        });
       } catch (err) {
         return sendJson(res, 400, { error: err.message });
       }
@@ -173,6 +281,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && sub === 'events') {
+      const clientId = url.searchParams.get('clientId') || `anon_${crypto.randomBytes(4).toString('hex')}`;
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
@@ -180,7 +289,11 @@ const server = http.createServer(async (req, res) => {
       });
       res.write(': connected\n\n');
       if (!roomClients.has(code)) roomClients.set(code, new Set());
-      roomClients.get(code).add(res);
+      const entry = { res, clientId };
+      roomClients.get(code).add(entry);
+
+      const recOnJoin = readRoom(code);
+      if (recOnJoin) broadcastRoom(code, recOnJoin);
 
       const keepAlive = setInterval(() => {
         try { res.write(': ping\n\n'); } catch {}
@@ -190,9 +303,11 @@ const server = http.createServer(async (req, res) => {
         clearInterval(keepAlive);
         const set = roomClients.get(code);
         if (set) {
-          set.delete(res);
+          set.delete(entry);
           if (set.size === 0) roomClients.delete(code);
         }
+        const recOnLeave = readRoom(code);
+        if (recOnLeave) broadcastRoom(code, recOnLeave);
       });
       return;
     }

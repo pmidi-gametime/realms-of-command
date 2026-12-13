@@ -14,6 +14,21 @@
       this.onStateUpdate = null;
       this.onStatusChange = null;
       this.supported = typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http');
+      this.clientId = this.getOrCreateClientId();
+    }
+
+    getOrCreateClientId() {
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          let id = sessionStorage.getItem('roc_client_id');
+          if (!id) {
+            id = `c_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+            sessionStorage.setItem('roc_client_id', id);
+          }
+          return id;
+        }
+      } catch {}
+      return `c_${Math.random().toString(36).slice(2, 10)}`;
     }
 
     async checkServer() {
@@ -26,11 +41,15 @@
       }
     }
 
-    async createRoom(initialState) {
+    async createRoom(initialState, hostPlayerId) {
       const res = await fetch('/api/rooms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ state: initialState }),
+        body: JSON.stringify({
+          state: initialState,
+          clientId: this.clientId,
+          hostPlayerId: hostPlayerId || null,
+        }),
       });
       if (!res.ok) throw new Error('Could not create online room');
       const data = await res.json();
@@ -70,11 +89,29 @@
       return res.json();
     }
 
+    async claimSeat(playerId, takeOverBot) {
+      if (!this.roomCode) return null;
+      const res = await fetch(`/api/rooms/${encodeURIComponent(this.roomCode)}/claim-seat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          playerId,
+          clientId: this.clientId,
+          takeOverBot: Boolean(takeOverBot),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not claim seat');
+      }
+      return data;
+    }
+
     subscribe(code) {
       this.disconnect();
       if (!this.supported) return;
       this.roomCode = code;
-      this.eventSource = new EventSource(`/api/rooms/${encodeURIComponent(code)}/events`);
+      this.eventSource = new EventSource(`/api/rooms/${encodeURIComponent(code)}/events?clientId=${encodeURIComponent(this.clientId)}`);
       this.eventSource.onopen = () => {
         if (this.onStatusChange) this.onStatusChange('connected');
       };
@@ -82,7 +119,7 @@
         try {
           const payload = JSON.parse(evt.data);
           if (payload.state && this.onStateUpdate) {
-            this.onStateUpdate(payload.state);
+            this.onStateUpdate(payload.state, payload);
           }
         } catch {
           // ignore keepalive

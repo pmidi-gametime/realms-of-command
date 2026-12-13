@@ -517,17 +517,14 @@
     },
 
     updateOnlineAvailabilityUI() {
-      const hostBtn = document.getElementById('btn-host-online');
       const joinBox = document.getElementById('online-join-box');
       const note = document.getElementById('online-mode-note');
       if (this.serverOnline) {
-        if (hostBtn) hostBtn.disabled = false;
         if (joinBox) joinBox.classList.remove('hidden');
-        if (note) note.textContent = 'Online Live & Async Room Server Connected!';
+        if (note) note.textContent = 'Online Room Server Connected — Every launched campaign creates a shareable Room Code!';
       } else {
-        if (hostBtn) hostBtn.disabled = true;
         if (joinBox) joinBox.classList.add('hidden');
-        if (note) note.textContent = 'Local Play Mode active (Solo vs Bots & Pass-and-Play).';
+        if (note) note.textContent = 'Offline Local Mode (Solo vs Bots & Pass-and-Play).';
       }
     },
 
@@ -1149,18 +1146,28 @@
 
       this.isOnlineMatch = false;
       this.onlineMyPlayerId = null;
+      this.isRoomHost = false;
+      this.onlineRoomMeta = null;
       this.network.disconnect();
 
-      if (hostOnline && this.serverOnline) {
+      if (this.serverOnline) {
         try {
-          const room = await this.network.createRoom(gameState);
-          this.isOnlineMatch = true;
           const firstHuman = gameState.players.find((p) => !p.isBot) || gameState.players[0];
-          this.onlineMyPlayerId = firstHuman.id;
+          const room = await this.network.createRoom(gameState, firstHuman ? firstHuman.id : null);
+          this.isOnlineMatch = true;
+          this.isRoomHost = true;
+          this.onlineMyPlayerId = firstHuman ? firstHuman.id : null;
+          this.onlineRoomMeta = { seats: room.seats || {}, presence: room.presence || null };
           this.attachNetworkHandlers();
-          this.showToast(`Online Room ${room.code} created! Share the link with friends.`, 'success');
+          try {
+            const shareUrl = this.network.getShareUrl();
+            if (shareUrl && window.history && window.history.replaceState) {
+              window.history.replaceState({}, '', shareUrl);
+            }
+          } catch {}
+          this.showToast(`Room ${room.code} ready! Copy the link in the top bar anytime for friends to join.`, 'success');
         } catch (err) {
-          this.showToast(`Online host failed: ${err.message}. Playing locally.`, 'error');
+          this.showToast(`Online room unavailable (${err.message}). Playing locally.`, 'info');
         }
       }
 
@@ -1171,15 +1178,53 @@
     async joinOnlineRoom(code) {
       const data = await this.network.fetchRoom(code.trim().toUpperCase());
       this.isOnlineMatch = true;
+      this.isRoomHost = false;
+      this.onlineRoomMeta = { seats: data.seats || {}, presence: data.presence || null };
       this.attachNetworkHandlers();
+      try {
+        const shareUrl = this.network.getShareUrl();
+        if (shareUrl && window.history && window.history.replaceState) {
+          window.history.replaceState({}, '', shareUrl);
+        }
+      } catch {}
       this.loadState(data.state, true);
       this.closeSetupModal();
-      this.openOnlineSeatPicker();
+      await this.openOnlineSeatPicker(data);
+    },
+
+    isSeatClaimedByOther(playerId) {
+      if (!this.isOnlineMatch || !this.onlineRoomMeta || !this.onlineRoomMeta.seats) return false;
+      const seat = this.onlineRoomMeta.seats[playerId];
+      return Boolean(seat && seat.clientId && seat.clientId !== this.network.clientId);
     },
 
     attachNetworkHandlers() {
-      this.network.onStateUpdate = (newState) => {
-        if (!newState) return;
+      this.network.onStateUpdate = (newState, payload) => {
+        if (payload && (payload.seats || payload.presence)) {
+          this.onlineRoomMeta = {
+            seats: payload.seats || (this.onlineRoomMeta && this.onlineRoomMeta.seats) || {},
+            presence: payload.presence || (this.onlineRoomMeta && this.onlineRoomMeta.presence) || null,
+          };
+        }
+        if (!newState) {
+          this.updateAllHUD();
+          return;
+        }
+        const sameTurnAndSeq =
+          this.state &&
+          this.state.turn === newState.turn &&
+          this.state.historySeq === newState.historySeq &&
+          this.state.currentPlayerIndex === newState.currentPlayerIndex &&
+          this.state.logs &&
+          newState.logs &&
+          this.state.logs.length === newState.logs.length &&
+          (this.state.truceProposals || []).length === (newState.truceProposals || []).length &&
+          (this.state.truces || []).length === (newState.truces || []).length;
+        if (sameTurnAndSeq) {
+          this.state = newState;
+          this.updateAllHUD();
+          return;
+        }
         if (this.botTimer) {
           clearTimeout(this.botTimer);
           this.botTimer = null;
@@ -1213,33 +1258,127 @@
       };
     },
 
-    openOnlineSeatPicker() {
-      const humans = this.state.players.filter((p) => !p.isBot);
-      if (humans.length <= 1) {
-        this.onlineMyPlayerId = humans[0] ? humans[0].id : 'p1';
+    async openOnlineSeatPicker(roomData) {
+      const meta = roomData || this.onlineRoomMeta || {};
+      const seats = meta.seats || {};
+      const presence = meta.presence || {};
+      const seatStatus = presence.seatStatus || {};
+      const myCid = this.network.clientId;
+
+      const applySeatResult = (res, player) => {
+        if (res && (res.seats || res.presence)) {
+          this.onlineRoomMeta = { seats: res.seats || seats, presence: res.presence || presence };
+        }
+        if (res && res.state) {
+          this.state = res.state;
+        }
+        this.onlineMyPlayerId = player.id;
+        this.ui.spectatorMode = false;
         this.syncViewerPlayer();
+        this.centerOnPlayerCapital(player.id);
         this.updateAllHUD();
-        return;
+      };
+
+      // 1. If this tab already holds an active/reclaimable seat (e.g. page refresh), reclaim it automatically!
+      const alreadyMine = this.state.players.find(
+        (p) => !p.eliminated && seats[p.id] && seats[p.id].clientId === myCid
+      );
+      if (alreadyMine) {
+        try {
+          const res = await this.network.claimSeat(alreadyMine.id, false);
+          applySeatResult(res, alreadyMine);
+          this.showToast(`Reconnected as ${alreadyMine.name}!`, 'success');
+          this.startTurnRecap(alreadyMine.id);
+          return;
+        } catch {}
       }
+
+      const aliveHumans = this.state.players.filter((p) => !p.isBot && !p.eliminated);
+      const isActiveOther = (pid) => {
+        const s = seats[pid];
+        const st = seatStatus[pid];
+        return Boolean(s && s.clientId !== myCid && st && st.active);
+      };
+      const openHumans = aliveHumans.filter((p) => !seats[p.id] && !isActiveOther(p.id));
+
+      // 2. Streamline: if there is exactly 1 open unclaimed human seat, auto-claim it immediately!
+      if (openHumans.length === 1) {
+        try {
+          const target = openHumans[0];
+          const res = await this.network.claimSeat(target.id, false);
+          applySeatResult(res, target);
+          this.showToast(`Joined as ${target.name}!`, 'success');
+          this.startTurnRecap(target.id);
+          return;
+        } catch {}
+      }
+
       const modal = document.getElementById('seat-modal');
       const box = document.getElementById('seat-options');
       box.innerHTML = '';
-      humans.forEach((p) => {
+
+      const renderSeatBtn = (p, isBotTakeover) => {
         const fac = this.getPlayerFaction(p);
+        const s = seats[p.id];
+        const st = seatStatus[p.id];
+        const lockedByActive = Boolean(s && s.clientId !== myCid && st && st.active);
+        const offlineOther = Boolean(s && s.clientId !== myCid && (!st || !st.active));
+
         const btn = document.createElement('button');
-        btn.className = 'btn btn-secondary seat-btn';
-        btn.innerHTML = `<span class="sp-swatch" style="background:${fac.color}"></span> ${fac.emblem} ${this.escapeHtml(p.name)} (${fac.name})`;
-        btn.onclick = () => {
-          this.onlineMyPlayerId = p.id;
-          modal.classList.add('hidden');
-          this.syncViewerPlayer();
-          this.centerOnPlayerCapital(p.id);
-          this.updateAllHUD();
-          this.showToast(`Playing online as ${p.name}!`, 'success');
-          this.startTurnRecap(p.id);
+        btn.type = 'button';
+        btn.className = `btn btn-secondary seat-btn${lockedByActive ? ' is-locked' : ''}`;
+        btn.disabled = lockedByActive;
+
+        let pillHtml = '<span class="seat-status-pill is-open">✨ Open Seat</span>';
+        if (lockedByActive) {
+          pillHtml = '<span class="seat-status-pill is-active">🟢 Active (Locked)</span>';
+        } else if (offlineOther) {
+          pillHtml = '<span class="seat-status-pill is-offline">⚪ Offline · Claim</span>';
+        } else if (isBotTakeover) {
+          pillHtml = '<span class="seat-status-pill is-bot">🤖 Take Over Bot</span>';
+        }
+
+        btn.innerHTML = `
+          <span class="seat-btn-main"><span class="sp-swatch" style="background:${fac.color}"></span> ${fac.emblem} <strong>${this.escapeHtml(p.name)}</strong> (${fac.name})</span>
+          ${pillHtml}
+        `;
+        btn.onclick = async () => {
+          try {
+            const res = await this.network.claimSeat(p.id, isBotTakeover);
+            modal.classList.add('hidden');
+            applySeatResult(res, p);
+            this.showToast(`Playing online as ${p.name}!`, 'success');
+            this.startTurnRecap(p.id);
+          } catch (err) {
+            this.showToast(err.message, 'error');
+            const fresh = await this.network.fetchRoom(this.network.roomCode).catch(() => null);
+            if (fresh) this.openOnlineSeatPicker(fresh);
+          }
         };
         box.appendChild(btn);
-      });
+      };
+
+      aliveHumans.forEach((p) => renderSeatBtn(p, false));
+      const aliveBots = this.state.players.filter((p) => p.isBot && !p.eliminated);
+      aliveBots.forEach((p) => renderSeatBtn(p, true));
+
+      const specBtn = document.createElement('button');
+      specBtn.type = 'button';
+      specBtn.className = 'btn btn-secondary seat-btn';
+      specBtn.innerHTML = `
+        <span class="seat-btn-main">👁️ <strong>Join as Spectator</strong> (Watch Live)</span>
+        <span class="seat-status-pill is-offline">Observer</span>
+      `;
+      specBtn.onclick = () => {
+        this.onlineMyPlayerId = 'spectator';
+        this.ui.spectatorMode = true;
+        modal.classList.add('hidden');
+        this.syncViewerPlayer();
+        this.updateAllHUD();
+        this.showToast('Watching match as Spectator.', 'info');
+      };
+      box.appendChild(specBtn);
+
       modal.classList.remove('hidden');
     },
 
@@ -4365,11 +4504,20 @@
 
     syncViewerPlayer() {
       if (!this.state) return;
+      const curr = ENGINE.getCurrentPlayer(this.state);
       if (this.isOnlineMatch && this.onlineMyPlayerId) {
+        if (this.onlineMyPlayerId === 'spectator') {
+          this.ui.viewerPlayerId = (curr && curr.id) || this.state.players[0].id;
+          return;
+        }
+        // Hybrid pass-and-play: host can view/play unclaimed local human seats on their turn
+        if (this.isRoomHost && curr && !curr.isBot && !this.isSeatClaimedByOther(curr.id)) {
+          this.ui.viewerPlayerId = curr.id;
+          return;
+        }
         this.ui.viewerPlayerId = this.onlineMyPlayerId;
         return;
       }
-      const curr = ENGINE.getCurrentPlayer(this.state);
       if (curr && !curr.isBot) {
         this.ui.viewerPlayerId = curr.id;
       } else {
@@ -4438,7 +4586,12 @@
       if (!this.state || this.state.setupPhase || this.state.winnerId || this.recap.active || this.cutsceneActive) return false;
       const curr = ENGINE.getCurrentPlayer(this.state);
       if (!curr || curr.isBot) return false;
-      if (this.isOnlineMatch && this.onlineMyPlayerId && curr.id !== this.onlineMyPlayerId) return false;
+      if (this.isOnlineMatch && this.onlineMyPlayerId) {
+        if (this.onlineMyPlayerId === 'spectator') return false;
+        if (curr.id === this.onlineMyPlayerId) return true;
+        if (this.isRoomHost && !this.isSeatClaimedByOther(curr.id)) return true;
+        return false;
+      }
       return true;
     },
 
@@ -6281,11 +6434,12 @@
       const activeBadge = document.getElementById('hud-active-player');
       const currTeam = curr && curr.teamId && DATA.TEAMS ? DATA.TEAMS[String(curr.teamId)] : null;
       const currTeamBadge = currTeam ? ` <span class="team-badge-pill" style="background:${currTeam.bg}">${currTeam.short}</span>` : '';
+      const waitingRemote = this.isOnlineMatch && !isSetup && !isSpec && !curr.isBot && !this.isMyTurnToControl();
       activeBadge.innerHTML = isSetup
         ? `🎯 <strong>Placing Capitals</strong>`
         : isSpec
         ? `👁️ <strong>SPECTATING</strong> · <span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} ${this.escapeHtml(curr.name)}${currTeamBadge}`
-        : `<span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} <strong>${this.escapeHtml(curr.name)}</strong>${currTeamBadge}${curr.isBot ? ' (Bot...)' : ''}`;
+        : `<span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} <strong>${this.escapeHtml(curr.name)}</strong>${currTeamBadge}${curr.isBot ? ' (Bot...)' : ''}${waitingRemote ? '<span class="hud-wait-pill">⏳ Waiting...</span>' : ''}`;
 
       const hasTradeTruce = !isSetup && !isSpec && ENGINE.getPlayerActiveTruces && ENGINE.getPlayerActiveTruces(this.state, viewer.id).length > 0;
       document.getElementById('hud-gold').textContent = isSetup
@@ -6369,7 +6523,8 @@
       const roomPill = document.getElementById('hud-room-pill');
       if (this.isOnlineMatch && this.network.roomCode) {
         roomPill.classList.remove('hidden');
-        roomPill.textContent = `🔗 Room: ${this.network.roomCode} (Copy Link)`;
+        const onlineCount = (this.onlineRoomMeta && this.onlineRoomMeta.presence && this.onlineRoomMeta.presence.onlineCount) || 1;
+        roomPill.textContent = `🟢 Room: ${this.network.roomCode} · ${onlineCount} Online (Copy Link)`;
       } else {
         roomPill.classList.add('hidden');
       }
@@ -7702,8 +7857,9 @@
 
       const staticAddBtn = document.getElementById('btn-add-player');
       if (staticAddBtn) staticAddBtn.onclick = () => this.addSetupPlayer();
-      document.getElementById('btn-start-local').onclick = () => this.startMatch(false);
-      document.getElementById('btn-host-online').onclick = () => this.startMatch(true);
+      document.getElementById('btn-start-local').onclick = () => this.startMatch(true);
+      const hostBtn = document.getElementById('btn-host-online');
+      if (hostBtn) hostBtn.onclick = () => this.startMatch(true);
       document.getElementById('btn-join-online').onclick = async () => {
         const code = document.getElementById('join-room-input').value;
         if (!code.trim()) return;
