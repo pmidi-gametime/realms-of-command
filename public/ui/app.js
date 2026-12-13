@@ -1184,16 +1184,30 @@
           clearTimeout(this.botTimer);
           this.botTimer = null;
         }
+        if (this.hordeModalActive && this._hordeDef && !this._hordeDef.finished) {
+          this._deferredOnlineState = newState;
+          return;
+        }
+        if (this.hordeModalActive) {
+          this.state = newState;
+          if (this._refreshHordeCasualties) this._refreshHordeCasualties();
+          this.updateAllHUD();
+          return;
+        }
+        this._deferredOnlineState = null;
         this.state = newState;
         this.clearSelection();
         this.syncViewerPlayer();
         this.updateAllHUD();
         const played = this.startTurnRecap(this.ui.viewerPlayerId, () => {
+          this.checkPendingEncounters();
           this.maybeRunBotTurn();
         });
         if (!played) {
           this.focusOnFactionStart(this.ui.viewerPlayerId, true);
-          this.showToast(`Synced Turn ${newState.turn} (${ENGINE.getCurrentPlayer(newState).name}'s turn)`, 'info');
+          if (!this.checkPendingEncounters()) {
+            this.showToast(`Synced Turn ${newState.turn} (${ENGINE.getCurrentPlayer(newState).name}'s turn)`, 'info');
+          }
           this.maybeRunBotTurn();
         }
       };
@@ -2446,11 +2460,16 @@
     checkPendingHordeRaids() {
       if (!this.state || this.state.winnerId || this.recap.active || this.ui.passCurtainFor || this.hordeModalActive || this.supernaturalActive) return false;
       if (!this.state.pendingHordeRaids || this.state.pendingHordeRaids.length === 0) return false;
-      const curr = ENGINE.getCurrentPlayer(this.state);
-      if (!curr || curr.isBot) return false;
-      if (this.isOnlineMatch && this.onlineMyPlayerId && curr.id !== this.onlineMyPlayerId) return false;
 
-      const raid = this.state.pendingHordeRaids.find((r) => !(r.seenByPlayer && r.seenByPlayer[curr.id]));
+      let targetPlayer = null;
+      if (this.isOnlineMatch && this.onlineMyPlayerId) {
+        targetPlayer = ENGINE.getPlayer(this.state, this.onlineMyPlayerId);
+      } else {
+        targetPlayer = ENGINE.getCurrentPlayer(this.state);
+      }
+      if (!targetPlayer || targetPlayer.isBot || targetPlayer.eliminated) return false;
+
+      const raid = this.state.pendingHordeRaids.find((r) => !(r.seenByPlayer && r.seenByPlayer[targetPlayer.id]));
       if (!raid) return false;
 
       // Wait until the overworld horse-stampede animation finishes + 1.0s beat before opening the minigame!
@@ -2473,7 +2492,7 @@
         return true;
       }
 
-      this.openHordeRaidModal(raid, curr.id);
+      this.openHordeRaidModal(raid, targetPlayer.id);
       return true;
     },
 
@@ -2507,7 +2526,8 @@
       `;
 
       const renderCasualties = () => {
-        const victims = Array.isArray(raid.victims) ? raid.victims : [];
+        const liveRaid = (this.state && Array.isArray(this.state.pendingHordeRaids) && this.state.pendingHordeRaids.find((r) => r.id === raid.id)) || raid;
+        const victims = Array.isArray(liveRaid.victims) ? liveRaid.victims : [];
         if (victims.length === 0) {
           casualties.innerHTML = `<div class="horde-empty-note">🛡️ Every army escaped the horde's path unscathed this time!</div>`;
           return;
@@ -2538,6 +2558,7 @@
 
       const myPending = (raid.victims || []).filter((v) => v.ownerId === viewerId && v.pendingDefense);
       defResult.classList.add('hidden');
+      this._refreshHordeCasualties = renderCasualties;
       renderCasualties();
 
       if (myPending.length > 0 && defPanel) {
@@ -2697,7 +2718,19 @@
           this.updateAllHUD();
 
           if (this.isOnlineMatch) {
-            try { await this.network.pushState(this.state); } catch {}
+            try {
+              if (this.network.submitHordeDefense) {
+                const netRes = await this.network.submitHordeDefense(raid.id, viewerId, mappedScore, false);
+                if (netRes && netRes.state) {
+                  this.state = netRes.state;
+                  this._deferredOnlineState = null;
+                  renderCasualties();
+                  this.updateAllHUD();
+                }
+              } else {
+                await this.network.pushState(this.state);
+              }
+            } catch {}
           }
         };
 
@@ -3385,13 +3418,26 @@
     closeHordeRaidModal() {
       if (!this.hordeModalActive) return;
       this.cleanupHordeDefense();
+      this._refreshHordeCasualties = null;
       this.hordeModalActive = false;
       const modal = document.getElementById('horde-raid-modal');
       if (modal) modal.classList.add('hidden');
       const info = this._activeHordeRaid;
       this._activeHordeRaid = null;
+      if (this._deferredOnlineState) {
+        this.state = this._deferredOnlineState;
+        this._deferredOnlineState = null;
+      }
       if (info && info.raid && this.state && ENGINE.consumeHordeRaid) {
         ENGINE.consumeHordeRaid(this.state, info.raid.id, info.viewerId);
+        if (this.isOnlineMatch && this.network.submitHordeDefense) {
+          this.network.submitHordeDefense(info.raid.id, info.viewerId, null, true).then((netRes) => {
+            if (netRes && netRes.state && !this.hordeModalActive) {
+              this.state = netRes.state;
+              this.updateAllHUD();
+            }
+          }).catch(() => {});
+        }
         this.updateAllHUD();
         if (this.state.winnerId) {
           this.showVictoryModal();
@@ -3401,6 +3447,97 @@
       }
     },
 
+    checkPendingDiplomacy() {
+      if (!this.state || this.state.winnerId || this.recap.active || this.ui.passCurtainFor || this.diplomacyModalActive) return false;
+      const viewerId = this.isOnlineMatch && this.onlineMyPlayerId
+        ? this.onlineMyPlayerId
+        : (ENGINE.getCurrentPlayer(this.state) || {}).id;
+      const viewer = ENGINE.getPlayer(this.state, viewerId);
+      if (!viewer || viewer.isBot || viewer.eliminated) return false;
+
+      const proposals = this.state.truceProposals || [];
+      const incoming = proposals.find((pr) => pr.toId === viewerId);
+      if (incoming) {
+        this.openDiplomacyModal({ kind: 'proposal', proposal: incoming, viewerId });
+        return true;
+      }
+
+      const truces = ENGINE.getPlayerActiveTruces ? ENGINE.getPlayerActiveTruces(this.state, viewerId) : [];
+      const expiring = truces.find((t) => t.turnsRemaining === 1 && !t.willExpire && !(t.renewBy && t.renewBy[viewerId]));
+      if (expiring) {
+        this.openDiplomacyModal({ kind: 'renewal', truce: expiring, viewerId });
+        return true;
+      }
+      return false;
+    },
+
+    openDiplomacyModal(ctx) {
+      const modal = document.getElementById('diplomacy-modal');
+      if (!modal || !this.state) return;
+      this.diplomacyModalActive = true;
+      const titleEl = document.getElementById('dip-title');
+      const pillEl = document.getElementById('dip-faction-pill');
+      const descEl = document.getElementById('dip-desc');
+      const declineBtn = document.getElementById('btn-dip-decline');
+      const acceptBtn = document.getElementById('btn-dip-accept');
+
+      const isRenewal = ctx.kind === 'renewal';
+      const otherId = isRenewal
+        ? (ctx.truce.p1 === ctx.viewerId ? ctx.truce.p2 : ctx.truce.p1)
+        : ctx.proposal.fromId;
+      const other = ENGINE.getPlayer(this.state, otherId);
+      const otherFac = this.getPlayerFaction(other);
+
+      if (titleEl) titleEl.textContent = isRenewal ? '🔄 Renew Diplomatic Truce?' : '🕊️ Incoming Truce Offer';
+      if (pillEl) pillEl.innerHTML = `<span class="sp-swatch" style="background:${otherFac.color}"></span> ${otherFac.emblem} ${this.escapeHtml(other ? other.name : 'Rival')} (${otherFac.name})`;
+      if (descEl) {
+        descEl.innerHTML = isRenewal
+          ? `Your truce with <strong>${this.escapeHtml(other ? other.name : 'Rival')}</strong> expires after this turn. Would you like to renew it for <strong>5 more turns</strong>? (Both factions must agree to renew.)`
+          : `<strong>${this.escapeHtml(other ? other.name : 'Rival')}</strong> offers a <strong>5-turn Diplomatic Truce</strong> with your empire.`;
+      }
+      if (declineBtn) declineBtn.textContent = isRenewal ? '⌛ Let It Expire' : '⚔️ Decline';
+      if (acceptBtn) acceptBtn.textContent = isRenewal ? '🔄 Renew (+5 Turns)' : '🤝 Accept Truce';
+
+      const finish = async (agree) => {
+        this.diplomacyModalActive = false;
+        modal.classList.add('hidden');
+        if (isRenewal) {
+          const res = ENGINE.respondTruceRenewal(this.state, ctx.truce.id, ctx.viewerId, agree);
+          if (res.ok) {
+            this.playSfx(res.status === 'renewed' ? 'gold' : 'tile');
+            this.showToast(
+              res.status === 'renewed'
+                ? `🕊️ Truce renewed with ${other ? other.name : 'Rival'} for 5 more turns!`
+                : res.status === 'waiting'
+                ? `🕊️ Renewal vote recorded — waiting on ${other ? other.name : 'Rival'}.`
+                : `⌛ Truce will expire at the end of this turn.`,
+              res.status === 'renewed' ? 'success' : 'info'
+            );
+          }
+        } else {
+          const res = ENGINE.respondTruceProposal(this.state, ctx.proposal.id, ctx.viewerId, agree);
+          if (res.ok) {
+            this.playSfx(agree ? 'gold' : 'tile');
+            this.showToast(
+              agree
+                ? `🕊️ Truce signed with ${other ? other.name : 'Rival'}! (5 turns · +15% Trade Gold)`
+                : `⚔️ Declined truce offer from ${other ? other.name : 'Rival'}.`,
+              agree ? 'success' : 'info'
+            );
+          }
+        }
+        this.updateAllHUD();
+        if (this.isOnlineMatch) {
+          try { await this.network.pushState(this.state); } catch {}
+        }
+        this.checkPendingEncounters();
+      };
+
+      if (acceptBtn) acceptBtn.onclick = () => finish(true);
+      if (declineBtn) declineBtn.onclick = () => finish(false);
+      modal.classList.remove('hidden');
+    },
+
     checkPendingEncounters() {
       if (!this.supernaturalActive && !this.hordeModalActive && this.checkPendingGeneralDeaths(() => {
         if (this.state && !this.state.winnerId) this.checkPendingEncounters();
@@ -3408,6 +3545,7 @@
       if (this.checkPendingHordeRaids()) return true;
       if (this.checkPendingCaveRolls()) return true;
       if (this.checkPendingSupernatural()) return true;
+      if (this.checkPendingDiplomacy()) return true;
       if (!this.state || this.state.winnerId || this.recap.active || this.ui.passCurtainFor) return false;
       if (!this.state.pendingEncounters || this.state.pendingEncounters.length === 0) return false;
       const curr = ENGINE.getCurrentPlayer(this.state);
@@ -6149,11 +6287,12 @@
         ? `👁️ <strong>SPECTATING</strong> · <span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} ${this.escapeHtml(curr.name)}${currTeamBadge}`
         : `<span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} <strong>${this.escapeHtml(curr.name)}</strong>${currTeamBadge}${curr.isBot ? ' (Bot...)' : ''}`;
 
+      const hasTradeTruce = !isSetup && !isSpec && ENGINE.getPlayerActiveTruces && ENGINE.getPlayerActiveTruces(this.state, viewer.id).length > 0;
       document.getElementById('hud-gold').textContent = isSetup
         ? `🗺️ Pick Starting Sites`
         : isSpec
         ? `👁️ All Fog Removed`
-        : `💰 ${viewer.gold}g (+${viewerIncome}/t)`;
+        : `💰 ${viewer.gold}g (+${viewerIncome}/t${hasTradeTruce ? ' 🕊️+15%' : ''})`;
 
       const canAct = !isSetup && !isSpec && this.isMyTurnToControl();
       const enlistBtn = document.getElementById('btn-enlist');
@@ -6325,7 +6464,14 @@
             })()
           : '';
 
-        const diploTag = isSpec || isOwn ? '' : isAlly ? ' · <span style="color:#38bdf8;font-weight:800;">🤝 Ally</span>' : ' · <span style="color:#f87171;font-weight:800;">⚔️ Enemy</span>';
+        const activeTruce = !isSpec && !isOwn && !isAlly && ENGINE.getActiveTruce ? ENGINE.getActiveTruce(this.state, viewerId, unit.ownerId) : null;
+        const diploTag = isSpec || isOwn
+          ? ''
+          : isAlly
+          ? ' · <span style="color:#38bdf8;font-weight:800;">🤝 Ally</span>'
+          : activeTruce
+          ? ` · <span style="color:#facc15;font-weight:800;">🕊️ Truce (${activeTruce.turnsRemaining}t)</span>`
+          : ' · <span style="color:#f87171;font-weight:800;">⚔️ Enemy</span>';
         const ownerTeam = owner && owner.teamId && DATA.TEAMS ? DATA.TEAMS[String(owner.teamId)] : null;
         const ownerTeamTag = ownerTeam ? ` <span class="team-badge-pill" style="background:${ownerTeam.bg}">${ownerTeam.short}</span>` : '';
         box.innerHTML = `
@@ -6655,6 +6801,10 @@
       const scoreBox = document.getElementById('scores-content');
       const ranked = ENGINE.getRankings(this.state);
       const giantStep = DATA.GIANT_VICTORIES_THRESHOLD || 10;
+      const viewerId = this.isOnlineMatch && this.onlineMyPlayerId ? this.onlineMyPlayerId : this.ui.viewerPlayerId;
+      const viewerP = ENGINE.getPlayer(this.state, viewerId);
+      const canHumanDip = Boolean(viewerP && !viewerP.isBot && !viewerP.eliminated && !this.state.winnerId && !this.state.setupPhase && !this.ui.spectatorMode);
+
       scoreBox.innerHTML = ranked
         .map((r, i) => {
           const p = r.player;
@@ -6666,18 +6816,82 @@
           const giantNote = ` · 🗿 ${livingGiants > 0 ? `${livingGiants} Giant${livingGiants > 1 ? 's' : ''}, ` : ''}${kills % giantStep}/${giantStep} wins`;
           const pTeam = p.teamId && DATA.TEAMS ? DATA.TEAMS[String(p.teamId)] : null;
           const pTeamBadge = pTeam ? `<span class="team-badge-pill" style="background:${pTeam.bg}">${pTeam.short}</span>` : '';
+
+          let dipHtml = '';
+          if (canHumanDip && p.id !== viewerId && !p.eliminated && !ENGINE.areAllies(this.state, viewerId, p.id)) {
+            const truce = ENGINE.getActiveTruce ? ENGINE.getActiveTruce(this.state, viewerId, p.id) : null;
+            const proposals = this.state.truceProposals || [];
+            const incoming = proposals.find((pr) => pr.fromId === p.id && pr.toId === viewerId);
+            const outgoing = proposals.find((pr) => pr.fromId === viewerId && pr.toId === p.id);
+            if (truce) {
+              dipHtml = `<div><span class="truce-badge-pill">🕊️ Truce (${truce.turnsRemaining}t · +15%g)</span>`;
+              if (truce.turnsRemaining === 1 && !truce.willExpire && !(truce.renewBy && truce.renewBy[viewerId])) {
+                dipHtml += ` <button type="button" class="btn btn-gold btn-sm dip-action-btn" data-dip-renew="${truce.id}">🔄 Renew?</button>`;
+              }
+              dipHtml += `</div>`;
+            } else if (incoming) {
+              dipHtml = `<div><button type="button" class="btn btn-gold btn-sm dip-action-btn" data-dip-review="${incoming.id}">🤝 Review Truce</button></div>`;
+            } else if (outgoing) {
+              dipHtml = `<div><span class="truce-badge-pill">⏳ Truce Offered</span></div>`;
+            } else {
+              dipHtml = `<div><button type="button" class="btn btn-secondary btn-sm dip-action-btn" data-dip-offer="${p.id}">🤝 Offer Truce</button></div>`;
+            }
+          }
+
           return `
             <div class="score-row ${p.eliminated ? 'eliminated' : ''}">
               <span class="sp-swatch" style="background:${fac.color}"></span>
               <div class="score-info">
                 <strong>#${i + 1} ${fac.emblem} ${this.escapeHtml(p.name)}${pTeamBadge}</strong>
                 <small>${fac.name} · ${r.livingUnits} Units · ${objs} Sites${giantNote}${jailNote}</small>
+                ${dipHtml}
               </div>
               <div class="score-pts">${p.eliminated ? (p.resigned ? 'RESIGNED' : 'OUT') : r.score + ' pts'}</div>
             </div>
           `;
         })
         .join('');
+
+      scoreBox.querySelectorAll('[data-dip-offer]').forEach((btn) => {
+        btn.onclick = async () => {
+          const targetId = btn.dataset.dipOffer;
+          const targetP = ENGINE.getPlayer(this.state, targetId);
+          const res = ENGINE.offerTruce(this.state, viewerId, targetId);
+          if (!res.ok) {
+            this.playSfx('error');
+            this.showToast(res.error, 'error');
+            return;
+          }
+          if (res.status === 'accepted') {
+            this.playSfx('gold');
+            this.showToast(`🕊️ ${targetP ? targetP.name : 'Faction'} accepted! 5-turn Truce (+15% Trade Gold)!`, 'success');
+          } else if (res.status === 'declined') {
+            this.playSfx('tile');
+            this.showToast(`⚔️ ${targetP ? targetP.name : 'Faction'} declined your truce offer.`, 'info');
+          } else {
+            this.playSfx('select');
+            this.showToast(`🕊️ Truce offered to ${targetP ? targetP.name : 'Faction'}!`, 'info');
+          }
+          this.updateAllHUD();
+          if (this.isOnlineMatch) {
+            try { await this.network.pushState(this.state); } catch {}
+          }
+        };
+      });
+
+      scoreBox.querySelectorAll('[data-dip-review]').forEach((btn) => {
+        btn.onclick = () => {
+          const prop = (this.state.truceProposals || []).find((pr) => pr.id === btn.dataset.dipReview);
+          if (prop) this.openDiplomacyModal({ kind: 'proposal', proposal: prop, viewerId });
+        };
+      });
+
+      scoreBox.querySelectorAll('[data-dip-renew]').forEach((btn) => {
+        btn.onclick = () => {
+          const truce = (this.state.truces || []).find((t) => t.id === btn.dataset.dipRenew);
+          if (truce) this.openDiplomacyModal({ kind: 'renewal', truce, viewerId });
+        };
+      });
     },
 
     updateCombatPreview(tx, ty) {
@@ -7510,9 +7724,21 @@
       document.getElementById('btn-end-spectator').onclick = () => this.endSpectatorGame();
       document.getElementById('btn-resign').onclick = () => this.openResignModal();
       document.getElementById('btn-confirm-resign').onclick = () => this.confirmResign();
-      document.getElementById('btn-rules').onclick = () => {
+      const openGuideTab = () => {
         window.open('realms-of-command-field-guide-v5.html', '_blank', 'noopener,noreferrer');
       };
+      document.getElementById('btn-rules').onclick = openGuideTab;
+      const splashGuideBtn = document.getElementById('btn-splash-guide');
+      if (splashGuideBtn) {
+        splashGuideBtn.onclick = (e) => {
+          e.stopPropagation();
+          openGuideTab();
+        };
+      }
+      const setupGuideBtn = document.getElementById('btn-setup-guide');
+      if (setupGuideBtn) {
+        setupGuideBtn.onclick = openGuideTab;
+      }
 
       document.getElementById('btn-zoom-in').onclick = () => { this.renderer.zoom = Math.min(6.0, this.renderer.zoom * 1.18); };
       document.getElementById('btn-zoom-out').onclick = () => { this.renderer.zoom = Math.max(0.45, this.renderer.zoom * 0.85); };

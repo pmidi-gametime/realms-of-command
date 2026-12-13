@@ -17,7 +17,7 @@
     // Check if our Capital is threatened on Medium/Hard -> recruit Shieldwall!
     if ((isHard || isMed) && player.capitalPos && player.gold >= DATA.CLASSES.shieldwall.cost) {
       const threatNearCap = state.units.some(
-        (e) => e.hp > 0 && !ENGINE.areAllies(state, e.ownerId, player.id) && ENGINE.chebyshev(e.x, e.y, player.capitalPos.x, player.capitalPos.y) <= (isHard ? 3 : 2)
+        (e) => e.hp > 0 && !ENGINE.cannotAttackEachOther(state, e.ownerId, player.id) && ENGINE.chebyshev(e.x, e.y, player.capitalPos.x, player.capitalPos.y) <= (isHard ? 3 : 2)
       );
       const guards = myUnits.filter((u) => u.classId === 'shieldwall').length;
       if (threatNearCap && guards < (isHard ? 2 : 1)) return 'shieldwall';
@@ -151,7 +151,7 @@
           const targets = state.units.filter(
             (e) =>
               e.hp > 0 &&
-              !ENGINE.areAllies(state, e.ownerId, player.id) &&
+              !ENGINE.cannotAttackEachOther(state, e.ownerId, player.id) &&
               !e.inShip &&
               !e.inCave &&
               vis[tileKey(e.x, e.y)] &&
@@ -166,7 +166,7 @@
           const hidden = state.units.find(
             (e) =>
               e.hp > 0 &&
-              !ENGINE.areAllies(state, e.ownerId, player.id) &&
+              !ENGINE.cannotAttackEachOther(state, e.ownerId, player.id) &&
               !e.revealedTo[player.id] &&
               ENGINE.chebyshev(unit.x, unit.y, e.x, e.y) <= 4
           );
@@ -201,7 +201,7 @@
         const objectives = [];
         for (const tk in worldTiles) {
           const t = worldTiles[tk];
-          if (t.objective && !(t.ownerId && ENGINE.areAllies(state, t.ownerId, player.id))) {
+          if (t.objective && !(t.ownerId && ENGINE.cannotAttackEachOther(state, t.ownerId, player.id))) {
             if (wid !== 'overworld' && t.objective === 'tunnel_exit') objectives.push(t);
             else if (wid === 'overworld' && t.objective !== 'cave' && t.objective !== 'tunnel_cave' && t.objective !== 'whirlpool') {
               objectives.push(t);
@@ -209,7 +209,7 @@
           }
         }
         const enemies = state.units.filter(
-          (e) => e.hp > 0 && !ENGINE.areAllies(state, e.ownerId, player.id) && !e.inShip && ENGINE.getUnitWorldId(e) === wid && worldVis[tileKey(e.x, e.y)]
+          (e) => e.hp > 0 && !ENGINE.cannotAttackEachOther(state, e.ownerId, player.id) && !e.inShip && ENGINE.getUnitWorldId(e) === wid && worldVis[tileKey(e.x, e.y)]
         );
         const homeCap = wid === 'overworld' ? ENGINE.getPrimaryCapitalTile(state, player.id) : null;
 
@@ -223,7 +223,7 @@
             if (wid === 'overworld' && unit.needsUnderwearChange && (tile.objective === 'village' || tile.objective === 'capital')) {
               score += 520;
             }
-            if (tile.objective && !(tile.ownerId && ENGINE.areAllies(state, tile.ownerId, player.id))) {
+            if (tile.objective && !(tile.ownerId && ENGINE.cannotAttackEachOther(state, tile.ownerId, player.id))) {
               score += tile.objective === 'capital'
                 ? 600
                 : tile.objective === 'native_camp'
@@ -366,7 +366,7 @@
           const nearbyHidden = state.units.some(
             (e) =>
               e.hp > 0 &&
-              !ENGINE.areAllies(state, e.ownerId, player.id) &&
+              !ENGINE.cannotAttackEachOther(state, e.ownerId, player.id) &&
               !e.revealedTo[player.id] &&
               ENGINE.chebyshev(unit.x, unit.y, e.x, e.y) <= 1 + ENGINE.getUnitStats(state, unit).infiltration
           );
@@ -375,6 +375,24 @@
             actionsTaken.push('spy');
           }
         }
+      }
+    }
+
+    // Priority F: Bot Diplomacy — renew expiring truces or occasionally offer a truce (respects 5-turn declined cooldown)
+    if (ENGINE.getPlayerActiveTruces && ENGINE.respondTruceRenewal) {
+      const myTruces = ENGINE.getPlayerActiveTruces(state, player.id);
+      for (const tr of myTruces) {
+        if (tr.turnsRemaining === 1 && !(tr.renewBy && tr.renewBy[player.id])) {
+          ENGINE.respondTruceRenewal(state, tr.id, player.id, Math.random() < 0.65);
+        }
+      }
+    }
+    if (state.turn >= 2 && ENGINE.canOfferTruce && ENGINE.offerTruce && Math.random() < 0.18) {
+      const candidates = state.players.filter((other) => !other.eliminated && other.id !== player.id && ENGINE.canOfferTruce(state, player.id, other.id).ok);
+      if (candidates.length > 0) {
+        const pick = candidates[Math.floor(Math.random() * candidates.length)];
+        ENGINE.offerTruce(state, player.id, pick.id);
+        actionsTaken.push('offer_truce');
       }
     }
 

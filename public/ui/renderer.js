@@ -2491,6 +2491,7 @@
       const isOwn = unit.ownerId === viewerId;
       const isAlly = !isOwn && Boolean(ENGINE.areAllies && ENGINE.areAllies(state, unit.ownerId, viewerId));
       const isFriendly = isOwn || isAlly;
+      const isTruce = !isFriendly && Boolean(ENGINE.haveTruce && ENGINE.haveTruce(state, unit.ownerId, viewerId));
       const isGiant = Boolean(unit.isGiant);
       const isRevealed = Boolean(isSpectator) || isFriendly || Boolean(unit.revealedTo[viewerId]) || Boolean(unit.alwaysRevealed) || isGiant;
       const s = this.zoom;
@@ -2514,14 +2515,14 @@
       ctx.ellipse(cx, cy + (isGiant ? 5 : 4) * s, hw * (isGiant ? 0.56 : 0.36), hh * (isGiant ? 0.50 : 0.34), 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Clear Overworld Diplomatic Ring (Emerald = Own, Sky Blue = Allied Teammate, Crimson = Enemy)
+      // Clear Overworld Diplomatic Ring (Emerald = Friendly/Allied, Gold = Truce, Crimson = Enemy)
       if (!isSpectator) {
-        ctx.strokeStyle = isOwn
-          ? 'rgba(74, 222, 128, 0.72)'
-          : isAlly
-          ? 'rgba(56, 189, 248, 0.90)'
+        ctx.strokeStyle = isFriendly
+          ? 'rgba(74, 222, 128, 0.78)'
+          : isTruce
+          ? 'rgba(250, 204, 21, 0.88)'
           : 'rgba(248, 113, 113, 0.85)';
-        ctx.lineWidth = (isAlly ? 2.4 : 1.9) * s;
+        ctx.lineWidth = (isFriendly || isTruce ? 2.0 : 1.9) * s;
         ctx.beginPath();
         ctx.ellipse(cx, cy + (isGiant ? 4.5 : 3.5) * s, hw * (isGiant ? 0.60 : 0.42), hh * (isGiant ? 0.54 : 0.40), 0, 0, Math.PI * 2);
         ctx.stroke();
@@ -2664,12 +2665,19 @@
       ctx.fillStyle = 'rgba(10, 14, 20, 0.88)';
       ctx.fillRect(bx - 1.2 * s, by - 1.2 * s, barW + 2.4 * s, barH + 2.4 * s);
       if (!isSpectator) {
-        ctx.strokeStyle = isOwn ? '#4ade80' : isAlly ? '#38bdf8' : '#f87171';
+        ctx.strokeStyle = isFriendly ? '#4ade80' : isTruce ? '#facc15' : '#f87171';
         ctx.lineWidth = 1.1 * s;
         ctx.strokeRect(bx - 1.2 * s, by - 1.2 * s, barW + 2.4 * s, barH + 2.4 * s);
       }
       ctx.fillStyle = hpRatio > 0.5 ? '#22c55e' : hpRatio > 0.25 ? '#f59e0b' : '#ef4444';
       ctx.fillRect(bx, by, barW * hpRatio, barH);
+
+      if (isTruce && !isSpectator) {
+        ctx.font = `${Math.max(9, Math.round(10 * s))}px sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🕊️', bx + barW + 3 * s, by + barH * 0.5);
+      }
 
       // Compact Team Badge pill (T1/T2/T3) to the left of the HP bar when teams are active
       if (owner && owner.teamId) {
@@ -2908,38 +2916,38 @@
         ctx.quadraticCurveTo(x + 10 * s, headY - 6 * s, x + 8 * s, headY - 11 * s);
         ctx.stroke();
       } else if (id === 'romans') {
-        // Roman bronze galea with crimson plume crest
+        // Roman bronze galea with faction-colored plume crest
         ctx.fillStyle = '#d97706';
         ctx.beginPath();
         ctx.arc(x, headY - 1 * s, 6 * s, Math.PI, 0);
         ctx.fill();
-        ctx.fillStyle = '#dc2626';
+        ctx.fillStyle = faction.color;
         ctx.beginPath();
         ctx.ellipse(x, headY - 8 * s, 6.5 * s, 3 * s, 0, Math.PI, 0);
         ctx.fill();
       } else if (id === 'greeks') {
-        // Corinthian bronze helm + sweeping blue-white crest
+        // Corinthian bronze helm + sweeping faction-colored crest
         ctx.fillStyle = '#eab308';
         ctx.beginPath();
         ctx.arc(x, headY - 1 * s, 6 * s, Math.PI, 0);
         ctx.fill();
-        ctx.fillStyle = '#38bdf8';
+        ctx.fillStyle = faction.colorLight;
         ctx.beginPath();
         ctx.moveTo(x - 2 * s, headY - 6 * s);
         ctx.quadraticCurveTo(x + 2 * s, headY - 13 * s, x + 8 * s, headY - 6 * s);
         ctx.closePath();
         ctx.fill();
       } else if (id === 'saxons') {
-        // Iron helm with golden brow band
+        // Iron helm with faction-colored brow band
         ctx.fillStyle = '#64748b';
         ctx.beginPath();
         ctx.arc(x, headY - 1 * s, 6 * s, Math.PI, 0);
         ctx.fill();
-        ctx.fillStyle = '#f59e0b';
+        ctx.fillStyle = faction.colorLight;
         ctx.fillRect(x - 6 * s, headY - 2.5 * s, 12 * s, 2 * s);
       } else if (id === 'druids') {
-        // Emerald hood + miniature antler crown
-        ctx.fillStyle = '#15803d';
+        // Faction-colored hood + miniature antler crown
+        ctx.fillStyle = faction.colorDark;
         ctx.beginPath();
         ctx.arc(x, headY - 1 * s, 6.5 * s, Math.PI, 0);
         ctx.fill();
@@ -2952,8 +2960,8 @@
         ctx.lineTo(x + 7 * s, headY - 12 * s);
         ctx.stroke();
       } else if (id === 'puebloans') {
-        // Turquoise headband + twin red-tip feathers
-        ctx.fillStyle = '#14b8a6';
+        // Faction-colored headband + twin red-tip feathers
+        ctx.fillStyle = faction.colorLight;
         ctx.fillRect(x - 6 * s, headY - 4 * s, 12 * s, 2.5 * s);
         ctx.strokeStyle = '#f97316';
         ctx.lineWidth = 2 * s;
@@ -3009,11 +3017,11 @@
         ctx.fill();
         ctx.fillStyle = '#1e293b';
         ctx.fillRect(cx - 6 * s * ws, cy - 10 * s, 12 * s * ws, 2.2 * s);
-        ctx.fillStyle = '#f59e0b';
+        ctx.fillStyle = faction.colorLight;
         ctx.fillRect(cx - 1.8 * s, cy - 10.3 * s, 3.6 * s, 2.8 * s);
       } else if (id === 'druids') {
-        // Draped emerald leaf shoulder mantle + glowing jade clasp
-        ctx.fillStyle = '#166534';
+        // Draped faction-colored leaf shoulder mantle + glowing clasp
+        ctx.fillStyle = faction.colorDark;
         ctx.beginPath();
         ctx.moveTo(cx - 8.5 * s * ws, cy - 20 * s);
         ctx.quadraticCurveTo(cx, cy - 14 * s, cx + 8.5 * s * ws, cy - 20 * s);
@@ -3021,7 +3029,7 @@
         ctx.lineTo(cx - 6 * s * ws, cy - 22.5 * s);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = '#4ade80';
+        ctx.fillStyle = faction.colorLight;
         ctx.beginPath();
         ctx.arc(cx, cy - 18 * s, 1.8 * s, 0, Math.PI * 2);
         ctx.fill();
@@ -3131,11 +3139,11 @@
         ctx.beginPath();
         ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = isElite ? '#86efac' : '#22c55e';
+        ctx.strokeStyle = isElite ? '#86efac' : faction.color;
         ctx.lineWidth = (isTower ? 2.2 : 1.6) * s;
         ctx.stroke();
-        // Glowing emerald Celtic spiral/rune core
-        ctx.strokeStyle = '#4ade80';
+        // Glowing Celtic spiral/rune core
+        ctx.strokeStyle = faction.colorLight;
         ctx.lineWidth = 1.4 * s;
         ctx.beginPath();
         ctx.arc(sx, sy, rx * 0.45, 0, Math.PI * 1.65);
@@ -3145,7 +3153,7 @@
         ctx.arc(sx, sy, 1.8 * s, 0, Math.PI * 2);
         ctx.fill();
       } else if (id === 'puebloans') {
-        // Sunburst Woven Round Shield with turquoise ring & hanging crimson feathers
+        // Sunburst Woven Round Shield with faction-colored fill & rim
         const sx = isTower ? cx - 3 * s : cx - 9.5 * s;
         const sy = isTower ? cy - 13.0 * s : cy - 13.5 * s;
         const r = isTower ? 10.4 * s : (isElite ? 7.5 * s : 6.7 * s);
@@ -3158,11 +3166,11 @@
           ctx.lineTo(sx + r * dx * 1.15, sy + r + 4.2 * s);
           ctx.stroke();
         }
-        ctx.fillStyle = '#f59e0b';
+        ctx.fillStyle = faction.color;
         ctx.beginPath();
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = '#14b8a6';
+        ctx.strokeStyle = faction.colorLight;
         ctx.lineWidth = (isTower ? 2.4 : 1.8) * s;
         ctx.stroke();
         ctx.fillStyle = faction.color;

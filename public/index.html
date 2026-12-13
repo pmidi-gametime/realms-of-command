@@ -157,10 +157,16 @@
       <p class="splash-tagline">Expand the Frontier · Command Your Legions · Protect the Crown</p>
 
       <div class="splash-cta-wrap">
-        <button id="btn-splash-enter" class="btn-royal-cta" type="button">
-          <span class="cta-emblem">⚔️</span>
-          <span>Enter War Council</span>
-        </button>
+        <div class="splash-cta-row">
+          <button id="btn-splash-enter" class="btn-royal-cta" type="button">
+            <span class="cta-emblem">⚔️</span>
+            <span>Enter War Council</span>
+          </button>
+          <button id="btn-splash-guide" class="btn-splash-guide" type="button" title="Open Field Guide in a new tab">
+            <span>📖</span>
+            <span>Field Guide</span>
+          </button>
+        </div>
         <div class="splash-hint">Press Enter or Click to Begin</div>
       </div>
     </div>
@@ -200,6 +206,7 @@
         </div>
 
         <div class="hr-header-controls">
+          <button id="btn-setup-guide" class="hr-pill-btn" type="button" title="Open Field Guide in a new tab">📖 Guide</button>
           <button id="btn-hero-pure-art" class="hr-pill-btn" type="button" title="Hide overlays to admire the full faction painting">🖼️ Pure Art View</button>
           <button id="btn-back-splash" class="hr-pill-btn" type="button" title="Return to Title Screen">✦ Title</button>
         </div>
@@ -1266,6 +1273,27 @@
     <div class="audio-pop-row">
       <span class="audio-pop-label">⚔️ SFX</span>
       <button id="btn-audio-sfx-toggle" class="audio-toggle-pill is-on" type="button">ON</button>
+    </div>
+  </div>
+
+  <!-- DIPLOMATIC TRUCE / RENEWAL MODAL -->
+  <div id="diplomacy-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dip-title">
+    <div class="modal-card" style="max-width: 520px;">
+      <div class="modal-head">
+        <h2 id="dip-title">🕊️ Diplomatic Truce</h2>
+      </div>
+      <div class="modal-body" style="padding: 18px 22px;">
+        <div id="dip-faction-pill" style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-weight:800;font-size:13px;background:rgba(250,204,21,0.14);border:1px solid rgba(250,204,21,0.45);color:#fef08a;margin-bottom:12px;"></div>
+        <p id="dip-desc" style="margin:0 0 12px;font-size:14px;line-height:1.5;color:#e2e8f0;"></p>
+        <div id="dip-terms" style="padding:10px 14px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(250,204,21,0.3);font-size:13px;color:#fde68a;line-height:1.45;">
+          🕊️ <strong>5 Turns of Peace</strong> — Neither faction can attack, sabotage, or capture each other's settlements.<br/>
+          💰 <strong>+15% Trade Bonus</strong> — Both factions earn +15% Gold income while the truce holds.
+        </div>
+      </div>
+      <div class="modal-foot" style="display:flex;justify-content:flex-end;gap:10px;padding:12px 22px 18px;">
+        <button id="btn-dip-decline" class="btn btn-secondary" type="button">⚔️ Decline</button>
+        <button id="btn-dip-accept" class="btn btn-gold" type="button">🤝 Accept Truce</button>
+      </div>
     </div>
   </div>
 

@@ -2,6 +2,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const ENGINE = require('../public/engine/gameEngine.js');
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -125,8 +126,8 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Room routes: /api/rooms/:code, /api/rooms/:code/state, /api/rooms/:code/events
-  const roomMatch = pathname.match(/^\/api\/rooms\/([A-Za-z0-9_-]{2,16})(?:\/(state|events))?$/);
+  // Room routes: /api/rooms/:code, /api/rooms/:code/state, /api/rooms/:code/events, /api/rooms/:code/horde-defense
+  const roomMatch = pathname.match(/^\/api\/rooms\/([A-Za-z0-9_-]{2,16})(?:\/(state|events|horde-defense))?$/);
   if (roomMatch) {
     const code = roomMatch[1].toUpperCase();
     const sub = roomMatch[2];
@@ -144,6 +145,28 @@ const server = http.createServer(async (req, res) => {
         const record = writeRoom(code, body.state);
         broadcastRoom(code, record);
         return sendJson(res, 200, { ok: true, updatedAt: record.updatedAt });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+
+    if (req.method === 'POST' && sub === 'horde-defense') {
+      try {
+        const body = await readJsonBody(req);
+        const record = readRoom(code);
+        if (!record || !record.state) return sendJson(res, 404, { error: 'Room not found' });
+        const { raidId, playerId, mashCount, consume } = body || {};
+        if (!raidId || !playerId) return sendJson(res, 400, { error: 'Missing raidId or playerId' });
+        let result = null;
+        if (mashCount !== undefined && mashCount !== null) {
+          result = ENGINE.resolveHordeDefense(record.state, raidId, playerId, mashCount);
+        }
+        if (consume) {
+          ENGINE.consumeHordeRaid(record.state, raidId, playerId);
+        }
+        const updated = writeRoom(code, record.state);
+        broadcastRoom(code, updated);
+        return sendJson(res, 200, { ok: true, result, state: updated.state, updatedAt: updated.updatedAt });
       } catch (err) {
         return sendJson(res, 400, { error: err.message });
       }

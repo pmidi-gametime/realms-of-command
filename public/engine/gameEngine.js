@@ -185,6 +185,9 @@
       const obj = DATA.OBJECTIVES[t.objective];
       if (obj && obj.income) income += obj.income;
     }
+    if (getPlayerActiveTruces(state, playerId).length > 0) {
+      income += Math.max(1, Math.round(income * 0.15));
+    }
     return income;
   }
 
@@ -676,7 +679,7 @@
     ) {
       return null;
     }
-    if (tile.ownerId && areAllies(state, tile.ownerId, unit.ownerId)) return null;
+    if (tile.ownerId && cannotAttackEachOther(state, tile.ownerId, unit.ownerId)) return null;
 
     const player = getPlayer(state, unit.ownerId);
     const obj = DATA.OBJECTIVES[tile.objective];
@@ -1287,7 +1290,7 @@
     const targets = state.units.filter(
       (u) =>
         u.hp > 0 &&
-        !areAllies(state, u.ownerId, unit.ownerId) &&
+        !cannotAttackEachOther(state, u.ownerId, unit.ownerId) &&
         !u.inCave &&
         getUnitWorldId(u) === 'overworld' &&
         tileSet.has(tileKey(u.x, u.y))
@@ -1392,7 +1395,7 @@
     if (dist < 1 || dist > maxRange) return { ok: false, error: `Target must be within ${maxRange} tiles` };
 
     const target = getUnitAt(state, targetX, targetY, wid);
-    if (!target || areAllies(state, target.ownerId, unit.ownerId) || target.inCave) {
+    if (!target || cannotAttackEachOther(state, target.ownerId, unit.ownerId) || target.inCave) {
       return { ok: false, error: 'Select a visible enemy platoon' };
     }
     const vis = getWorldVisible(state, unit.ownerId, wid);
@@ -1966,7 +1969,7 @@
 
   function canAttackTarget(state, attacker, defender) {
     if (!attacker || !defender || attacker.hp <= 0 || defender.hp <= 0) return false;
-    if (areAllies(state, attacker.ownerId, defender.ownerId)) return false;
+    if (cannotAttackEachOther(state, attacker.ownerId, defender.ownerId)) return false;
     if (attacker.hasActed) return false;
     if (attacker.needsUnderwearChange) return false;
     // No water combat or attacking units locked underground in a Gold Cave!
@@ -2329,7 +2332,7 @@
     return state.units.filter(
       (e) =>
         e.hp > 0 &&
-        !areAllies(state, e.ownerId, unit.ownerId) &&
+        !cannotAttackEachOther(state, e.ownerId, unit.ownerId) &&
         !e.inShip &&
         !e.inCave &&
         getUnitWorldId(e) === wid &&
@@ -2453,7 +2456,7 @@
     const gPlayer = getPlayer(state, unit.ownerId);
     if (power.active === 'thunderbolt') {
       const target = getUnitAt(state, targetX, targetY, wid);
-      if (!target || areAllies(state, target.ownerId, unit.ownerId) || target.inShip || target.inCave) {
+      if (!target || cannotAttackEachOther(state, target.ownerId, unit.ownerId) || target.inShip || target.inCave) {
         return { ok: false, error: 'Select a visible enemy platoon on land' };
       }
       const vis = getWorldVisible(state, unit.ownerId, wid);
@@ -3757,7 +3760,7 @@
       const trySmashAdjacent = () => {
         if (giant.hasActed || giant.hp <= 0 || state.winnerId) return false;
         const adjEnemies = state.units
-          .filter((e) => e.hp > 0 && !e.inCave && !e.inShip && !areAllies(state, e.ownerId, playerId) && chebyshev(giant.x, giant.y, e.x, e.y) <= 1)
+          .filter((e) => e.hp > 0 && !e.inCave && !e.inShip && !cannotAttackEachOther(state, e.ownerId, playerId) && chebyshev(giant.x, giant.y, e.x, e.y) <= 1)
           .sort((a, b) => a.hp - b.hp);
         for (const enemy of adjEnemies) {
           if (canAttackTarget(state, giant, enemy)) {
@@ -3832,7 +3835,7 @@
               e.hp > 0 &&
               !e.inCave &&
               !e.inShip &&
-              !areAllies(state, e.ownerId, playerId) &&
+              !cannotAttackEachOther(state, e.ownerId, playerId) &&
               vis[tileKey(e.x, e.y)] &&
               (chebyshev(home.x, home.y, e.x, e.y) <= patrolRadius + 1 || chebyshev(giant.x, giant.y, e.x, e.y) <= patrolRadius)
           )
@@ -4022,6 +4025,26 @@
         lane: i,
         delay: (i % 3) * 0.06 + nextRng(state) * 0.05,
       });
+    }
+
+    // Guarantee every living human with active land units has at least one unit caught in the raid so all humans defend individually
+    for (const p of state.players) {
+      if (!p || p.isBot || p.eliminated) continue;
+      const pUnits = activeLandUnits.filter((u) => u.ownerId === p.id && u.hp > 0);
+      if (pUnits.length === 0) continue;
+      if (pUnits.some((u) => (hitCountByUnit[u.id] || 0) > 0)) continue;
+      const nonKings = pUnits.filter((u) => !u.isKing);
+      const pool = nonKings.length > 0 ? nonKings : pUnits;
+      let closest = pool[0];
+      let bestDist = Infinity;
+      for (const u of pool) {
+        const d = Math.hypot(u.x - anchorX, u.y - anchorY);
+        if (d < bestDist) {
+          bestDist = d;
+          closest = u;
+        }
+      }
+      if (closest) hitCountByUnit[closest.id] = 1;
     }
 
     // Apply moderate blitz damage to every contacted unit:
@@ -4300,6 +4323,7 @@
     let hordeRaid = null;
     if (wrapped) {
       state.turn += 1;
+      tickTrucesOnRoundEnd(state);
       eruptions = processVolcanoEruptions(state);
       if (state.nextSupernaturalTurn && state.turn >= state.nextSupernaturalTurn) {
         supernaturalEvent = triggerSupernaturalEvent(state);
@@ -4554,6 +4578,10 @@
       supernaturalSeq: 0,
       hordeSeq: 0,
       caveRollSeq: 0,
+      truceSeq: 0,
+      truces: [],
+      truceProposals: [],
+      truceBotCooldowns: {},
       nextSupernaturalTurn: 2,
       nextHordeTurn: 4,
       bounds: { minX: 0, maxX: 0, minY: 0, maxY: 0 },
@@ -4763,14 +4791,199 @@
     return !areAllies(state, pA, pB);
   }
 
+  function trucePairKey(idA, idB) {
+    return String(idA) < String(idB) ? `${idA}|${idB}` : `${idB}|${idA}`;
+  }
+
+  function getActiveTruce(state, idA, idB) {
+    if (!state || !Array.isArray(state.truces) || !idA || !idB || idA === idB) return null;
+    const pk = trucePairKey(idA, idB);
+    return state.truces.find((t) => t && t.turnsRemaining > 0 && t.pairKey === pk) || null;
+  }
+
+  function haveTruce(state, idA, idB) {
+    return Boolean(getActiveTruce(state, idA, idB));
+  }
+
+  function getPlayerActiveTruces(state, playerId) {
+    if (!state || !Array.isArray(state.truces) || !playerId) return [];
+    return state.truces.filter((t) => t && t.turnsRemaining > 0 && (t.p1 === playerId || t.p2 === playerId));
+  }
+
+  function cannotAttackEachOther(state, idA, idB) {
+    return areAllies(state, idA, idB) || haveTruce(state, idA, idB);
+  }
+
+  function evaluateBotTruceDecision(state, botPlayer, otherPlayer) {
+    if (!state || !botPlayer || !otherPlayer) return false;
+    const alive = state.players.filter((p) => !p.eliminated);
+    const botUnits = state.units.filter((u) => u.hp > 0 && u.ownerId === botPlayer.id).length;
+    const otherUnits = state.units.filter((u) => u.hp > 0 && u.ownerId === otherPlayer.id).length;
+    let chance = alive.length >= 3 ? 0.6 : 0.3;
+    if (botUnits < otherUnits) chance += 0.15;
+    if (botUnits > otherUnits + 2 && alive.length <= 2) chance -= 0.25;
+    return nextRng(state) < Math.max(0.1, Math.min(0.85, chance));
+  }
+
+  function canOfferTruce(state, fromId, toId) {
+    if (!state || state.setupPhase || state.winnerId) return { ok: false, reason: 'Match not active' };
+    const fromP = getPlayer(state, fromId);
+    const toP = getPlayer(state, toId);
+    if (!fromP || !toP || fromP.eliminated || toP.eliminated) return { ok: false, reason: 'Invalid faction' };
+    if (fromId === toId) return { ok: false, reason: 'Cannot offer truce to yourself' };
+    if (areAllies(state, fromId, toId)) return { ok: false, reason: 'Already allied teammates' };
+    if (haveTruce(state, fromId, toId)) return { ok: false, reason: 'Truce already active' };
+    const proposals = state.truceProposals || [];
+    const pk = trucePairKey(fromId, toId);
+    if (proposals.some((pr) => trucePairKey(pr.fromId, pr.toId) === pk)) {
+      return { ok: false, reason: 'Truce offer already pending' };
+    }
+    if (fromP.isBot) {
+      const cdKey = `${fromId}|${toId}`;
+      const cdTurn = (state.truceBotCooldowns && state.truceBotCooldowns[cdKey]) || 0;
+      if (state.turn < cdTurn) {
+        return { ok: false, reason: `Bot truce cooldown (${cdTurn - state.turn}t remaining)` };
+      }
+    }
+    return { ok: true };
+  }
+
+  function createTruceRecord(state, idA, idB) {
+    if (!Array.isArray(state.truces)) state.truces = [];
+    if (typeof state.truceSeq !== 'number') state.truceSeq = 0;
+    const pA = getPlayer(state, idA);
+    const pB = getPlayer(state, idB);
+    const truce = {
+      id: `truce_${++state.truceSeq}`,
+      pairKey: trucePairKey(idA, idB),
+      p1: idA,
+      p2: idB,
+      turnsRemaining: 5,
+      startedTurn: state.turn || 1,
+      renewBy: {},
+      willExpire: false,
+    };
+    state.truces.push(truce);
+    addLog(state, `🕊️ TRUCE SIGNED! ${pA ? pA.name : idA} & ${pB ? pB.name : idB} agreed to 5 turns of peace (+15% Trade Gold)!`, 'objective');
+    return truce;
+  }
+
+  function offerTruce(state, fromId, toId) {
+    const chk = canOfferTruce(state, fromId, toId);
+    if (!chk.ok) return { ok: false, error: chk.reason };
+    const fromP = getPlayer(state, fromId);
+    const toP = getPlayer(state, toId);
+    if (toP.isBot) {
+      const accepted = evaluateBotTruceDecision(state, toP, fromP);
+      if (accepted) {
+        const truce = createTruceRecord(state, fromId, toId);
+        return { ok: true, status: 'accepted', truce };
+      }
+      addLog(state, `⚔️ ${toP.name} declined ${fromP.name}'s truce offer.`, 'objective');
+      return { ok: true, status: 'declined' };
+    }
+    if (!Array.isArray(state.truceProposals)) state.truceProposals = [];
+    if (typeof state.truceSeq !== 'number') state.truceSeq = 0;
+    const proposal = {
+      id: `prop_${++state.truceSeq}`,
+      fromId,
+      toId,
+      createdTurn: state.turn || 1,
+    };
+    state.truceProposals.push(proposal);
+    addLog(state, `🕊️ ${fromP.name} offered a 5-turn Diplomatic Truce to ${toP.name}!`, 'objective');
+    return { ok: true, status: 'pending', proposal };
+  }
+
+  function respondTruceProposal(state, proposalId, playerId, accept) {
+    if (!state || !Array.isArray(state.truceProposals)) return { ok: false, error: 'Proposal not found' };
+    const idx = state.truceProposals.findIndex((p) => p.id === proposalId);
+    if (idx === -1) return { ok: false, error: 'Proposal not found' };
+    const prop = state.truceProposals[idx];
+    if (prop.toId !== playerId) return { ok: false, error: 'Not your proposal to answer' };
+    state.truceProposals.splice(idx, 1);
+
+    const fromP = getPlayer(state, prop.fromId);
+    const toP = getPlayer(state, prop.toId);
+    if (accept) {
+      const truce = createTruceRecord(state, prop.fromId, prop.toId);
+      return { ok: true, status: 'accepted', truce };
+    }
+    if (fromP && fromP.isBot) {
+      if (!state.truceBotCooldowns) state.truceBotCooldowns = {};
+      state.truceBotCooldowns[`${prop.fromId}|${prop.toId}`] = (state.turn || 1) + 5;
+    }
+    addLog(state, `⚔️ ${toP ? toP.name : playerId} declined ${fromP ? fromP.name : prop.fromId}'s truce offer.`, 'objective');
+    return { ok: true, status: 'declined' };
+  }
+
+  function respondTruceRenewal(state, truceId, playerId, renew) {
+    if (!state || !Array.isArray(state.truces)) return { ok: false, error: 'Truce not found' };
+    const truce = state.truces.find((t) => t.id === truceId);
+    if (!truce || truce.turnsRemaining !== 1) return { ok: false, error: 'Truce is not on its final turn' };
+    if (truce.p1 !== playerId && truce.p2 !== playerId) return { ok: false, error: 'Not a party to this truce' };
+
+    if (!truce.renewBy) truce.renewBy = {};
+    truce.renewBy[playerId] = renew ? 'renew' : 'expire';
+
+    const otherId = truce.p1 === playerId ? truce.p2 : truce.p1;
+    const pSelf = getPlayer(state, playerId);
+    const pOther = getPlayer(state, otherId);
+    if (pOther && pOther.isBot && !truce.renewBy[otherId]) {
+      const botRenew = evaluateBotTruceDecision(state, pOther, pSelf);
+      truce.renewBy[otherId] = botRenew ? 'renew' : 'expire';
+    }
+
+    const d1 = truce.renewBy[truce.p1];
+    const d2 = truce.renewBy[truce.p2];
+    if (d1 === 'renew' && d2 === 'renew') {
+      truce.turnsRemaining += 5;
+      truce.renewBy = {};
+      truce.willExpire = false;
+      addLog(state, `🕊️ TRUCE RENEWED! ${pSelf ? pSelf.name : playerId} & ${pOther ? pOther.name : otherId} extended peace by 5 more turns!`, 'objective');
+      return { ok: true, status: 'renewed', truce };
+    }
+    if (d1 === 'expire' || d2 === 'expire') {
+      truce.willExpire = true;
+      addLog(state, `⚔️ ${pSelf ? pSelf.name : playerId} & ${pOther ? pOther.name : otherId}'s truce will expire at the end of this turn.`, 'objective');
+      return { ok: true, status: 'expiring', truce };
+    }
+    return { ok: true, status: 'waiting', truce };
+  }
+
+  function tickTrucesOnRoundEnd(state) {
+    if (!state) return;
+    if (Array.isArray(state.truceProposals)) {
+      state.truceProposals = state.truceProposals.filter((pr) => {
+        const a = getPlayer(state, pr.fromId);
+        const b = getPlayer(state, pr.toId);
+        return a && b && !a.eliminated && !b.eliminated;
+      });
+    }
+    if (!Array.isArray(state.truces)) return;
+    const kept = [];
+    for (const t of state.truces) {
+      const a = getPlayer(state, t.p1);
+      const b = getPlayer(state, t.p2);
+      if (!a || !b || a.eliminated || b.eliminated) continue;
+      t.turnsRemaining -= 1;
+      if (t.turnsRemaining > 0) {
+        kept.push(t);
+      } else {
+        addLog(state, `⌛ Diplomatic truce between ${a.name} & ${b.name} has expired.`, 'objective');
+      }
+    }
+    state.truces = kept;
+  }
+
   function assignPlayerPalettes(players) {
     if (!Array.isArray(players) || players.length === 0) return;
     const altPool = Array.isArray(DATA.PLAYER_ALT_PALETTES) && DATA.PLAYER_ALT_PALETTES.length
       ? DATA.PLAYER_ALT_PALETTES
       : [
-          { color: '#0891b2', colorLight: '#38bdf8', colorDark: '#164e63' },
           { color: '#7c3aed', colorLight: '#a78bfa', colorDark: '#4c1d95' },
           { color: '#db2777', colorLight: '#f472b6', colorDark: '#831843' },
+          { color: '#0891b2', colorLight: '#38bdf8', colorDark: '#164e63' },
           { color: '#65a30d', colorLight: '#a3e635', colorDark: '#365314' },
           { color: '#4338ca', colorLight: '#818cf8', colorDark: '#1e1b4b' },
           { color: '#0d9488', colorLight: '#2dd4bf', colorDark: '#134e4a' },
@@ -4834,6 +5047,14 @@
     getPlayer,
     areAllies,
     areEnemies,
+    getActiveTruce,
+    haveTruce,
+    getPlayerActiveTruces,
+    cannotAttackEachOther,
+    canOfferTruce,
+    offerTruce,
+    respondTruceProposal,
+    respondTruceRenewal,
     getPlayerFactionTheme,
     getCurrentPlayer,
     getUnit,

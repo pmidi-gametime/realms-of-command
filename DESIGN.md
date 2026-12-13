@@ -97,7 +97,9 @@ Every faction has 4–6 unique **Supreme General Powers** granting an **army-wid
 - **Middle Commission Row**: General Name input (`🎲` randomizer) and Deploy Location selector.
 - **Bottom Doctrine Cards**: 2-column grid (3-column `.is-six` for Greeks), each showing an emerald **Army-Wide Buff** tile and an amber **Signature Power** tile.
 
-### Overworld Overhead Unit Actions (`#unit-map-actions`)
+### Overworld Overhead Unit Actions, Diplomatic Visuals & Field Guide (`#unit-map-actions`)
+- **Field Guide (`realms-of-command-field-guide-v5.html`)**: Opened in a new browser tab from the Title Screen (`#btn-splash-guide`), War Council header (`#btn-setup-guide`), and in-game top HUD (`#btn-rules`).
+- **Distinct Mirror-Match Palettes & Diplomatic Indicators**: Duplicate factions (including same-team mirror matches) receive distinct high-contrast palettes from `DATA.PLAYER_ALT_PALETTES` via `ENGINE.getPlayerFactionTheme(state, player)` across unit sprites, shields, headgear, territory borders, and UI swatches. On the overworld, units display diplomatic ground rings and HP bar outlines (**Emerald** = Friendly/Allied, **Gold** + `🕊️` = Diplomatic Truce, **Crimson** = Enemy), plus compact `T1`/`T2`/`T3` team badges.
 - Clicking a controllable unit floats a compact circular icon toolbar **directly above that unit's head** on the map (hidden whenever no unit is selected or during cutscenes/pass-curtain/spectator mode):
   - `☀️` Surface from Underworld, `⛺` Recover Full HP, `🛡️` Enlist at Base, `👑` Craft General at Base, `⛏️` Enter Gold Cave, `🕵️` Spy Recon, `💣` Sabotage, `➕` Heal Ally, Trial Powers (`⚡`/`🔱`), `💀` Stygian Drain `4×4`, General Active God/Faction Powers, and `🗿` Guardian Giant Reassign site popover.
 - The sidebar Inspector displays unit stats, HP, buffs/debuffs, and terrain info without duplicating unit power buttons.
@@ -127,7 +129,11 @@ All modals and `16:9` event artwork frames are scaled up to occupy generous scre
 - **Boss Trials** (`titan` on Mount Olympus → *Wrath of Zeus*; `kraken` in Whirlpool → *Poseidon's Tempest*; `hades` in Cave → single-use `4×4` *Stygian Drain*):
   - Phase 1 runs a rapid-mash barrage burst, followed by Phase 2 where the target zone stays locked at **21% width** across all 5 strikes while needle speed ramps across stages (`0.95 → 1.18 → 1.42 → 1.68 → 2.05`). Missing deals `0` boss damage and `18` shield damage to your unit.
 - **Nomad Horde Blitz Raids** (every 4–7 turns):
-  - Uses the same **Timing-Then-Mash** mechanic (`10.0s` timer, `13%` center zone, `1.15s` mash window per hit, `-1` score & `0.45s` stumble lockout on miss, max `27` shield score = `85%` damage mitigation via `ENGINE.resolveHordeDefense`).
+  - Uses the **Timing-Then-Mash / 14-Wave Charge Parry** mechanic (`85%` max damage mitigation via `ENGINE.resolveHordeDefense`). Every living human player with active land units is guaranteed at least one `pendingDefense` target so all humans defend and take damage individually. In online rooms, players defend concurrently via `POST /api/rooms/:code/horde-defense` (`OnlineClient.submitHordeDefense`) with non-interrupting SSE sync (`_deferredOnlineState`).
+
+### Teams & Diplomatic Truces (`DATA.TEAMS`, `#diplomacy-modal`)
+- **Teams (`1`, `2`, `3`):** Assigned per commander in `#setup-modal`. `ENGINE.areAllies(state, a, b)` enforces no friendly fire, no allied settlement captures, Medic healing across teammates, shared Fog of War & Stratego visibility, and shared Team Victory (`state.winningTeamId`).
+- **Diplomatic Truces & Trade Pacts:** Humans can offer a 5-turn truce anytime via the **Empires** tab (`ENGINE.offerTruce`, `respondTruceProposal`, `respondTruceRenewal`). Active truces block attacks/sabotage/captures (`ENGINE.cannotAttackEachOther`), grant **+15% Trade Gold** to both factions in `computePlayerIncome`, and trigger `#diplomacy-modal` on incoming proposals and final-turn (`turnsRemaining === 1`) mutual renewals. Declined bot offers enforce a **5-turn cooldown** (`state.truceBotCooldowns`).
 
 ### Overworld Objectives & Random Events
 - **Neutral Sites**: Villages (`+3g/t`, deploy site), Ancient Forges (`+2g/t`, `+1 ATK` on enlist), Watchtowers (`+2g/t`, 4-tile vision), Gold Bounties (`+3–6g`), Native Peoples Camps (convert to unit), and **D6 Mountain Gold Caves** (1–6 locked-in turns, D6 Gold/turn, 15% `+5g` bonus on 2+ turns; Kings & Generals barred).
@@ -153,21 +159,22 @@ All **40 / 40** event and outcome paintings are `1344×756` `16:9` JPEGs present
 ```
 realms-of-command/
 ├── public/
-│   ├── index.html          # Main UI, setup screen, HUD, overhead map bar, & modals
+│   ├── index.html          # Main UI, setup screen, HUD, overhead map bar, diplomacy & modals
+│   ├── realms-of-command-field-guide-v5.html # Interactive Field Guide (opens in new tab)
 │   ├── styles.css          # War Council UI, enlarged modals, 3-step enlist, Option C2 general, cave HUD
 │   ├── engine/
-│   │   ├── data.js         # Factions, classes, terrains, general powers, victory decrees, events
+│   │   ├── data.js         # Factions, alt palettes, teams, classes, terrains, general powers, decrees, events
 │   │   ├── mapGen.js       # Seeded 8×8 chunk gen, mountain ranges, 15×11 cave dungeon templates
-│   │   ├── gameEngine.js   # Deterministic state, combat, fog, caves, trials, horde, win conditions
-│   │   └── ai.js           # Easy / Medium / Hard tactical AI bots
+│   │   ├── gameEngine.js   # Deterministic state, teams, truces, combat, fog, caves, trials, horde, win conditions
+│   │   └── ai.js           # Easy / Medium / Hard tactical AI bots + truce diplomacy
 │   ├── ui/
 │   │   ├── renderer.js     # 2:1 isometric HTML5 Canvas renderer & 3D unit sprites
 │   │   ├── audio.js        # Web Audio SFX & orchestral track player
-│   │   ├── network.js      # Room-code REST + SSE client
+│   │   ├── network.js      # Room-code REST + SSE client (incl. atomic horde-defense sync)
 │   │   └── app.js          # Main controller, modals, cave Option B renderer, timing-mash minigames
 │   └── assets/             # splash-bg.jpg, factions/, encounters/, events/, audio/
 ├── server/
-│   └── server.js           # Zero-dep Node HTTP/SSE multiplayer + static server (Render Start Command)
+│   └── server.js           # Zero-dep Node HTTP/SSE multiplayer + atomic /horde-defense + static server
 ├── tests/
 │   └── engine.test.js      # 50 deterministic engine & AI unit tests
 ├── scripts/

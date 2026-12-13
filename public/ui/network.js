@@ -59,6 +59,17 @@
       return res.json();
     }
 
+    async submitHordeDefense(raidId, playerId, mashCount, consume) {
+      if (!this.roomCode) return null;
+      const res = await fetch(`/api/rooms/${encodeURIComponent(this.roomCode)}/horde-defense`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ raidId, playerId, mashCount, consume }),
+      });
+      if (!res.ok) throw new Error('Failed to submit horde defense');
+      return res.json();
+    }
+
     subscribe(code) {
       this.disconnect();
       if (!this.supported) return;
