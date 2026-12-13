@@ -1633,8 +1633,9 @@
     }
     const tile = getTile(state, unit.x, unit.y);
     const beforeHp = unit.hp;
-    const healed = Math.max(0, unit.maxHp - unit.hp);
-    unit.hp = unit.maxHp;
+    const maxHeal = Math.max(1, Math.round(unit.maxHp * 0.5));
+    const healed = Math.max(0, Math.min(maxHeal, unit.maxHp - unit.hp));
+    unit.hp = Math.min(unit.maxHp, unit.hp + healed);
     const cured = unit.sabotagedTurns > 0;
     unit.sabotagedTurns = 0;
     if (unit.needsUnderwearChange && tile && (tile.objective === 'village' || tile.objective === 'capital')) {
@@ -1648,7 +1649,7 @@
     unit.hasMoved = true;
 
     const player = getPlayer(state, unit.ownerId);
-    pushEvent(state, { type: 'heal', x: unit.x, y: unit.y, text: `⛺ FULL HP (+${healed})` });
+    pushEvent(state, { type: 'heal', x: unit.x, y: unit.y, text: `⛺ +${healed} HP` });
     pushHistory(state, {
       type: 'heal',
       actorPlayerId: player.id,
@@ -1666,7 +1667,7 @@
       beforeHp,
       afterHp: unit.hp,
     });
-    addLog(state, `⛺ ${unit.name} rested for the turn and restored full health (+${healed} HP)${cured ? ' (Sabotage cleared)' : ''}.`, 'heal');
+    addLog(state, `⛺ ${unit.name} rested for the turn and recovered +${healed} HP (50% max HP)${cured ? ' (Sabotage cleared)' : ''}.`, 'heal');
     return { ok: true, healed };
   }
 
@@ -2020,19 +2021,24 @@
     const atkPower = getGeneralPower(attacker);
     const aresBonus = (atkPower && atkPower.chargeBonus) || 0;
 
+    const dist = chebyshev(attacker.x, attacker.y, defender.x, defender.y);
+    const isNormalBowAttack = !attacker.isGeneral && !attacker.isKing && !attacker.isGiant && attacker.classId !== 'siege' && (aClass.isRanged || dist > 1);
+    const bowMult = isNormalBowAttack ? 0.8 : 1.0;
+
     // Polytopia-inspired clean deterministic damage formula
     const rawDamage = (aStats.attack * 2.2) - (totalDef * 0.72) + aresBonus;
-    const damage = Math.max(2, Math.round(rawDamage * ambushMult * siegeMult));
+    const damage = Math.max(2, Math.round(rawDamage * ambushMult * siegeMult * bowMult));
 
     // Counter-attack if defender survives and has range to strike back
-    const dist = chebyshev(attacker.x, attacker.y, defender.x, defender.y);
     const canCounter = defender.hp > damage && dist <= dStats.range;
     let counterDamage = 0;
     if (canCounter) {
       const aTerrainDef = getTerrainDefenseBonus(state, attacker, aTile);
       const aTotalDef = aStats.defense + aTerrainDef;
+      const isNormalBowCounter = !defender.isGeneral && !defender.isKing && !defender.isGiant && defender.classId !== 'siege' && (dClass.isRanged || dist > 1);
+      const counterBowMult = isNormalBowCounter ? 0.8 : 1.0;
       const rawCounter = ((dStats.attack * 1.7) - (aTotalDef * 0.65)) * 0.75;
-      counterDamage = Math.max(1, Math.round(rawCounter));
+      counterDamage = Math.max(1, Math.round(rawCounter * counterBowMult));
     }
 
     return {

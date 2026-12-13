@@ -6785,7 +6785,7 @@
       } else {
         const canSurface = ENGINE.canExitUnderworld ? ENGINE.canExitUnderworld(this.state, unit) : false;
         const canRecover = ENGINE.canRecover(this.state, unit);
-        const recAmt = Math.max(0, unit.maxHp - unit.hp);
+        const recAmt = Math.max(0, Math.min(Math.max(1, Math.round(unit.maxHp * 0.5)), unit.maxHp - unit.hp));
         const onOwnedBase = uWorld === 'overworld' && tile && tile.ownerId === unit.ownerId && (tile.objective === 'capital' || tile.objective === 'village');
         const canCave = ENGINE.canEnterCave && ENGINE.canEnterCave(this.state, unit);
         const sabTargets = ENGINE.getSabotageTargets(this.state, unit);
@@ -6798,7 +6798,7 @@
           html += `<button type="button" class="uma-btn is-gold" id="uma-exit-uw" data-tip="Surface to Overworld">☀️</button>`;
         }
         if (canRecover) {
-          html += `<button type="button" class="uma-btn" id="uma-recover" data-tip="Recover Full HP (+${recAmt} HP)">⛺<span class="uma-badge">+${recAmt}</span></button>`;
+          html += `<button type="button" class="uma-btn" id="uma-recover" data-tip="Recover Health (+${recAmt} HP · 50% max)">⛺<span class="uma-badge">+${recAmt}</span></button>`;
         }
         if (onOwnedBase) {
           const siteLabel = tile.objective === 'capital' ? 'Capital' : 'Village';
@@ -6893,7 +6893,7 @@
         const res = ENGINE.recoverUnit(this.state, unit.id);
         if (res.ok) {
           this.playSfx('heal');
-          this.showToast(`⛺ ${unit.name} rested for the turn and restored full health (+${res.healed} HP)!`, 'success');
+          this.showToast(`⛺ ${unit.name} rested for the turn and recovered +${res.healed} HP!`, 'success');
           this.selectUnit(unit);
           await this.afterPlayerAction();
         } else {

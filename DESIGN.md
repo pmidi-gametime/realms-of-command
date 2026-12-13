@@ -62,7 +62,7 @@ Playable in **Expanding Frontier Mode** (`8×8` chunks), **Bounded Mode** (Skirm
 | **Siege / Catapult** | 15g | 14 | 10 | 2 | 2 | 2 | 3 | 0 | Slow, heavy artillery (+40% dmg vs Shieldwalls, Capitals, and Outposts). |
 | **Medics / Supply** | 11g | 15 | 2 | 4 | 3 | 3 | 1 | 1 | Heals adjacent friendly platoons (+6 HP) and clears Sabotage. |
 | **Verdant Wayfarers** *(Druids Only)* | 14g | 14 | 4 | 1 | 4 | 4 | 3 | 2 | Long-range expedition unit that self-heals +2 HP every turn. |
-| **Supreme General** | 10g | 28 | 9 | 6 | 4 | 4 | 1 | 2 | Unlocked after 3 enlisted platoons; 2-turn respawn cooldown if slain. |
+| **Supreme General** | 10g | 49 | 9 | 6 | 4 | 4 | 1 | 2 | Unlocked after 3 enlisted platoons; 2-turn respawn cooldown if slain. |
 | **Royal King** | — | 22 | 4 | 6 | 2 | 3 | 1 | 1 | Chess King present from Turn 1; captured into enemy Capital Jail (`+20g`). |
 | **Guardian Giant** | Auto | 48 | 19 | 7 | 3 | 3 | 1 | 0 | Auto-summoned every **10 victories**; patrols assigned Capital/Village autonomously. |
 
@@ -105,7 +105,7 @@ Every faction has 4–6 unique **Supreme General Powers** granting an **army-wid
 - **Field Guide (`realms-of-command-field-guide-v5.html`)**: Opened in a new browser tab from the Title Screen (`#btn-splash-guide`), War Council header (`#btn-setup-guide`), and in-game top HUD (`#btn-rules`).
 - **Distinct Mirror-Match Palettes & Diplomatic Indicators**: Duplicate factions (including same-team mirror matches) receive distinct high-contrast palettes from `DATA.PLAYER_ALT_PALETTES` via `ENGINE.getPlayerFactionTheme(state, player)` across unit sprites, shields, headgear, territory borders, and UI swatches. On the overworld, units display diplomatic ground rings and HP bar outlines (**Emerald** = Friendly/Allied, **Gold** + `🕊️` = Diplomatic Truce, **Crimson** = Enemy), plus compact `T1`/`T2`/`T3` team badges.
 - Clicking a controllable unit floats a compact circular icon toolbar **directly above that unit's head** on the map (hidden whenever no unit is selected or during cutscenes/pass-curtain/spectator mode):
-  - `☀️` Surface from Underworld, `⛺` Recover Full HP, `🛡️` Enlist at Base, `👑` Craft General at Base, `⛏️` Enter Gold Cave, `🕵️` Spy Recon, `💣` Sabotage, `➕` Heal Ally, Trial Powers (`⚡`/`🔱`), `💀` Stygian Drain `4×4`, General Active God/Faction Powers, and `🗿` Guardian Giant Reassign site popover.
+  - `☀️` Surface from Underworld, `⛺` Recover 50% Max HP, `🛡️` Enlist at Base, `👑` Craft General at Base, `⛏️` Enter Gold Cave, `🕵️` Spy Recon, `💣` Sabotage, `➕` Heal Ally, Trial Powers (`⚡`/`🔱`), `💀` Stygian Drain `4×4`, General Active God/Faction Powers, and `🗿` Guardian Giant Reassign site popover.
 - The sidebar Inspector displays unit stats, HP, buffs/debuffs, and terrain info without duplicating unit power buttons.
 
 ### Enlarged Popup Modals, Pre-Ledger Outcome Cutscene & Royal Ledger (`public/styles.css`)

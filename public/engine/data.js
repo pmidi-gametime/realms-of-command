@@ -409,7 +409,7 @@
       name: 'Supreme General',
       icon: '👑',
       cost: GENERAL_COST,
-      maxHp: 28,
+      maxHp: 49,
       attack: 9,
       defense: 6,
       speed: 4,
