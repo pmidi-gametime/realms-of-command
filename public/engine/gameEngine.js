@@ -1542,7 +1542,7 @@
         const entRes = enterUnderworld(state, unit.id);
         if (entRes.ok) {
           if (player.isBot) {
-            // Bots pass through behind the scenes in 1 turn without affecting dungeon state or other games
+            // Bots pass through behind the scenes and emerge onto the Overworld on the same turn
             const farSide = entRes.fromSide === 'A' ? 'B' : 'A';
             completeCaveDungeon(state, unit.id, {
               tunnelRangeId: entRes.worldId,
@@ -1550,6 +1550,8 @@
               exitSide: farSide,
               finalHp: unit.hp,
             });
+            processCaveEmergences(state, player.id);
+            unit.lastCaveTurn = state.turn;
           } else {
             enteredUnderworld = entRes;
           }
@@ -4145,6 +4147,7 @@
 
     pushEvent(state, {
       type: 'horde_raid',
+      raidId: raidRecord.id,
       x: raidRecord.centerX,
       y: raidRecord.centerY,
       tribeId: tribe.id,
@@ -4154,22 +4157,6 @@
       accent: tribe.accent,
       riders,
       text: `${tribe.icon} ${tribe.shortName.toUpperCase()}!`,
-    });
-
-    pushHistory(state, {
-      type: 'horde_raid',
-      raidId: raidRecord.id,
-      x: raidRecord.centerX,
-      y: raidRecord.centerY,
-      tribeId: tribe.id,
-      tribeName: tribe.name,
-      shortName: tribe.shortName,
-      icon: tribe.icon,
-      color: tribe.color,
-      accent: tribe.accent,
-      riderCount,
-      riders,
-      victims: victims.filter((v) => !v.pendingDefense),
     });
 
     const hitSummary = victims.length > 0
@@ -4302,12 +4289,53 @@
     return true;
   }
 
+  function forceEmergeBotUnitsFromCaves(state, playerId) {
+    processCaveEmergences(state, playerId);
+    let changed = false;
+    for (const u of state.units) {
+      if (u.hp <= 0 || u.ownerId !== playerId) continue;
+      const wid = getUnitWorldId(u);
+      if (wid !== 'overworld') {
+        const uw = state.underworlds && state.underworlds[wid];
+        const ent = uw ? (uw.entranceB || uw.entranceA) : null;
+        if (ent) {
+          if (state.mapMode === 'expanding') {
+            MAP.ensureChunksAround(state, ent.x, ent.y, 6);
+          }
+          const dest = findOpenTileNear(state, ent.x, ent.y, 'overworld', true);
+          u.worldId = 'overworld';
+          u.x = dest.x;
+          u.y = dest.y;
+          u.caveEmerging = null;
+          u.lastCaveTurn = state.turn;
+          changed = true;
+        }
+      }
+      if (u.inCave) {
+        const cx = u.caveMining && u.caveMining.x !== undefined ? u.caveMining.x : u.x;
+        const cy = u.caveMining && u.caveMining.y !== undefined ? u.caveMining.y : u.y;
+        const exitPos = findCaveExitTile(state, cx, cy);
+        u.x = exitPos.x;
+        u.y = exitPos.y;
+        u.inCave = false;
+        u.caveMining = null;
+        changed = true;
+      }
+    }
+    if (changed) {
+      recomputeAllVisibility(state);
+    }
+  }
+
   function endTurn(state) {
     if (state.setupPhase) return { ok: false, error: 'Finish Battle Setup before ending turn' };
     if (state.winnerId) return { ok: false, error: 'Game is already over' };
 
     // Run autonomous Guardian Giants & tick timed supernatural buffs (e.g. 3-turn Famine) for the player finishing their turn!
     const finishingPlayer = getCurrentPlayer(state);
+    if (finishingPlayer && finishingPlayer.isBot) {
+      forceEmergeBotUnitsFromCaves(state, finishingPlayer.id);
+    }
     const giantActions = finishingPlayer ? runAutonomousGiants(state, finishingPlayer.id) : [];
     const expiredBuffs = finishingPlayer ? tickTimedSupernaturalBuffs(state, finishingPlayer.id) : [];
     if (state.winnerId) {

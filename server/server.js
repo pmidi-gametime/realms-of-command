@@ -54,9 +54,11 @@ function writeRoom(code, state, seatsOverride) {
   if (!fp) return false;
   const existing = readRoom(code);
   const seats = seatsOverride !== undefined ? seatsOverride : ((existing && existing.seats) || {});
+  const version = ((existing && typeof existing.version === 'number') ? existing.version : 0) + 1;
   const record = {
     code: code.toUpperCase(),
     updatedAt: new Date().toISOString(),
+    version,
     seats,
     state,
   };
@@ -89,18 +91,38 @@ function getRoomPresence(code, record) {
   };
 }
 
-function enrichRoomPayload(code, record) {
+function enrichRoomPayload(code, record, extra) {
   if (!record) return null;
   return Object.assign({}, record, {
+    version: record.version || 0,
     seats: record.seats || {},
     presence: getRoomPresence(code, record),
-  });
+  }, extra || null);
 }
 
-function broadcastRoom(code, record) {
+function broadcastRoom(code, record, senderClientId) {
   const clients = roomClients.get(code.toUpperCase());
   if (!clients) return;
-  const payload = `data: ${JSON.stringify(enrichRoomPayload(code, record))}\n\n`;
+  const payload = `data: ${JSON.stringify(enrichRoomPayload(code, record, { senderClientId: senderClientId || null }))}\n\n`;
+  for (const client of clients) {
+    try {
+      client.res.write(payload);
+    } catch {
+      clients.delete(client);
+    }
+  }
+}
+
+function broadcastPresence(code, record) {
+  const clients = roomClients.get(code.toUpperCase());
+  if (!clients || !record) return;
+  const payload = `data: ${JSON.stringify({
+    type: 'presence',
+    code: code.toUpperCase(),
+    version: record.version || 0,
+    seats: record.seats || {},
+    presence: getRoomPresence(code, record),
+  })}\n\n`;
   for (const client of clients) {
     try {
       client.res.write(payload);
@@ -185,9 +207,10 @@ const server = http.createServer(async (req, res) => {
       try {
         const body = await readJsonBody(req);
         if (!body.state) return sendJson(res, 400, { error: 'Missing game state' });
+        const senderClientId = body.clientId ? String(body.clientId) : null;
         const record = writeRoom(code, body.state);
-        broadcastRoom(code, record);
-        return sendJson(res, 200, { ok: true, updatedAt: record.updatedAt, presence: getRoomPresence(code, record) });
+        broadcastRoom(code, record, senderClientId);
+        return sendJson(res, 200, { ok: true, version: record.version, updatedAt: record.updatedAt, presence: getRoomPresence(code, record) });
       } catch (err) {
         return sendJson(res, 400, { error: err.message });
       }
@@ -244,10 +267,11 @@ const server = http.createServer(async (req, res) => {
         };
 
         const updated = writeRoom(code, record.state, seats);
-        broadcastRoom(code, updated);
+        broadcastRoom(code, updated, String(clientId));
         return sendJson(res, 200, {
           ok: true,
           playerId,
+          version: updated.version,
           seats: updated.seats,
           presence: getRoomPresence(code, updated),
           state: updated.state,
@@ -273,8 +297,8 @@ const server = http.createServer(async (req, res) => {
           ENGINE.consumeHordeRaid(record.state, raidId, playerId);
         }
         const updated = writeRoom(code, record.state);
-        broadcastRoom(code, updated);
-        return sendJson(res, 200, { ok: true, result, state: updated.state, updatedAt: updated.updatedAt });
+        broadcastRoom(code, updated, body && body.clientId ? String(body.clientId) : null);
+        return sendJson(res, 200, { ok: true, version: updated.version, result, state: updated.state, updatedAt: updated.updatedAt });
       } catch (err) {
         return sendJson(res, 400, { error: err.message });
       }
@@ -293,7 +317,7 @@ const server = http.createServer(async (req, res) => {
       roomClients.get(code).add(entry);
 
       const recOnJoin = readRoom(code);
-      if (recOnJoin) broadcastRoom(code, recOnJoin);
+      if (recOnJoin) broadcastPresence(code, recOnJoin);
 
       const keepAlive = setInterval(() => {
         try { res.write(': ping\n\n'); } catch {}
@@ -307,7 +331,7 @@ const server = http.createServer(async (req, res) => {
           if (set.size === 0) roomClients.delete(code);
         }
         const recOnLeave = readRoom(code);
-        if (recOnLeave) broadcastRoom(code, recOnLeave);
+        if (recOnLeave) broadcastPresence(code, recOnLeave);
       });
       return;
     }

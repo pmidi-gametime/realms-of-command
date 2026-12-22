@@ -789,10 +789,10 @@
       id: 'capital',
       name: 'Capital',
       icon: '🏰',
-      income: 2,
+      income: 3,
       defense: 2,
       canEnlist: true,
-      desc: 'Seat of an empire (+2 Defense buff to units on this tile). Allows enlisting platoons and protects your Flag.',
+      desc: 'Seat of an empire (+3 Gold/turn, +2 Defense buff to units on this tile). Allows enlisting platoons and protects your Flag.',
     },
     village: {
       id: 'village',

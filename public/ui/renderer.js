@@ -153,6 +153,11 @@
     }
 
     spawnAnimation(evt, duration) {
+      if (evt && evt.type === 'horde_raid' && evt.raidId) {
+        if (!this._playedHordeRaidIds) this._playedHordeRaidIds = new Set();
+        if (this._playedHordeRaidIds.has(evt.raidId)) return;
+        this._playedHordeRaidIds.add(evt.raidId);
+      }
       this.animations.push({
         evt,
         start: this.time,

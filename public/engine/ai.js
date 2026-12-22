@@ -234,8 +234,10 @@
                 ? 180
                 : tile.objective === 'olympus_peak' && !tile.titanDefeated
                 ? 160
-                : (tile.objective === 'cave' || tile.objective === 'tunnel_cave' || tile.objective === 'whirlpool')
-                ? 15
+                : tile.objective === 'tunnel_cave'
+                ? (state.turn - (unit.lastCaveTurn || -99) <= 2 ? -120 : 0)
+                : (tile.objective === 'cave' || tile.objective === 'whirlpool')
+                ? 0
                 : 240;
             }
 

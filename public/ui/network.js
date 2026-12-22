@@ -15,6 +15,10 @@
       this.onStatusChange = null;
       this.supported = typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http');
       this.clientId = this.getOrCreateClientId();
+      this.lastVersion = 0;
+      this._pushing = false;
+      this._pendingBody = null;
+      this._pendingResolvers = [];
     }
 
     getOrCreateClientId() {
@@ -54,6 +58,7 @@
       if (!res.ok) throw new Error('Could not create online room');
       const data = await res.json();
       this.roomCode = data.code;
+      if (typeof data.version === 'number') this.lastVersion = data.version;
       this.subscribe(data.code);
       return data;
     }
@@ -63,19 +68,64 @@
       if (!res.ok) throw new Error('Room not found');
       const data = await res.json();
       this.roomCode = data.code;
+      if (typeof data.version === 'number') this.lastVersion = data.version;
       this.subscribe(data.code);
       return data;
     }
 
     async pushState(state) {
       if (!this.roomCode) return null;
-      const res = await fetch(`/api/rooms/${encodeURIComponent(this.roomCode)}/state`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ state }),
-      });
-      if (!res.ok) throw new Error('Failed to sync turn');
-      return res.json();
+      // Snapshot synchronously so queued/rapid actions (e.g. move -> attack) never race out of order
+      const body = JSON.stringify({ state, clientId: this.clientId });
+      if (this._pushing) {
+        this._pendingBody = body;
+        return new Promise((resolve, reject) => {
+          this._pendingResolvers.push({ resolve, reject });
+        });
+      }
+      this._pushing = true;
+      try {
+        const res = await fetch(`/api/rooms/${encodeURIComponent(this.roomCode)}/state`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        });
+        if (!res.ok) throw new Error('Failed to sync turn');
+        const data = await res.json();
+        if (typeof data.version === 'number') {
+          this.lastVersion = Math.max(this.lastVersion || 0, data.version);
+        }
+        return data;
+      } finally {
+        this._pushing = false;
+        this._flushPendingPush();
+      }
+    }
+
+    async _flushPendingPush() {
+      if (this._pushing || !this._pendingBody || !this.roomCode) return;
+      const body = this._pendingBody;
+      const resolvers = this._pendingResolvers.splice(0, this._pendingResolvers.length);
+      this._pendingBody = null;
+      this._pushing = true;
+      try {
+        const res = await fetch(`/api/rooms/${encodeURIComponent(this.roomCode)}/state`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        });
+        if (!res.ok) throw new Error('Failed to sync turn');
+        const data = await res.json();
+        if (typeof data.version === 'number') {
+          this.lastVersion = Math.max(this.lastVersion || 0, data.version);
+        }
+        for (const r of resolvers) r.resolve(data);
+      } catch (err) {
+        for (const r of resolvers) r.reject(err);
+      } finally {
+        this._pushing = false;
+        if (this._pendingBody) this._flushPendingPush();
+      }
     }
 
     async submitHordeDefense(raidId, playerId, mashCount, consume) {
@@ -83,10 +133,14 @@
       const res = await fetch(`/api/rooms/${encodeURIComponent(this.roomCode)}/horde-defense`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ raidId, playerId, mashCount, consume }),
+        body: JSON.stringify({ raidId, playerId, mashCount, consume, clientId: this.clientId }),
       });
       if (!res.ok) throw new Error('Failed to submit horde defense');
-      return res.json();
+      const data = await res.json();
+      if (typeof data.version === 'number') {
+        this.lastVersion = Math.max(this.lastVersion || 0, data.version);
+      }
+      return data;
     }
 
     async claimSeat(playerId, takeOverBot) {
@@ -104,6 +158,9 @@
       if (!res.ok) {
         throw new Error(data.error || 'Could not claim seat');
       }
+      if (typeof data.version === 'number') {
+        this.lastVersion = Math.max(this.lastVersion || 0, data.version);
+      }
       return data;
     }
 
@@ -118,8 +175,8 @@
       this.eventSource.onmessage = (evt) => {
         try {
           const payload = JSON.parse(evt.data);
-          if (payload.state && this.onStateUpdate) {
-            this.onStateUpdate(payload.state, payload);
+          if (this.onStateUpdate && (payload.state || payload.type === 'presence' || payload.seats || payload.presence)) {
+            this.onStateUpdate(payload.state || null, payload);
           }
         } catch {
           // ignore keepalive

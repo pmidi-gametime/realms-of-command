@@ -1206,9 +1206,22 @@
             presence: payload.presence || (this.onlineRoomMeta && this.onlineRoomMeta.presence) || null,
           };
         }
-        if (!newState) {
+        if (!newState || (payload && payload.type === 'presence')) {
           this.updateAllHUD();
           return;
+        }
+        if (payload && payload.senderClientId && payload.senderClientId === this.network.clientId) {
+          if (typeof payload.version === 'number') {
+            this.network.lastVersion = Math.max(this.network.lastVersion || 0, payload.version);
+          }
+          this.updateAllHUD();
+          return;
+        }
+        if (payload && typeof payload.version === 'number' && payload.version > 0 && payload.version <= (this.network.lastVersion || 0)) {
+          return;
+        }
+        if (payload && typeof payload.version === 'number') {
+          this.network.lastVersion = Math.max(this.network.lastVersion || 0, payload.version);
         }
         const sameTurnAndSeq =
           this.state &&
@@ -1221,7 +1234,9 @@
           (this.state.truceProposals || []).length === (newState.truceProposals || []).length &&
           (this.state.truces || []).length === (newState.truces || []).length;
         if (sameTurnAndSeq) {
-          this.state = newState;
+          if (!this.isMyTurnToControl()) {
+            this.state = newState;
+          }
           this.updateAllHUD();
           return;
         }
@@ -1244,17 +1259,26 @@
         this.clearSelection();
         this.syncViewerPlayer();
         this.updateAllHUD();
-        const played = this.startTurnRecap(this.ui.viewerPlayerId, () => {
-          this.checkPendingEncounters();
-          this.maybeRunBotTurn();
-        });
-        if (!played) {
-          this.focusOnFactionStart(this.ui.viewerPlayerId, true);
-          if (!this.checkPendingEncounters()) {
-            this.showToast(`Synced Turn ${newState.turn} (${ENGINE.getCurrentPlayer(newState).name}'s turn)`, 'info');
+        const afterOnlineSync = () => {
+          if (!this.state || this.state.winnerId) return;
+          const played = this.startTurnRecap(this.ui.viewerPlayerId, () => {
+            this.checkPendingEncounters();
+            this.maybeRunBotTurn();
+          });
+          if (!played) {
+            this.focusOnFactionStart(this.ui.viewerPlayerId, true);
+            if (!this.checkPendingEncounters()) {
+              this.showToast(`Synced Turn ${newState.turn} (${ENGINE.getCurrentPlayer(newState).name}'s turn)`, 'info');
+            }
+            this.maybeRunBotTurn();
           }
-          this.maybeRunBotTurn();
+        };
+        if (!this.ui.spectatorMode && !this.state.winnerId && Array.isArray(this.state.pendingHordeRaids) && this.state.pendingHordeRaids.length > 0) {
+          this._afterHordeRaidContinue = afterOnlineSync;
+          if (this.checkPendingHordeRaids()) return;
+          this._afterHordeRaidContinue = null;
         }
+        afterOnlineSync();
       };
     },
 
@@ -2600,18 +2624,27 @@
       if (!this.state || this.state.winnerId || this.recap.active || this.ui.passCurtainFor || this.hordeModalActive || this.supernaturalActive) return false;
       if (!this.state.pendingHordeRaids || this.state.pendingHordeRaids.length === 0) return false;
 
+      if (this.renderer) {
+        this.renderer.ingestEvents(this.state, false);
+      }
+
       let targetPlayer = null;
       if (this.isOnlineMatch && this.onlineMyPlayerId) {
         targetPlayer = ENGINE.getPlayer(this.state, this.onlineMyPlayerId);
       } else {
         targetPlayer = ENGINE.getCurrentPlayer(this.state);
+        if (!targetPlayer || targetPlayer.isBot || targetPlayer.eliminated) {
+          targetPlayer = this.state.players.find(
+            (p) => !p.isBot && !p.eliminated && this.state.pendingHordeRaids.some((r) => !(r.seenByPlayer && r.seenByPlayer[p.id]))
+          ) || null;
+        }
       }
       if (!targetPlayer || targetPlayer.isBot || targetPlayer.eliminated) return false;
 
       const raid = this.state.pendingHordeRaids.find((r) => !(r.seenByPlayer && r.seenByPlayer[targetPlayer.id]));
       if (!raid) return false;
 
-      // Wait until the overworld horse-stampede animation finishes + 1.0s beat before opening the minigame!
+      // Wait until the overworld horse-stampede animation finishes + 0.5s beat before opening the minigame!
       if (this.hasActiveOverworldHordeAnim() || this._hordePostAnimDelayPending) {
         if (!this._hordeAnimWaitTimer && !this._hordePostAnimDelayPending) {
           this._hordeAnimWaitTimer = setInterval(() => {
@@ -2624,7 +2657,7 @@
                 if (this.state && !this.state.winnerId && !this.hordeModalActive) {
                   this.checkPendingHordeRaids();
                 }
-              }, 1000);
+              }, 500);
             }
           }, 120);
         }
@@ -3579,7 +3612,14 @@
         }
         this.updateAllHUD();
         if (this.state.winnerId) {
+          this._afterHordeRaidContinue = null;
           this.showVictoryModal();
+        } else if (this.checkPendingHordeRaids()) {
+          return;
+        } else if (this._afterHordeRaidContinue) {
+          const cont = this._afterHordeRaidContinue;
+          this._afterHordeRaidContinue = null;
+          cont();
         } else {
           this.checkPendingEncounters();
         }
@@ -5089,25 +5129,38 @@
         return;
       }
 
-      const next = ENGINE.getCurrentPlayer(this.state);
-      const humanCount = this.state.players.filter((p) => !p.isBot && !p.eliminated).length;
+      const continueAfterHumanEnd = () => {
+        if (!this.state || this.state.winnerId) return;
+        const next = ENGINE.getCurrentPlayer(this.state);
+        const humanCount = this.state.players.filter((p) => !p.isBot && !p.eliminated).length;
 
-      // Local Pass-and-Play privacy curtain so Stratego hidden units stay secret!
-      if (!this.isOnlineMatch && humanCount >= 2 && !next.isBot && next.id !== prevPlayer.id) {
-        this.showPassCurtain(next);
-      } else {
-        this.syncViewerPlayer();
-        this.updateAllHUD();
-        if (next.isBot) {
-          this.maybeRunBotTurn();
-        } else if (!this.isOnlineMatch) {
-          const played = this.startTurnRecap(this.ui.viewerPlayerId);
-          if (!played) {
-            this.focusOnFactionStart(next.id, true);
-            this.checkPendingEncounters();
+        // Local Pass-and-Play privacy curtain so Stratego hidden units stay secret!
+        if (!this.isOnlineMatch && humanCount >= 2 && !next.isBot && next.id !== prevPlayer.id) {
+          this.showPassCurtain(next);
+        } else {
+          this.syncViewerPlayer();
+          this.updateAllHUD();
+          if (next.isBot) {
+            this.maybeRunBotTurn();
+          } else if (!this.isOnlineMatch) {
+            const played = this.startTurnRecap(this.ui.viewerPlayerId);
+            if (!played) {
+              this.focusOnFactionStart(next.id, true);
+              this.checkPendingEncounters();
+            }
           }
         }
+      };
+
+      if (res.hordeRaid && !this.ui.spectatorMode && !this.state.winnerId) {
+        this.syncViewerPlayer();
+        this.updateAllHUD();
+        this._afterHordeRaidContinue = continueAfterHumanEnd;
+        if (this.checkPendingHordeRaids()) return;
+        this._afterHordeRaidContinue = null;
       }
+
+      continueAfterHumanEnd();
     },
 
     showPassCurtain(nextPlayer) {
@@ -5133,6 +5186,7 @@
 
     maybeRunBotTurn() {
       if (!this.state || this.state.setupPhase || this.state.winnerId) return;
+      if (this.hordeModalActive || this._hordeAnimWaitTimer || this._hordePostAnimDelayPending) return;
       let curr = ENGINE.getCurrentPlayer(this.state);
       // In Spectator Mode, if current player is an eliminated human, advance to next living bot
       if (this.ui.spectatorMode && curr && (!curr.isBot || curr.eliminated)) {
@@ -5187,31 +5241,44 @@
           return;
         }
 
-        const next = ENGINE.getCurrentPlayer(this.state);
-        if (this.state.winnerId) {
-          this.syncViewerPlayer();
-          this.updateAllHUD();
-          const played = this.startTurnRecap(this.ui.viewerPlayerId, () => this.showVictoryModal());
-          if (!played) this.showVictoryModal();
-          return;
-        }
+        const continueAfterBotEnd = () => {
+          if (!this.state) return;
+          const next = ENGINE.getCurrentPlayer(this.state);
+          if (this.state.winnerId) {
+            this.syncViewerPlayer();
+            this.updateAllHUD();
+            const played = this.startTurnRecap(this.ui.viewerPlayerId, () => this.showVictoryModal());
+            if (!played) this.showVictoryModal();
+            return;
+          }
 
-        const humanCount = this.state.players.filter((p) => !p.isBot && !p.eliminated).length;
-        if (!this.isOnlineMatch && humanCount >= 2 && !next.isBot) {
-          this.showPassCurtain(next);
-        } else {
-          this.syncViewerPlayer();
-          this.updateAllHUD();
-          if (next.isBot) {
-            this.maybeRunBotTurn();
+          const humanCount = this.state.players.filter((p) => !p.isBot && !p.eliminated).length;
+          if (!this.isOnlineMatch && humanCount >= 2 && !next.isBot) {
+            this.showPassCurtain(next);
           } else {
-            const played = this.startTurnRecap(this.ui.viewerPlayerId);
-            if (!played) {
-              this.focusOnFactionStart(next.id, true);
-              this.checkPendingEncounters();
+            this.syncViewerPlayer();
+            this.updateAllHUD();
+            if (next.isBot) {
+              this.maybeRunBotTurn();
+            } else {
+              const played = this.startTurnRecap(this.ui.viewerPlayerId);
+              if (!played) {
+                this.focusOnFactionStart(next.id, true);
+                this.checkPendingEncounters();
+              }
             }
           }
+        };
+
+        if (botEndRes && botEndRes.hordeRaid && !this.ui.spectatorMode && !this.state.winnerId) {
+          this.syncViewerPlayer();
+          this.updateAllHUD();
+          this._afterHordeRaidContinue = continueAfterBotEnd;
+          if (this.checkPendingHordeRaids()) return;
+          this._afterHordeRaidContinue = null;
         }
+
+        continueAfterBotEnd();
       }, stepDelay);
     },
 
@@ -6437,11 +6504,28 @@
         : `<span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} <strong>${this.escapeHtml(curr.name)}</strong>${currTeamBadge}${curr.isBot ? ' (Bot...)' : ''}${waitingRemote ? '<span class="hud-wait-pill">⏳ Waiting...</span>' : ''}`;
 
       const hasTradeTruce = !isSetup && !isSpec && ENGINE.getPlayerActiveTruces && ENGINE.getPlayerActiveTruces(this.state, viewer.id).length > 0;
-      document.getElementById('hud-gold').textContent = isSetup
+      const goldEl = document.getElementById('hud-gold');
+      goldEl.textContent = isSetup
         ? `🗺️ Pick Starting Sites`
         : isSpec
         ? `👁️ All Fog Removed`
         : `💰 ${viewer.gold}g (+${viewerIncome}/t${hasTradeTruce ? ' 🕊️+15%' : ''})`;
+      if (!isSetup && !isSpec && viewer) {
+        const owned = ENGINE.getPlayerOwnedObjectives(this.state, viewer.id);
+        const capCount = owned.filter((t) => t.objective === 'capital').length;
+        const vilCount = owned.filter((t) => t.objective === 'village').length;
+        const forgeCount = owned.filter((t) => t.objective === 'forge').length;
+        const towerCount = owned.filter((t) => t.objective === 'watchtower').length;
+        const parts = [`Base +${DATA.BASE_INCOME}g`];
+        if (capCount > 0) parts.push(`${capCount} Capital${capCount > 1 ? 's' : ''} +${capCount * (DATA.OBJECTIVES.capital.income || 0)}g`);
+        if (vilCount > 0) parts.push(`${vilCount} Village${vilCount > 1 ? 's' : ''} +${vilCount * (DATA.OBJECTIVES.village.income || 0)}g`);
+        if (forgeCount > 0) parts.push(`${forgeCount} Forge${forgeCount > 1 ? 's' : ''} +${forgeCount * (DATA.OBJECTIVES.forge.income || 0)}g`);
+        if (towerCount > 0) parts.push(`${towerCount} Watchtower${towerCount > 1 ? 's' : ''} +${towerCount * (DATA.OBJECTIVES.watchtower.income || 0)}g`);
+        if (hasTradeTruce) parts.push('Trade Truce +15%');
+        goldEl.title = `Income Breakdown (+${viewerIncome}g/turn): ${parts.join(', ')}`;
+      } else {
+        goldEl.title = '';
+      }
 
       const canAct = !isSetup && !isSpec && this.isMyTurnToControl();
       const enlistBtn = document.getElementById('btn-enlist');
