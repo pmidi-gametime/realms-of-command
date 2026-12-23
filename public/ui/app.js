@@ -5142,7 +5142,7 @@
           this.updateAllHUD();
           if (next.isBot) {
             this.maybeRunBotTurn();
-          } else if (!this.isOnlineMatch) {
+          } else if (!this.isOnlineMatch || this.isMyTurnToControl()) {
             const played = this.startTurnRecap(this.ui.viewerPlayerId);
             if (!played) {
               this.focusOnFactionStart(next.id, true);
@@ -7077,7 +7077,7 @@
               <span class="sp-swatch" style="background:${fac.color}"></span>
               <div class="score-info">
                 <strong>#${i + 1} ${fac.emblem} ${this.escapeHtml(p.name)}${pTeamBadge}</strong>
-                <small>${fac.name} · ${r.livingUnits} Units · ${objs} Sites${giantNote}${jailNote}</small>
+                <small>${fac.name} · ${r.livingUnits} Unit${r.livingUnits === 1 ? '' : 's'} · ${objs} Site${objs === 1 ? '' : 's'}${giantNote}${jailNote}</small>
                 ${dipHtml}
               </div>
               <div class="score-pts">${p.eliminated ? (p.resigned ? 'RESIGNED' : 'OUT') : r.score + ' pts'}</div>
