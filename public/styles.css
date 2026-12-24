@@ -58,6 +58,9 @@ body {
   font-weight: 700;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  min-width: 245px;
   gap: 7px;
   white-space: nowrap;
 }
@@ -4406,6 +4409,233 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   transition: width 0.2s ease;
 }
 
+/* ==================== CAMPAIGN MAP TIME-LAPSE MODAL ==================== */
+.timelapse-card {
+  width: min(94vw, 1220px) !important;
+  max-width: 94vw !important;
+  max-height: 94vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-color: rgba(250, 204, 21, 0.55) !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85), 0 0 36px rgba(56, 189, 248, 0.18) !important;
+}
+
+.tl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(11, 15, 24, 0.9);
+}
+
+.tl-head-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tl-head-left h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  color: #fef3c7;
+}
+
+.tl-stage {
+  padding: 14px 20px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  background: radial-gradient(ellipse at top, rgba(30, 58, 138, 0.22) 0%, rgba(7, 13, 24, 0.96) 72%);
+}
+
+#timelapse-canvas {
+  width: 100%;
+  height: auto;
+  max-height: 62vh;
+  display: block;
+  border-radius: 12px;
+  border: 1.5px solid rgba(148, 163, 184, 0.3);
+  background: #070d18;
+  object-fit: contain;
+}
+
+.tl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.tl-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  font-size: 12px;
+  font-weight: 700;
+  color: #f1f5f9;
+}
+
+.tl-legend-chip.eliminated {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.tl-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(11, 15, 24, 0.92);
+  flex-wrap: wrap;
+}
+
+.tl-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.tl-scrubber {
+  flex: 1;
+  min-width: 120px;
+  accent-color: #facc15;
+  cursor: pointer;
+}
+
+/* ==================== WIN CONDITIONS MODAL ==================== */
+.wc-card {
+  width: min(94vw, 580px) !important;
+  max-width: 580px !important;
+}
+
+.wc-desc-box {
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  color: #fde68a;
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin-bottom: 14px;
+}
+
+.wc-progress-wrap {
+  margin-bottom: 14px;
+}
+
+.wc-progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #e2e8f0;
+  margin-bottom: 6px;
+}
+
+.wc-progress-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.95);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  overflow: hidden;
+}
+
+.wc-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f59e0b, #22c55e);
+  transition: width 0.2s ease;
+}
+
+.wc-section-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  margin: 0 0 8px;
+}
+
+.wc-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.wc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+}
+
+.wc-row.is-met {
+  background: rgba(22, 101, 52, 0.24);
+  border-color: rgba(74, 222, 128, 0.5);
+}
+
+.wc-row-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.wc-status-badge {
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.wc-status-badge.met {
+  background: rgba(34, 197, 94, 0.22);
+  border: 1px solid rgba(74, 222, 128, 0.55);
+  color: #bbf7d0;
+}
+
+.wc-status-badge.pending {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+.wc-self-box {
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: rgba(30, 58, 138, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  font-size: 12.5px;
+  color: #e0f2fe;
+  line-height: 1.45;
+}
+
 .dip-action-btn {
   margin-top: 5px;
   padding: 3px 9px !important;
@@ -5718,6 +5948,9 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
 .enlist-step-tab {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  min-width: 245px;
   gap: 7px;
   padding: 5px 12px;
   border-radius: 999px;
@@ -5947,7 +6180,9 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
 }
 
 .enlist-btn-back {
@@ -6442,7 +6677,7 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   background: rgba(11, 15, 24, 0.88);
   border-top: 1px solid rgba(148, 163, 184, 0.18);
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -6451,13 +6686,18 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
 .enlist-foot-hint {
   font-size: 12px;
   color: #94a3b8;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .enlist-foot-actions {
   display: flex;
   align-items: center;
   gap: 9px;
-  flex-wrap: wrap;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
 }
 
 .enlist-btn-done {
@@ -6487,6 +6727,9 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  min-width: 245px;
   gap: 7px;
   box-shadow: 0 8px 22px rgba(234, 179, 8, 0.28);
   transition: transform 0.12s ease, filter 0.15s ease;

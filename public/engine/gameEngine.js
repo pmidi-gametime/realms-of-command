@@ -3339,6 +3339,7 @@
             : `${alive[0].name} conquered the realm!`;
       }
       addLog(state, `🏆 VICTORY! ${state.winReason}`, 'victory');
+      recordTimelapseFrame(state);
       return state.winnerId;
     }
 
@@ -3375,6 +3376,7 @@
       state.winningTeamId = best.player.teamId || null;
       state.winReason = `${best.player.name} won on Empire Score (${best.score} pts) at Turn ${state.maxTurns}!`;
       addLog(state, `🏆 VICTORY! ${state.winReason}`, 'victory');
+      recordTimelapseFrame(state);
       return state.winnerId;
     }
 
@@ -3390,6 +3392,7 @@
         ? `Your empire has fallen! ${leader.player.name} leads the realm.`
         : `All human empires have fallen! ${leader.player.name} leads the realm.`;
       addLog(state, `💀 ${state.winReason}`, 'victory');
+      recordTimelapseFrame(state);
       return state.winnerId;
     }
 
@@ -4355,6 +4358,53 @@
     }
   }
 
+  function recordTimelapseFrame(state) {
+    if (!state || !state.tiles || !state.players) return null;
+    if (!Array.isArray(state.timelapseFrames)) state.timelapseFrames = [];
+
+    const sites = [];
+    for (const k in state.tiles) {
+      const t = state.tiles[k];
+      if (t && t.objective && t.ownerId) {
+        sites.push([t.x, t.y, t.ownerId, t.objective]);
+      }
+    }
+
+    const units = [];
+    for (const u of state.units || []) {
+      if (u && u.hp > 0 && !u.jailedByPlayerId && getUnitWorldId(u) === 'overworld') {
+        units.push([u.id, u.x, u.y, u.ownerId, u.isKing ? 2 : u.isGeneral ? 1 : 0]);
+      }
+    }
+
+    const eliminated = state.players.filter((p) => p.eliminated).map((p) => p.id);
+    const frame = {
+      turn: state.turn || 1,
+      sites,
+      units,
+      eliminated,
+    };
+
+    const frames = state.timelapseFrames;
+    const last = frames.length > 0 ? frames[frames.length - 1] : null;
+    if (last && last.turn === frame.turn && !state.winnerId) {
+      frames[frames.length - 1] = frame;
+    } else {
+      frames.push(frame);
+    }
+
+    if (frames.length > 120) {
+      // Keep first & last frames and thin interior frames
+      const thinned = [frames[0]];
+      for (let i = 1; i < frames.length - 1; i += 2) {
+        thinned.push(frames[i]);
+      }
+      thinned.push(frames[frames.length - 1]);
+      state.timelapseFrames = thinned;
+    }
+    return frame;
+  }
+
   function endTurn(state) {
     if (state.setupPhase) return { ok: false, error: 'Finish Battle Setup before ending turn' };
     if (state.winnerId) return { ok: false, error: 'Game is already over' };
@@ -4395,6 +4445,7 @@
         hordeRaid = processNomadHordeRaid(state);
         state.nextHordeTurn = state.turn + 4 + Math.floor(nextRng(state) * 4); // Every 4-7 turns
       }
+      recordTimelapseFrame(state);
     }
     checkWinCondition(state);
 
@@ -4600,6 +4651,7 @@
       'turn'
     );
     addLog(state, `--- ${state.players[0].name}'s Turn (Turn 1) ---`, 'turn');
+    recordTimelapseFrame(state);
     return { ok: true, noFog: state.noFog };
   }
 
@@ -4662,6 +4714,7 @@
       logs: [],
       recentEvents: [],
       turnHistory: [],
+      timelapseFrames: [],
       pendingEncounters: [],
       pendingSupernatural: [],
       pendingHordeRaids: [],
@@ -4834,6 +4887,7 @@
     recomputeAllVisibility(state);
     addLog(state, `Welcome to Realms of Command! Protect your King & conquer the frontier!`, 'turn');
     addLog(state, `--- ${state.players[0].name}'s Turn (Turn 1) ---`, 'turn');
+    recordTimelapseFrame(state);
 
     return state;
   }
@@ -5200,6 +5254,7 @@
     resignPlayer,
     endTurn,
     createGame,
+    recordTimelapseFrame,
     getVisibleRecapEvents,
   };
 });

@@ -5869,7 +5869,7 @@
 
           confirmBtn.classList.remove('hidden');
           confirmBtn.disabled = !affordable;
-          const unitLabel = qty > 1 ? `${qty}× ${this.escapeHtml(cls.name)}s` : this.escapeHtml(cls.name);
+          const unitLabel = qty > 1 ? `${qty}× ${this.escapeHtml(cls.name)}` : this.escapeHtml(cls.name);
           confirmBtn.innerHTML = affordable
             ? `<span>⚔️</span><span>Confirm &amp; Enlist ${unitLabel} (${totalCost}g)</span>`
             : `<span>🔒</span><span>Need ${totalCost}g (Have ${player.gold}g)</span>`;
@@ -6588,6 +6588,12 @@
         : this.state.winCondition === 'score'
         ? `Turn ${this.state.turn} / ${this.state.maxTurns}`
         : `Turn ${this.state.turn}`;
+
+      const wcBtn = document.getElementById('btn-win-conditions');
+      if (wcBtn) {
+        const wcCfg = DATA.WIN_CONDITIONS && DATA.WIN_CONDITIONS[this.state.winCondition || 'conquest'];
+        wcBtn.title = wcCfg ? `Win Conditions: ${wcCfg.name}` : 'View active win conditions & victory progress';
+      }
 
       const chunksCount = Object.keys(this.state.chunks).length;
       const noFogTag = !isSetup && this.state.noFog ? ' · 👁️ No Fog' : '';
@@ -7635,6 +7641,463 @@
       }
     },
 
+    playCampaignTimelapse(onDone) {
+      const modal = document.getElementById('timelapse-modal');
+      const canvas = document.getElementById('timelapse-canvas');
+      const turnPill = document.getElementById('tl-turn-pill');
+      const legendEl = document.getElementById('tl-legend');
+      const speedBtn = document.getElementById('btn-tl-speed');
+      const playBtn = document.getElementById('btn-tl-play');
+      const replayBtn = document.getElementById('btn-tl-replay');
+      const scrubber = document.getElementById('tl-scrubber');
+      const contBtn = document.getElementById('btn-tl-continue');
+
+      const frames = (this.state && Array.isArray(this.state.timelapseFrames)) ? this.state.timelapseFrames : [];
+      if (!modal || !canvas || frames.length < 2) {
+        if (onDone) onDone();
+        return;
+      }
+
+      if (this._timelapseRaf) {
+        cancelAnimationFrame(this._timelapseRaf);
+        this._timelapseRaf = null;
+      }
+
+      const tiles = this.state.tiles || {};
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const k in tiles) {
+        const t = tiles[k];
+        if (!t) continue;
+        if (t.x < minX) minX = t.x;
+        if (t.x > maxX) maxX = t.x;
+        if (t.y < minY) minY = t.y;
+        if (t.y > maxY) maxY = t.y;
+      }
+      if (!Number.isFinite(minX)) {
+        if (onDone) onDone();
+        return;
+      }
+
+      const cols = Math.max(1, maxX - minX + 1);
+      const rows = Math.max(1, maxY - minY + 1);
+      const W = canvas.width;
+      const H = canvas.height;
+      const pad = 22;
+      const tileSize = Math.max(4, Math.min((W - pad * 2) / cols, (H - pad * 2) / rows));
+      const mapW = cols * tileSize;
+      const mapH = rows * tileSize;
+      const offX = (W - mapW) * 0.5;
+      const offY = (H - mapH) * 0.5;
+
+      const TERRAIN_COLORS = {
+        ocean: '#0f2942',
+        plains: '#365e32',
+        forest: '#214226',
+        hills: '#5c5438',
+        mountain: '#4b5563',
+        desert: '#9a7b47',
+        swamp: '#2d4032',
+        darklands: '#262038',
+        volcano: '#6b1d1d',
+      };
+
+      // Pre-render static zero-fog terrain base onto offscreen canvas for 60 FPS playback
+      const baseCanvas = document.createElement('canvas');
+      baseCanvas.width = W;
+      baseCanvas.height = H;
+      const bctx = baseCanvas.getContext('2d');
+      bctx.fillStyle = '#070d18';
+      bctx.fillRect(0, 0, W, H);
+
+      for (const k in tiles) {
+        const t = tiles[k];
+        if (!t) continue;
+        const px = offX + (t.x - minX) * tileSize;
+        const py = offY + (t.y - minY) * tileSize;
+        bctx.fillStyle = TERRAIN_COLORS[t.terrain] || '#2b3b2c';
+        bctx.fillRect(px, py, tileSize + 0.5, tileSize + 0.5);
+
+        if (t.objective === 'cave' || t.objective === 'tunnel_cave') {
+          bctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
+          bctx.fillRect(px + tileSize * 0.22, py + tileSize * 0.22, tileSize * 0.56, tileSize * 0.56);
+        } else if (t.objective === 'olympus_peak' || t.objective === 'whirlpool') {
+          bctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+          bctx.fillRect(px + tileSize * 0.2, py + tileSize * 0.2, tileSize * 0.6, tileSize * 0.6);
+        }
+      }
+
+      // Subtle map border
+      bctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      bctx.lineWidth = 1.5;
+      bctx.strokeRect(offX, offY, mapW, mapH);
+
+      const playerColorMap = {};
+      for (const p of this.state.players || []) {
+        const fac = this.getPlayerFaction(p);
+        playerColorMap[p.id] = {
+          color: fac.color || '#94a3b8',
+          emblem: fac.emblem || '⚔️',
+          name: p.name,
+        };
+      }
+
+      const hexToRgba = (hex, alpha) => {
+        const clean = String(hex || '#94a3b8').replace('#', '');
+        const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+        const num = parseInt(full, 16);
+        if (Number.isNaN(num)) return `rgba(148, 163, 184, ${alpha})`;
+        return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`;
+      };
+
+      const ctx = canvas.getContext('2d');
+      const totalSegments = Math.max(1, frames.length - 1);
+      const baseDurationSec = Math.min(9.5, Math.max(5.5, frames.length * 0.42));
+      let speedMult = 1;
+      let progress = 0; // 0..1
+      let paused = false;
+      let lastTs = performance.now();
+      let lastLegendIdx = -1;
+
+      const maxTurn = frames[frames.length - 1].turn || this.state.turn || 1;
+
+      const updateLegend = (frame) => {
+        const counts = {};
+        const siteCounts = {};
+        for (const p of this.state.players || []) {
+          counts[p.id] = 0;
+          siteCounts[p.id] = 0;
+        }
+        for (const u of frame.units || []) {
+          if (counts[u[3]] !== undefined) counts[u[3]]++;
+        }
+        for (const s of frame.sites || []) {
+          if (siteCounts[s[2]] !== undefined) siteCounts[s[2]]++;
+        }
+        const elimSet = new Set(frame.eliminated || []);
+        if (legendEl) {
+          legendEl.innerHTML = (this.state.players || []).map((p) => {
+            const pm = playerColorMap[p.id];
+            const isElim = elimSet.has(p.id);
+            return `
+              <span class="tl-legend-chip${isElim ? ' eliminated' : ''}">
+                <span class="sp-swatch" style="background:${pm.color}"></span>
+                <span>${pm.emblem} ${this.escapeHtml(pm.name)}</span>
+                <span style="color:#94a3b8;font-weight:600;">${counts[p.id]}u · ${siteCounts[p.id]}s</span>
+              </span>
+            `;
+          }).join('');
+        }
+      };
+
+      const drawAtProgress = (pNorm) => {
+        const exact = Math.max(0, Math.min(totalSegments, pNorm * totalSegments));
+        const idxA = Math.min(frames.length - 1, Math.floor(exact));
+        const idxB = Math.min(frames.length - 1, idxA + 1);
+        const alpha = idxA === idxB ? 0 : (exact - idxA);
+        const fA = frames[idxA];
+        const fB = frames[idxB];
+
+        ctx.drawImage(baseCanvas, 0, 0);
+
+        // Draw territory aura & owned settlements from fA (or fB once past halfway)
+        const siteFrame = alpha >= 0.5 ? fB : fA;
+        for (const s of siteFrame.sites || []) {
+          const sx = s[0], sy = s[1], ownerId = s[2], obj = s[3];
+          const pm = playerColorMap[ownerId];
+          if (!pm) continue;
+          const rad = obj === 'capital' ? 2 : 1;
+          ctx.fillStyle = hexToRgba(pm.color, obj === 'capital' ? 0.28 : 0.2);
+          for (let dy = -rad; dy <= rad; dy++) {
+            for (let dx = -rad; dx <= rad; dx++) {
+              const gx = sx + dx, gy = sy + dy;
+              if (gx < minX || gx > maxX || gy < minY || gy > maxY) continue;
+              ctx.fillRect(
+                offX + (gx - minX) * tileSize,
+                offY + (gy - minY) * tileSize,
+                tileSize + 0.4,
+                tileSize + 0.4
+              );
+            }
+          }
+        }
+
+        for (const s of siteFrame.sites || []) {
+          const sx = s[0], sy = s[1], ownerId = s[2], obj = s[3];
+          const pm = playerColorMap[ownerId];
+          if (!pm) continue;
+          const px = offX + (sx - minX) * tileSize;
+          const py = offY + (sy - minY) * tileSize;
+          const padS = Math.max(1, tileSize * 0.14);
+          ctx.fillStyle = pm.color;
+          ctx.fillRect(px + padS, py + padS, Math.max(2, tileSize - padS * 2), Math.max(2, tileSize - padS * 2));
+          ctx.strokeStyle = obj === 'capital' ? '#fde047' : '#ffffff';
+          ctx.lineWidth = obj === 'capital' ? 1.8 : 1;
+          ctx.strokeRect(px + padS, py + padS, Math.max(2, tileSize - padS * 2), Math.max(2, tileSize - padS * 2));
+        }
+
+        // Interpolate units between fA and fB
+        const bById = new Map();
+        for (const ub of fB.units || []) bById.set(ub[0], ub);
+
+        for (const ua of fA.units || []) {
+          const ub = bById.get(ua[0]);
+          const ux = ub ? (ua[1] + (ub[1] - ua[1]) * alpha) : ua[1];
+          const uy = ub ? (ua[2] + (ub[2] - ua[2]) * alpha) : ua[2];
+          const ownerId = ua[3];
+          const rank = ua[4];
+          const pm = playerColorMap[ownerId];
+          if (!pm) continue;
+          const cx = offX + (ux - minX + 0.5) * tileSize;
+          const cy = offY + (uy - minY + 0.5) * tileSize;
+          const r = Math.max(2.6, tileSize * (rank >= 1 ? 0.36 : 0.27));
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fillStyle = pm.color;
+          ctx.fill();
+          ctx.lineWidth = rank >= 1 ? 1.8 : 1;
+          ctx.strokeStyle = rank === 2 ? '#fde047' : rank === 1 ? '#f59e0b' : '#0f172a';
+          ctx.stroke();
+        }
+
+        const shownFrame = alpha >= 0.5 ? fB : fA;
+        if (turnPill) {
+          turnPill.textContent = `Turn ${shownFrame.turn} / ${maxTurn}`;
+        }
+        if (scrubber) {
+          scrubber.value = String(pNorm);
+        }
+        const shownIdx = alpha >= 0.5 ? idxB : idxA;
+        if (shownIdx !== lastLegendIdx) {
+          lastLegendIdx = shownIdx;
+          updateLegend(shownFrame);
+        }
+      };
+
+      const syncControls = () => {
+        if (playBtn) playBtn.textContent = paused ? '▶ Play' : '⏸ Pause';
+        if (speedBtn) speedBtn.textContent = speedMult === 2 ? '⚡ 2× Speed' : '⚡ 1× Speed';
+        if (contBtn) {
+          contBtn.textContent = progress >= 1 ? '📊 View Final Ledger ▶' : '📊 Continue to Ledger ▶';
+        }
+      };
+
+      const finish = () => {
+        if (this._timelapseRaf) {
+          cancelAnimationFrame(this._timelapseRaf);
+          this._timelapseRaf = null;
+        }
+        modal.classList.add('hidden');
+        if (onDone) onDone();
+      };
+
+      if (speedBtn) {
+        speedBtn.onclick = () => {
+          speedMult = speedMult === 1 ? 2 : 1;
+          syncControls();
+        };
+      }
+      if (playBtn) {
+        playBtn.onclick = () => {
+          if (progress >= 1 && paused) progress = 0;
+          paused = !paused;
+          lastTs = performance.now();
+          syncControls();
+        };
+      }
+      if (replayBtn) {
+        replayBtn.onclick = () => {
+          progress = 0;
+          paused = false;
+          lastTs = performance.now();
+          lastLegendIdx = -1;
+          syncControls();
+        };
+      }
+      if (scrubber) {
+        scrubber.oninput = () => {
+          paused = true;
+          progress = Math.max(0, Math.min(1, parseFloat(scrubber.value) || 0));
+          drawAtProgress(progress);
+          syncControls();
+        };
+      }
+      if (contBtn) contBtn.onclick = finish;
+
+      syncControls();
+      drawAtProgress(0);
+      modal.classList.remove('hidden');
+
+      const tick = (ts) => {
+        if (modal.classList.contains('hidden')) return;
+        const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
+        lastTs = ts;
+        if (!paused && progress < 1) {
+          progress = Math.min(1, progress + (dt * speedMult) / baseDurationSec);
+          drawAtProgress(progress);
+          if (progress >= 1) {
+            paused = true;
+            syncControls();
+          }
+        }
+        this._timelapseRaf = requestAnimationFrame(tick);
+      };
+      this._timelapseRaf = requestAnimationFrame(tick);
+    },
+
+    openWinConditionsModal() {
+      const modal = document.getElementById('win-conditions-modal');
+      const pillEl = document.getElementById('wc-mode-pill');
+      const bodyEl = document.getElementById('wc-body');
+      if (!modal || !bodyEl || !this.state) return;
+
+      const mode = this.state.winCondition || 'conquest';
+      const cfg = (DATA.WIN_CONDITIONS && DATA.WIN_CONDITIONS[mode]) || {
+        name: mode.toUpperCase(),
+        desc: 'Eliminate all rival empires to claim victory.',
+      };
+      const viewer = ENGINE.getPlayer(this.state, this.ui.viewerPlayerId) || ENGINE.getCurrentPlayer(this.state);
+      const rivals = (this.state.players || []).filter(
+        (p) => viewer && p.id !== viewer.id && !ENGINE.areAllies(this.state, viewer.id, p.id)
+      );
+      const allies = (this.state.players || []).filter(
+        (p) => viewer && p.id !== viewer.id && ENGINE.areAllies(this.state, viewer.id, p.id)
+      );
+
+      if (pillEl) pillEl.textContent = cfg.name;
+
+      let progressLabel = '';
+      let progressPct = 0;
+      let checklistTitle = 'Rival Victory Requirements';
+      let rowsHtml = '';
+      let selfNote = '';
+
+      if (mode === 'score') {
+        const maxTurns = this.state.maxTurns || 25;
+        const currTurn = Math.min(this.state.turn || 1, maxTurns);
+        progressPct = Math.round((currTurn / maxTurns) * 100);
+        progressLabel = `Turn ${currTurn} of ${maxTurns} (${progressPct}% complete)`;
+        checklistTitle = 'Current Empire Standings';
+
+        const ranked = ENGINE.getRankings(this.state);
+        const topScore = ranked[0] ? ranked[0].score : 0;
+        const myRankIdx = viewer ? ranked.findIndex((r) => r.player.id === viewer.id) : -1;
+        const myEntry = myRankIdx >= 0 ? ranked[myRankIdx] : null;
+
+        rowsHtml = ranked.map((r, idx) => {
+          const p = r.player;
+          const fac = this.getPlayerFaction(p);
+          const isMe = viewer && p.id === viewer.id;
+          const isMet = !p.eliminated && idx === 0;
+          const badge = p.eliminated
+            ? `<span class="wc-status-badge met">✅ Eliminated</span>`
+            : isMet
+            ? `<span class="wc-status-badge met">👑 Leading (${r.score} pts)</span>`
+            : `<span class="wc-status-badge pending">${r.score} pts (-${topScore - r.score})</span>`;
+          return `
+            <div class="wc-row${isMet ? ' is-met' : ''}">
+              <div class="wc-row-left">
+                <span class="sp-swatch" style="background:${fac.color}"></span>
+                <span>#${idx + 1} ${fac.emblem} ${this.escapeHtml(p.name)}${isMe ? ' (You)' : ''}</span>
+              </div>
+              ${badge}
+            </div>
+          `;
+        }).join('');
+
+        if (myEntry) {
+          selfNote = myRankIdx === 0
+            ? `✅ <strong>You are currently in 1st place</strong> with <strong>${myEntry.score} pts</strong>. Hold the lead through Turn ${maxTurns} to win!`
+            : `⏳ You are in <strong>#${myRankIdx + 1} place</strong> (${myEntry.score} pts, <strong>${topScore - myEntry.score} pts</strong> behind ${this.escapeHtml(ranked[0].player.name)}). Expand territory, capture sites, and win battles to take the lead!`;
+        }
+      } else {
+        let metCount = 0;
+        rowsHtml = rivals.map((r) => {
+          const fac = this.getPlayerFaction(r);
+          let isMet = Boolean(r.eliminated);
+          let statusText = '✅ Eliminated';
+
+          if (mode === 'regicide') {
+            const king = (this.state.units || []).find((u) => u.isKing && u.ownerId === r.id);
+            const kingDown = !king || king.hp <= 0 || Boolean(king.jailedByPlayerId);
+            isMet = isMet || kingDown;
+            if (isMet) {
+              statusText = king && king.jailedByPlayerId ? '✅ King Jailed' : '✅ King Captured';
+            } else {
+              statusText = `👑 King Active (${king.hp}/${king.maxHp} HP)`;
+            }
+          } else if (mode === 'capital') {
+            const caps = ENGINE.getPlayerOwnedObjectives(this.state, r.id).filter((t) => t.objective === 'capital');
+            isMet = isMet || caps.length === 0;
+            statusText = isMet ? '✅ Capital Captured' : `🏰 Holds ${caps.length} Capital${caps.length === 1 ? '' : 's'}`;
+          } else {
+            const units = (this.state.units || []).filter((u) => u.hp > 0 && u.ownerId === r.id && !u.jailedByPlayerId);
+            isMet = isMet || units.length === 0;
+            statusText = isMet ? '✅ Forces Eliminated' : `⚔️ ${units.length} Unit${units.length === 1 ? '' : 's'} Left`;
+          }
+
+          if (isMet) metCount++;
+          return `
+            <div class="wc-row${isMet ? ' is-met' : ''}">
+              <div class="wc-row-left">
+                <span class="sp-swatch" style="background:${fac.color}"></span>
+                <span>${fac.emblem} ${this.escapeHtml(r.name)}</span>
+              </div>
+              <span class="wc-status-badge ${isMet ? 'met' : 'pending'}">${statusText}</span>
+            </div>
+          `;
+        }).join('');
+
+        const totalRivals = Math.max(1, rivals.length);
+        progressPct = rivals.length > 0 ? Math.round((metCount / totalRivals) * 100) : 100;
+        progressLabel = `${metCount} / ${rivals.length} Rival Conditions Met (${progressPct}%)`;
+
+        if (viewer) {
+          if (mode === 'regicide') {
+            const myKing = (this.state.units || []).find((u) => u.isKing && u.ownerId === viewer.id);
+            const myKingOk = myKing && myKing.hp > 0 && !myKing.jailedByPlayerId;
+            selfNote = myKingOk
+              ? `🛡️ <strong>Protect Your Royal King:</strong> ${this.escapeHtml(myKing.name)} has <strong>${myKing.hp}/${myKing.maxHp} HP</strong>. If your King is captured, you are defeated immediately.`
+              : `⚠️ <strong>Your Royal King is captured/fallen!</strong>`;
+          } else if (mode === 'capital') {
+            const myCaps = ENGINE.getPlayerOwnedObjectives(this.state, viewer.id).filter((t) => t.objective === 'capital');
+            selfNote = `🛡️ <strong>Protect Your Capital:</strong> You currently hold <strong>${myCaps.length} Capital${myCaps.length === 1 ? '' : 's'}</strong>. Losing all Capitals eliminates your empire.`;
+          } else {
+            const myUnits = (this.state.units || []).filter((u) => u.hp > 0 && u.ownerId === viewer.id && !u.jailedByPlayerId);
+            selfNote = `🛡️ <strong>Keep Fighting:</strong> You have <strong>${myUnits.length} active unit${myUnits.length === 1 ? '' : 's'}</strong> on the board. Losing all units eliminates your empire.`;
+          }
+          if (allies.length > 0) {
+            selfNote += `<br/>🤝 <strong>Allied Teammates:</strong> ${allies.map((a) => this.escapeHtml(a.name)).join(', ')} (share victory with you).`;
+          }
+        }
+      }
+
+      bodyEl.innerHTML = `
+        <div class="wc-desc-box">
+          <strong>How to Win (${this.escapeHtml(cfg.name)}):</strong><br/>
+          ${this.escapeHtml(cfg.desc)}
+        </div>
+        <div class="wc-progress-wrap">
+          <div class="wc-progress-head">
+            <span>Victory Progress</span>
+            <span>${progressLabel}</span>
+          </div>
+          <div class="wc-progress-track">
+            <div class="wc-progress-fill" style="width:${progressPct}%;"></div>
+          </div>
+        </div>
+        <h4 class="wc-section-title">${checklistTitle}</h4>
+        <div class="wc-checklist">
+          ${rowsHtml || '<div class="wc-row is-met"><div class="wc-row-left"><span>🏆 No rival empires remaining!</span></div><span class="wc-status-badge met">✅ Met</span></div>'}
+        </div>
+        ${selfNote ? `<div class="wc-self-box">${selfNote}</div>` : ''}
+      `;
+
+      modal.onclick = (e) => {
+        if (e.target === modal) modal.classList.add('hidden');
+      };
+      modal.classList.remove('hidden');
+    },
+
     showVictoryModal(opts) {
       if (this.checkPendingGeneralDeaths(() => this.showVictoryModal(opts))) return;
       const modal = document.getElementById('victory-modal');
@@ -7662,6 +8125,17 @@
           },
           () => this.showVictoryModal({ skipCutscene: true })
         );
+        return;
+      }
+
+      if (
+        !(opts && opts.skipTimelapse) &&
+        this._lastTimelapseKey !== outcomeKey &&
+        this.state.timelapseFrames &&
+        this.state.timelapseFrames.length >= 2
+      ) {
+        this._lastTimelapseKey = outcomeKey;
+        this.playCampaignTimelapse(() => this.showVictoryModal({ skipCutscene: true, skipTimelapse: true }));
         return;
       }
 
@@ -8130,6 +8604,8 @@
         window.open('realms-of-command-field-guide-v5.html', '_blank', 'noopener,noreferrer');
       };
       document.getElementById('btn-rules').onclick = openGuideTab;
+      const wcBtn = document.getElementById('btn-win-conditions');
+      if (wcBtn) wcBtn.onclick = () => this.openWinConditionsModal();
       const splashGuideBtn = document.getElementById('btn-splash-guide');
       if (splashGuideBtn) {
         splashGuideBtn.onclick = (e) => {

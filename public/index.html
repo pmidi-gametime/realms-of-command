@@ -23,6 +23,7 @@
       <div class="hud-group">
         <button id="btn-enlist" class="btn btn-secondary btn-sm" type="button">🛡️ Enlist Platoon</button>
         <button id="btn-general" class="btn btn-secondary btn-sm" type="button" disabled>👑 General (1/3)</button>
+        <button id="btn-win-conditions" class="btn btn-secondary btn-sm" type="button" title="View active win conditions &amp; victory progress">🏆 Win Conditions</button>
         <button id="btn-rules" class="btn btn-secondary btn-sm" type="button">📖 Guide</button>
         <button id="btn-audio-hud" class="btn btn-secondary btn-sm audio-speaker-btn" type="button" title="Audio Settings" aria-label="Audio Settings" aria-expanded="false">🔊</button>
         <button id="btn-resign" class="btn btn-danger btn-sm" type="button" title="Resign from the current match">🏳️ Resign</button>
@@ -1232,6 +1233,33 @@
     </div>
   </div>
 
+  <!-- CAMPAIGN MAP TIME-LAPSE MODAL (PLAYS BEFORE ROYAL LEDGER) -->
+  <div id="timelapse-modal" class="modal-backdrop battle-cutscene-backdrop hidden">
+    <div id="timelapse-card" class="modal-card timelapse-card">
+      <div class="tl-head">
+        <div class="tl-head-left">
+          <h2>🗺️ Campaign Time-Lapse</h2>
+          <span id="tl-turn-pill" class="hud-pill">Turn 1 / 1</span>
+        </div>
+        <div class="tl-head-right">
+          <button id="btn-tl-speed" class="btn btn-secondary btn-sm" type="button">⚡ 1× Speed</button>
+        </div>
+      </div>
+      <div class="tl-stage">
+        <canvas id="timelapse-canvas" width="960" height="640"></canvas>
+        <div id="tl-legend" class="tl-legend"></div>
+      </div>
+      <div class="tl-foot">
+        <div class="tl-controls">
+          <button id="btn-tl-play" class="btn btn-secondary btn-sm" type="button">⏸ Pause</button>
+          <button id="btn-tl-replay" class="btn btn-secondary btn-sm" type="button">↺ Replay</button>
+          <input id="tl-scrubber" class="tl-scrubber" type="range" min="0" max="1" step="0.01" value="0" aria-label="Time-lapse timeline" />
+        </div>
+        <button id="btn-tl-continue" class="btn btn-gold btn-sm" type="button">📊 Continue to Ledger ▶</button>
+      </div>
+    </div>
+  </div>
+
   <!-- VICTORY & FINAL RANKINGS MODAL (OPTION A: ROYAL LEDGER & SCORECARD) -->
   <div id="victory-modal" class="modal-backdrop hidden">
     <div id="victory-ledger-card" class="modal-card victory-ledger-card is-victory">
@@ -1273,6 +1301,23 @@
     <div class="audio-pop-row">
       <span class="audio-pop-label">⚔️ SFX</span>
       <button id="btn-audio-sfx-toggle" class="audio-toggle-pill is-on" type="button">ON</button>
+    </div>
+  </div>
+
+  <!-- WIN CONDITIONS & VICTORY PROGRESS MODAL -->
+  <div id="win-conditions-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wc-title">
+    <div class="modal-card wc-card">
+      <div class="modal-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h2 id="wc-title">🏆 Win Conditions</h2>
+          <span id="wc-mode-pill" class="hud-pill" style="background:rgba(250,204,21,0.16);border-color:rgba(250,204,21,0.55);color:#fef08a;">Mode</span>
+        </div>
+        <button class="modal-close" type="button" aria-label="Close">✕</button>
+      </div>
+      <div id="wc-body" class="modal-body" style="padding:18px 22px;overflow-y:auto;max-height:70vh;"></div>
+      <div class="modal-foot" style="display:flex;justify-content:flex-end;padding:12px 22px 16px;">
+        <button class="btn btn-secondary modal-close" type="button">Close</button>
+      </div>
     </div>
   </div>
 
