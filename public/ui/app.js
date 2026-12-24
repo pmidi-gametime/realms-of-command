@@ -12418,6 +12418,11 @@
       }
 
       const unit = ENGINE.getUnit(this.state, unitId);
+      const player = unit && this.state ? ENGINE.getPlayer(this.state, unit.ownerId) : null;
+      const faction =
+        (player && ENGINE.getPlayerFactionTheme ? ENGINE.getPlayerFactionTheme(this.state, player) : null) ||
+        DATA.FACTIONS[player ? player.factionId : 'denmark'] ||
+        DATA.FACTIONS.denmark;
       const info = enterInfo || {};
       const bd = {
         active: true,
@@ -12428,6 +12433,8 @@
         won: false,
         unitId,
         unitName: unit ? unit.name : 'Platoon',
+        classId: unit ? unit.classId : 'vanguard',
+        faction,
         tunnelRangeId: info.tunnelRangeId || null,
         fromSide: info.fromSide === 'B' ? 'B' : 'A',
         entryX: info.entryX !== undefined ? info.entryX : (unit ? unit.x : 0),
@@ -12442,7 +12449,7 @@
         gold: 0,
         invuln: 0,
         shake: 0,
-        player: { x: 370, y: 408, r: 16 },
+        player: { x: 550, y: 575, r: 22, vx: 0, vy: 0, stride: 0 },
         boulders: [],
         warnings: [],
         coins: [],
@@ -12504,37 +12511,39 @@
       const bd = this.boulderDodgeState;
       if (!bd || !bd.started || bd.finished) return;
 
-      const W = 740, H = 480;
-      const WALL_W = 88, TRACK_X = WALL_W, TRACK_W = W - WALL_W * 2;
-      const LANES = 5, LANE_W = TRACK_W / LANES;
+      const W = 1100, H = 680;
+      const WALL_W = 200, TRACK_X = WALL_W, TRACK_W = W - WALL_W * 2; // 700px across 5 wide lanes
+      const LANES = 5, LANE_W = TRACK_W / LANES; // 140px per lane
       const laneCenter = (idx) => TRACK_X + LANE_W * (idx + 0.5);
       const p = bd.player;
 
       const spawnSparks = (x, y, color, count) => {
         for (let i = 0; i < count; i++) {
           const a = Math.random() * Math.PI * 2;
-          const sp = 50 + Math.random() * 190;
-          bd.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 2.5 + Math.random() * 4, color, life: 0.45 + Math.random() * 0.35 });
+          const sp = 70 + Math.random() * 250;
+          bd.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 3 + Math.random() * 4.5, color, life: 0.45 + Math.random() * 0.35 });
         }
       };
 
       if (bd.exiting) {
         bd.exitTimer += dt;
+        p.vx = (W / 2 - p.x) * 4;
         p.x += (W / 2 - p.x) * Math.min(1, dt * 6);
-        p.y -= (290 + bd.exitTimer * 360) * dt;
-        if (Math.random() < 0.75) {
+        p.y -= (390 + bd.exitTimer * 460) * dt;
+        p.stride = (p.stride || 0) + dt * 16;
+        if (Math.random() < 0.85) {
           bd.particles.push({
-            x: p.x + (Math.random() - 0.5) * 18,
-            y: p.y + 12,
-            vx: (Math.random() - 0.5) * 45,
-            vy: 40 + Math.random() * 60,
-            r: 2.5 + Math.random() * 3,
-            color: Math.random() < 0.5 ? '#fde047' : '#4ade80',
-            life: 0.45,
+            x: p.x + (Math.random() - 0.5) * 26,
+            y: p.y + 16,
+            vx: (Math.random() - 0.5) * 65,
+            vy: 60 + Math.random() * 90,
+            r: 3 + Math.random() * 3.5,
+            color: Math.random() < 0.5 ? '#fde047' : '#34d399',
+            life: 0.5,
           });
         }
         for (let i = bd.floatingTexts.length - 1; i >= 0; i--) {
-          bd.floatingTexts[i].y -= 28 * dt;
+          bd.floatingTexts[i].y -= 36 * dt;
           bd.floatingTexts[i].life -= dt;
           if (bd.floatingTexts[i].life <= 0) bd.floatingTexts.splice(i, 1);
         }
@@ -12545,7 +12554,7 @@
           if (bd.particles[i].life <= 0) bd.particles.splice(i, 1);
         }
         this.syncBoulderDodgeHUD();
-        if (p.y < -42) {
+        if (p.y < -60) {
           this.finishBoulderDodgeRun(true);
         }
         return;
@@ -12556,13 +12565,32 @@
       const up = bd.keys['ArrowUp'] || bd.keys['KeyW'];
       const down = bd.keys['ArrowDown'] || bd.keys['KeyS'];
 
-      p.x += ((right ? 1 : 0) - (left ? 1 : 0)) * 320 * dt;
-      p.y += ((down ? 1 : 0) - (up ? 1 : 0)) * 235 * dt;
-      p.x = Math.max(TRACK_X + p.r + 6, Math.min(TRACK_X + TRACK_W - p.r - 6, p.x));
-      const minY = bd.altitude > bd.summitDist - 45 ? 74 : 140;
-      p.y = Math.max(minY, Math.min(H - 34, p.y));
+      const dirX = (right ? 1 : 0) - (left ? 1 : 0);
+      const dirY = (down ? 1 : 0) - (up ? 1 : 0);
+      p.vx = dirX;
+      p.vy = dirY;
+      p.x += dirX * 440 * dt;
+      p.y += dirY * 330 * dt;
+      p.x = Math.max(TRACK_X + p.r + 10, Math.min(TRACK_X + TRACK_W - p.r - 10, p.x));
+      const minY = bd.altitude > bd.summitDist - 48 ? 110 : 195;
+      p.y = Math.max(minY, Math.min(H - 52, p.y));
 
       const climbMult = up ? 1.5 : down ? 0.65 : 1.0;
+      p.stride = (p.stride || 0) + dt * (up ? 15 : down ? 6.5 : 10.5);
+
+      // Subtle climbing dust puffs beneath the soldier's boots
+      if (Math.random() < (up ? 0.45 : 0.16)) {
+        bd.particles.push({
+          x: p.x + (Math.random() - 0.5) * 18,
+          y: p.y + 18,
+          vx: -dirX * 35 + (Math.random() - 0.5) * 28,
+          vy: 75 + Math.random() * 55,
+          r: 2.5 + Math.random() * 3,
+          color: up ? 'rgba(253, 224, 71, 0.7)' : 'rgba(148, 163, 184, 0.45)',
+          life: 0.32,
+        });
+      }
+
       bd.altitude = Math.min(bd.summitDist, bd.altitude + bd.climbSpeed * climbMult * dt);
       if (bd.invuln > 0) bd.invuln = Math.max(0, bd.invuln - dt);
       if (bd.shake > 0) bd.shake = Math.max(0, bd.shake - dt);
@@ -12574,11 +12602,28 @@
           const roll = Math.random();
           if (roll < 0.22 && prog > 0.15) {
             const startLane = Math.floor(Math.random() * (LANES - 1));
-            bd.warnings.push({ x: TRACK_X + LANE_W * (startLane + 1), width: LANE_W * 1.75, timer: 0.95, giant: true, fast: false, vy: 235 + prog * 95, r: LANE_W * 0.72 });
+            bd.warnings.push({
+              x: TRACK_X + LANE_W * (startLane + 1),
+              width: LANE_W * 1.78,
+              timer: 0.95,
+              giant: true,
+              fast: false,
+              vy: 330 + prog * 135,
+              r: LANE_W * 0.72,
+            });
           } else if (roll < 0.56) {
             const lane = Math.floor(Math.random() * LANES);
             const dir = lane === 0 ? 1 : lane === LANES - 1 ? -1 : (Math.random() < 0.5 ? -1 : 1);
-            bd.boulders.push({ x: laneCenter(lane), y: -34, r: 22, vx: dir * (68 + Math.random() * 45), vy: 255 + prog * 115, rot: 0, vrot: dir * 4.5, type: 'crag' });
+            bd.boulders.push({
+              x: laneCenter(lane),
+              y: -48,
+              r: 30,
+              vx: dir * (95 + Math.random() * 60),
+              vy: 355 + prog * 160,
+              rot: 0,
+              vrot: dir * 4.5,
+              type: 'crag',
+            });
           } else {
             const count = prog > 0.42 && Math.random() < 0.58 ? 2 : 1;
             const used = new Set();
@@ -12586,7 +12631,16 @@
               let lane = Math.floor(Math.random() * LANES);
               while (used.has(lane)) lane = (lane + 1) % LANES;
               used.add(lane);
-              bd.boulders.push({ x: laneCenter(lane) + (Math.random() - 0.5) * 14, y: -36 - i * 28, r: 24 + Math.random() * 5, vx: 0, vy: 230 + prog * 125 + Math.random() * 35, rot: Math.random() * Math.PI * 2, vrot: (Math.random() < 0.5 ? -1 : 1) * 3.8, type: 'granite' });
+              bd.boulders.push({
+                x: laneCenter(lane) + (Math.random() - 0.5) * 18,
+                y: -50 - i * 40,
+                r: 32 + Math.random() * 7,
+                vx: 0,
+                vy: 325 + prog * 175 + Math.random() * 48,
+                rot: Math.random() * Math.PI * 2,
+                vrot: (Math.random() < 0.5 ? -1 : 1) * 3.8,
+                type: 'granite',
+              });
             }
           }
           bd.spawnTimer = Math.max(0.45, 0.96 - prog * 0.44);
@@ -12597,14 +12651,22 @@
           const prog = Math.min(1, bd.altitude / bd.summitDist);
           const pLane = Math.max(0, Math.min(LANES - 1, Math.floor((p.x - TRACK_X) / LANE_W)));
           const lane = Math.random() < 0.55 ? pLane : Math.floor(Math.random() * LANES);
-          bd.warnings.push({ x: laneCenter(lane), width: LANE_W * 0.72, timer: 0.36, giant: false, fast: true, vy: 560 + Math.random() * 90, r: 18 });
+          bd.warnings.push({
+            x: laneCenter(lane),
+            width: LANE_W * 0.78,
+            timer: 0.38,
+            giant: false,
+            fast: true,
+            vy: 760 + Math.random() * 130,
+            r: 24,
+          });
           bd.fastTimer = Math.max(1.8, 3.3 - prog * 1.2) + Math.random() * 0.9;
         }
       }
 
       bd.coinTimer -= dt;
       if (bd.coinTimer <= 0 && bd.altitude < bd.summitDist - 25) {
-        bd.coins.push({ x: laneCenter(Math.floor(Math.random() * LANES)), y: -20, r: 12, vy: 175, bob: Math.random() * Math.PI * 2 });
+        bd.coins.push({ x: laneCenter(Math.floor(Math.random() * LANES)), y: -28, r: 17, vy: 245, bob: Math.random() * Math.PI * 2 });
         bd.coinTimer = 1.8 + Math.random() * 1.1;
       }
 
@@ -12613,7 +12675,7 @@
         w.timer -= dt;
         if (w.timer <= 0) {
           bd.boulders.push({ x: w.x, y: -w.r, r: w.r, vx: 0, vy: w.vy, rot: 0, vrot: w.fast ? 9.5 : 2.2, type: w.fast ? 'fast' : 'giant' });
-          if (w.giant) bd.shake = 0.22;
+          if (w.giant) bd.shake = 0.24;
           bd.warnings.splice(i, 1);
         }
       }
@@ -12623,15 +12685,28 @@
         b.x += b.vx * dt;
         b.y += b.vy * dt;
         b.rot += b.vrot * dt;
-        if (b.x - b.r < TRACK_X) { b.x = TRACK_X + b.r; b.vx = Math.abs(b.vx); }
-        if (b.x + b.r > TRACK_X + TRACK_W) { b.x = TRACK_X + TRACK_W - b.r; b.vx = -Math.abs(b.vx); }
+        if (b.x - b.r < TRACK_X) { b.x = TRACK_X + b.r; b.vx = Math.abs(b.vx); spawnSparks(b.x - b.r, b.y, '#67e8f9', 6); }
+        if (b.x + b.r > TRACK_X + TRACK_W) { b.x = TRACK_X + TRACK_W - b.r; b.vx = -Math.abs(b.vx); spawnSparks(b.x + b.r, b.y, '#67e8f9', 6); }
 
-        if (Math.hypot(p.x - b.x, p.y - b.y) < p.r + b.r - 5 && bd.invuln <= 0) {
+        // Trailing debris for giant avalanche & fast meteorites
+        if (b.type === 'giant' && Math.random() < 0.45) {
+          bd.particles.push({
+            x: b.x + (Math.random() - 0.5) * b.r * 1.4,
+            y: b.y - b.r * 0.6,
+            vx: (Math.random() - 0.5) * 40,
+            vy: -40 - Math.random() * 60,
+            r: 4 + Math.random() * 5,
+            color: Math.random() < 0.35 ? 'rgba(251, 146, 60, 0.7)' : 'rgba(120, 113, 108, 0.55)',
+            life: 0.4,
+          });
+        }
+
+        if (Math.hypot(p.x - b.x, p.y - b.y) < p.r + b.r - 8 && bd.invuln <= 0) {
           bd.hearts -= 1;
           bd.invuln = 1.25;
-          bd.shake = 0.35;
+          bd.shake = 0.36;
           this.playSfx('hit');
-          spawnSparks(p.x, p.y, '#ef4444', 20);
+          spawnSparks(p.x, p.y, '#ef4444', 24);
           bd.boulders.splice(i, 1);
           if (bd.hearts <= 0) {
             this.syncBoulderDodgeHUD();
@@ -12640,26 +12715,26 @@
           }
           continue;
         }
-        if (b.y - b.r > H + 30) bd.boulders.splice(i, 1);
+        if (b.y - b.r > H + 45) bd.boulders.splice(i, 1);
       }
 
       for (let i = bd.coins.length - 1; i >= 0; i--) {
         const c = bd.coins[i];
         c.y += c.vy * dt;
         c.bob += dt * 6;
-        if (Math.hypot(p.x - c.x, p.y - c.y) < p.r + c.r + 5) {
+        if (Math.hypot(p.x - c.x, p.y - c.y) < p.r + c.r + 8) {
           bd.gold += 2;
           this.playSfx('gold');
-          spawnSparks(c.x, c.y, '#fde047', 14);
-          bd.floatingTexts.push({ x: c.x, y: c.y - 10, text: '+2 GOLD!', life: 0.9 });
+          spawnSparks(c.x, c.y, '#fde047', 18);
+          bd.floatingTexts.push({ x: c.x, y: c.y - 14, text: '+2 GOLD!', life: 0.95 });
           bd.coins.splice(i, 1);
           continue;
         }
-        if (c.y > H + 25) bd.coins.splice(i, 1);
+        if (c.y > H + 35) bd.coins.splice(i, 1);
       }
 
       for (let i = bd.floatingTexts.length - 1; i >= 0; i--) {
-        bd.floatingTexts[i].y -= 36 * dt;
+        bd.floatingTexts[i].y -= 44 * dt;
         bd.floatingTexts[i].life -= dt;
         if (bd.floatingTexts[i].life <= 0) bd.floatingTexts.splice(i, 1);
       }
@@ -12676,10 +12751,10 @@
         bd.exiting = true;
         bd.exitTimer = 0;
         bd.warnings = [];
-        for (const b of bd.boulders) spawnSparks(b.x, b.y, '#a8a29e', 12);
+        for (const b of bd.boulders) spawnSparks(b.x, b.y, '#94a3b8', 14);
         bd.boulders = [];
-        bd.floatingTexts.push({ x: W / 2, y: H * 0.4, text: '☀️ SUMMIT GATE CLEAR! ASCENDING! ☀️', life: 1.5 });
-        spawnSparks(p.x, p.y, '#4ade80', 24);
+        bd.floatingTexts.push({ x: W / 2, y: H * 0.42, text: '☀️ SUMMIT ARCHWAY CLEAR! ASCENDING! ☀️', life: 1.6 });
+        spawnSparks(p.x, p.y, '#4ade80', 28);
         this.playSfx('god_power');
       }
     },
@@ -12768,200 +12843,510 @@
       if (!bd) return;
       const t = now * 0.001;
 
+      // Crystal Aquifer painted tiles (reused seamlessly from our Cave Dungeon tileset!)
+      const spFloor = [
+        this.getCaveTileSprite('floor_1'),
+        this.getCaveTileSprite('floor_2'),
+        this.getCaveTileSprite('floor_3'),
+      ];
+      const spWater = [
+        this.getCaveTileSprite('water_1'),
+        this.getCaveTileSprite('water_2'),
+      ];
+      const spWallTop = this.getCaveTileSprite('wall_top');
+      const spWallSouth = this.getCaveTileSprite('wall_south');
+      const spCrystalCyan = this.getCaveTileSprite('crystal_cyan');
+      const spCrystalAmber = this.getCaveTileSprite('crystal_amber');
+      const spExitArch = this.getCaveTileSprite(bd.fromSide === 'A' ? 'exit_b' : 'exit_a');
+
+      // 1. Crystal Aquifer themed Cave-Collapse Intro Banner
       const introOv = document.getElementById('bd-intro-overlay');
       const cArt = document.getElementById('bd-collapse-canvas');
       if (introOv && !introOv.classList.contains('hidden') && cArt) {
         const actx = cArt.getContext('2d');
         const cw = cArt.width, ch = cArt.height;
         actx.save();
-        actx.translate(Math.sin(t * 36) * 2, Math.cos(t * 42) * 1.5);
+        actx.translate(Math.sin(t * 34) * 2.2, Math.cos(t * 40) * 1.6);
         const grad = actx.createLinearGradient(0, 0, 0, ch);
-        grad.addColorStop(0, '#09070d');
-        grad.addColorStop(0.6, '#1c1412');
-        grad.addColorStop(1, '#3b1d12');
+        grad.addColorStop(0, '#050814');
+        grad.addColorStop(0.55, '#0f1c2e');
+        grad.addColorStop(1, '#123846');
         actx.fillStyle = grad;
-        actx.fillRect(-4, -4, cw + 8, ch + 8);
-        actx.fillStyle = '#181412';
+        actx.fillRect(-6, -6, cw + 12, ch + 12);
+
+        // Basalt cavern walls framing the collapsing tunnel
+        actx.fillStyle = '#0c111d';
         actx.beginPath();
-        actx.moveTo(0, 0); actx.lineTo(165, 0); actx.lineTo(115, 78); actx.lineTo(60, ch); actx.lineTo(0, ch);
+        actx.moveTo(0, 0); actx.lineTo(195, 0); actx.lineTo(132, 90); actx.lineTo(75, ch); actx.lineTo(0, ch);
         actx.closePath(); actx.fill();
         actx.beginPath();
-        actx.moveTo(cw, 0); actx.lineTo(cw - 165, 0); actx.lineTo(cw - 115, 78); actx.lineTo(cw - 60, ch); actx.lineTo(cw, ch);
+        actx.moveTo(cw, 0); actx.lineTo(cw - 195, 0); actx.lineTo(cw - 132, 90); actx.lineTo(cw - 75, ch); actx.lineTo(cw, ch);
         actx.closePath(); actx.fill();
-        actx.strokeStyle = 'rgba(251, 146, 60, 0.78)';
-        actx.lineWidth = 2;
+
+        // Glowing turquoise & amber crystal fissures
+        actx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+        actx.lineWidth = 2.4;
         actx.beginPath();
-        actx.moveTo(64, 14); actx.lineTo(96, 48); actx.lineTo(74, 84);
-        actx.moveTo(cw - 64, 14); actx.lineTo(cw - 96, 48); actx.lineTo(cw - 74, 84);
+        actx.moveTo(82, 16); actx.lineTo(118, 56); actx.lineTo(94, 102);
+        actx.moveTo(cw - 82, 16); actx.lineTo(cw - 118, 56); actx.lineTo(cw - 94, 102);
         actx.stroke();
-        for (let i = 0; i < 8; i++) {
-          const rx = 140 + ((i * 67) % 260);
-          const ry = ((i * 29 + t * (90 + i * 24)) % (ch + 20)) - 10;
-          actx.fillStyle = '#78716c';
+
+        // Falling faceted basalt boulders
+        for (let i = 0; i < 10; i++) {
+          const rx = 165 + ((i * 73) % (cw - 330));
+          const ry = ((i * 33 + t * (105 + i * 24)) % (ch + 32)) - 16;
+          const rr = 7 + (i % 3) * 4;
+          actx.fillStyle = i % 3 === 0 ? '#9a3412' : '#475569';
+          actx.strokeStyle = i % 3 === 0 ? '#fde047' : '#94a3b8';
+          actx.lineWidth = 1.4;
           actx.beginPath();
-          actx.arc(rx, ry, 6 + (i % 3) * 3, 0, Math.PI * 2);
-          actx.fill();
+          for (let k = 0; k < 7; k++) {
+            const a = (k / 7) * Math.PI * 2 + t * 2 + i;
+            const d = rr * (0.82 + ((k * 5) % 3) * 0.12);
+            if (k === 0) actx.moveTo(rx + Math.cos(a) * d, ry + Math.sin(a) * d);
+            else actx.lineTo(rx + Math.cos(a) * d, ry + Math.sin(a) * d);
+          }
+          actx.closePath(); actx.fill(); actx.stroke();
         }
         actx.restore();
       }
 
+      // 2. Main Near-Fullscreen Crystal Aquifer Avalanche Pass Canvas (Logical 1100 x 680 @ up to 2x DPR)
       const canvas = document.getElementById('bd-canvas');
       if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      const W = canvas.width, H = canvas.height;
-      const WALL_W = 88, TRACK_X = WALL_W, TRACK_W = W - WALL_W * 2;
-      const LANES = 5, LANE_W = TRACK_W / LANES;
+      const W = 1100, H = 680;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const targetW = Math.round(W * dpr);
+      const targetH = Math.round(H * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
 
+      const ctx = canvas.getContext('2d');
       ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const WALL_W = 200, WATER_W = 76, CLIFF_W = WALL_W - WATER_W;
+      const TRACK_X = WALL_W, TRACK_W = W - WALL_W * 2; // 700px
+      const LANES = 5, LANE_W = TRACK_W / LANES; // 140px
+      const tilePx = LANE_W; // 140px tiles align 1:1 with the 5 wide lanes!
+
       if (bd.shake > 0) {
-        const mag = bd.shake * 22;
+        const mag = bd.shake * 26;
         ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
       }
 
-      const ratio = Math.min(1, bd.altitude / bd.summitDist);
-      const bg = ctx.createLinearGradient(0, 0, 0, H);
-      bg.addColorStop(0, ratio > 0.75 ? '#1e293b' : '#1c1917');
-      bg.addColorStop(1, '#292524');
-      ctx.fillStyle = bg;
+      // Deep dark basalt abyss backdrop
+      ctx.fillStyle = '#050811';
       ctx.fillRect(0, 0, W, H);
 
-      const extraScroll = bd.exiting ? bd.exitTimer * 320 : 0;
-      const scrollY = (bd.altitude * 14 + extraScroll) % 80;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+      // Continuous world scroll distance in pixels
+      const worldDistPx = bd.altitude * 22 + (bd.exiting ? bd.exitTimer * 440 : 0);
+      const startRow = Math.floor(-worldDistPx / tilePx) - 1;
+      const numRows = Math.ceil(H / tilePx) + 3;
+      const subOffY = ((worldDistPx % tilePx) + tilePx) % tilePx;
+
+      // ==================== LAYER 1: SCROLLING WET BASALT FLAGSTONE CAUSEWAY (5 WIDE LANES) ====================
+      for (let r = -1; r < numRows; r++) {
+        const worldRow = r - Math.floor(worldDistPx / tilePx);
+        const ty = r * tilePx + subOffY - tilePx;
+        for (let col = 0; col < LANES; col++) {
+          const tx = TRACK_X + col * tilePx;
+          const h = Math.abs(((col * 73856093) ^ (worldRow * 19349663)) | 0);
+          const fImg = spFloor[h % 3] || spFloor[0];
+          if (fImg) {
+            ctx.drawImage(fImg, tx - 0.5, ty - 0.5, tilePx + 1, tilePx + 1);
+          } else {
+            ctx.fillStyle = (col + worldRow) % 2 === 0 ? '#272c38' : '#222733';
+            ctx.fillRect(tx, ty, tilePx, tilePx);
+          }
+        }
+      }
+
+      // Subtle dark stone lane guides & side-curb ambient occlusion shadows
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.10)';
       ctx.lineWidth = 2;
+      ctx.setLineDash([14, 18]);
       for (let i = 1; i < LANES; i++) {
         const lx = TRACK_X + i * LANE_W;
-        ctx.setLineDash([10, 14]);
         ctx.beginPath();
-        ctx.moveTo(lx, 0); ctx.lineTo(lx, H);
+        ctx.moveTo(lx, 0);
+        ctx.lineTo(lx, H);
         ctx.stroke();
       }
       ctx.setLineDash([]);
 
-      ctx.fillStyle = 'rgba(168, 162, 158, 0.14)';
-      for (let row = -1; row < 8; row++) {
-        const y = row * 80 + scrollY;
-        for (let col = 0; col < 5; col++) {
-          const x = TRACK_X + 35 + ((col * 113 + row * 47) % (TRACK_W - 70));
-          ctx.beginPath();
-          ctx.ellipse(x, y, 8, 4, 0.2, 0, Math.PI * 2);
-          ctx.fill();
+      const leftAO = ctx.createLinearGradient(TRACK_X, 0, TRACK_X + 34, 0);
+      leftAO.addColorStop(0, 'rgba(3, 6, 15, 0.55)');
+      leftAO.addColorStop(1, 'rgba(3, 6, 15, 0)');
+      ctx.fillStyle = leftAO;
+      ctx.fillRect(TRACK_X, 0, 34, H);
+
+      const rightAO = ctx.createLinearGradient(TRACK_X + TRACK_W - 34, 0, TRACK_X + TRACK_W, 0);
+      rightAO.addColorStop(0, 'rgba(3, 6, 15, 0)');
+      rightAO.addColorStop(1, 'rgba(3, 6, 15, 0.55)');
+      ctx.fillStyle = rightAO;
+      ctx.fillRect(TRACK_X + TRACK_W - 34, 0, 34, H);
+
+      // ==================== LAYER 2: RUSHING TURQUOISE AQUIFER STREAMS & BASALT CLIFF WALLS ====================
+      const waterScrollY = ((worldDistPx * 1.18) % tilePx + tilePx) % tilePx;
+      for (let r = -1; r < numRows; r++) {
+        const wy = r * tilePx + waterScrollY - tilePx;
+        const wImgL = spWater[(r & 1)] || spWater[0];
+        const wImgR = spWater[((r + 1) & 1)] || spWater[0];
+        // Left & Right glowing turquoise aquifer channels flanking the stone pass
+        if (wImgL) ctx.drawImage(wImgL, CLIFF_W - 1, wy - 0.5, WATER_W + 2, tilePx + 1);
+        else { ctx.fillStyle = '#0e7490'; ctx.fillRect(CLIFF_W, wy, WATER_W, tilePx); }
+        if (wImgR) ctx.drawImage(wImgR, TRACK_X + TRACK_W - 1, wy - 0.5, WATER_W + 2, tilePx + 1);
+        else { ctx.fillStyle = '#0e7490'; ctx.fillRect(TRACK_X + TRACK_W, wy, WATER_W, tilePx); }
+
+        // Outer jagged basalt cliff rims
+        const cy = r * tilePx + subOffY - tilePx;
+        const wallImg = r % 2 === 0 ? spWallSouth : spWallTop;
+        if (wallImg) {
+          ctx.drawImage(wallImg, 0, cy - 0.5, CLIFF_W + 2, tilePx + 1);
+          ctx.drawImage(wallImg, W - CLIFF_W - 2, cy - 0.5, CLIFF_W + 2, tilePx + 1);
+        } else {
+          ctx.fillStyle = '#0f141e';
+          ctx.fillRect(0, cy, CLIFF_W, tilePx);
+          ctx.fillRect(W - CLIFF_W, cy, CLIFF_W, tilePx);
         }
       }
 
-      if (bd.altitude > bd.summitDist - 55) {
+      // Animated turquoise aquifer shimmer + rushing rapids foam lines
+      const waterWave = 0.08 + Math.sin(t * 3.0) * 0.05;
+      ctx.fillStyle = `rgba(103, 232, 249, ${waterWave.toFixed(3)})`;
+      ctx.fillRect(CLIFF_W, 0, WATER_W, H);
+      ctx.fillRect(TRACK_X + TRACK_W, 0, WATER_W, H);
+
+      ctx.strokeStyle = 'rgba(207, 250, 254, 0.28)';
+      ctx.lineWidth = 2;
+      for (let s = 0; s < 10; s++) {
+        const sy = ((s * 92 + worldDistPx * 1.45) % (H + 90)) - 45;
+        const oxL = CLIFF_W + 16 + ((s * 23) % (WATER_W - 32));
+        const oxR = TRACK_X + TRACK_W + 16 + ((s * 31) % (WATER_W - 32));
+        ctx.beginPath();
+        ctx.moveTo(oxL, sy); ctx.lineTo(oxL, sy + 26);
+        ctx.moveTo(oxR, sy + 30); ctx.lineTo(oxR, sy + 56);
+        ctx.stroke();
+      }
+
+      // Beveled carved stone curbs separating the 5-lane causeway from the glowing water
+      const drawCurb = (cx) => {
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(cx - 5, 0, 10, H);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(cx - 3, 0, 3, H);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(cx + 2, 0, 3, H);
+      };
+      drawCurb(TRACK_X);
+      drawCurb(TRACK_X + TRACK_W);
+
+      // Scrolling glowing crystals & flickering wall torches along both cliff walls!
+      const propSpacing = 175;
+      const propCount = Math.ceil(H / propSpacing) + 2;
+      const basePropIdx = Math.floor(worldDistPx / propSpacing);
+      for (let i = -1; i < propCount; i++) {
+        const idx = basePropIdx - i;
+        const py = ((worldDistPx % propSpacing) + i * propSpacing) - 40;
+        for (const side of [0, 1]) {
+          const h = Math.abs(((idx * 374761393) ^ (side * 668265263)) | 0);
+          const cx = side === 0 ? CLIFF_W * 0.56 : W - CLIFF_W * 0.56;
+          if (h % 3 === 0) {
+            // Flickering iron wall torch sconce casting warm golden glow across the water onto the pass
+            const tf = 0.9 + Math.sin(t * 14 + idx * 2.1 + side) * 0.12;
+            const tg = ctx.createRadialGradient(cx, py, 4, cx, py, 145 * tf);
+            tg.addColorStop(0, 'rgba(251, 146, 60, 0.34)');
+            tg.addColorStop(0.5, 'rgba(251, 191, 36, 0.12)');
+            tg.addColorStop(1, 'rgba(251, 191, 36, 0)');
+            ctx.fillStyle = tg;
+            ctx.beginPath(); ctx.arc(cx, py, 145 * tf, 0, Math.PI * 2); ctx.fill();
+
+            ctx.fillStyle = '#292524';
+            ctx.fillRect(cx - 5, py - 2, 10, 9);
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath(); ctx.arc(cx, py - 6, 7.5 * tf, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath(); ctx.arc(cx, py - 7, 3.8 * tf, 0, Math.PI * 2); ctx.fill();
+          } else {
+            // Glowing cyan or amber crystal cluster embedded in cliff rock
+            const isAmber = h % 3 === 1;
+            const sp = isAmber ? spCrystalAmber : spCrystalCyan;
+            const crRad = 32;
+            if (sp) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.arc(cx, py, crRad, 0, Math.PI * 2);
+              ctx.clip();
+              ctx.drawImage(sp, cx - crRad, py - crRad, crRad * 2, crRad * 2);
+              const vig = ctx.createRadialGradient(cx, py, crRad * 0.45, cx, py, crRad);
+              vig.addColorStop(0, 'rgba(8, 12, 22, 0)');
+              vig.addColorStop(1, 'rgba(8, 12, 22, 0.78)');
+              ctx.fillStyle = vig;
+              ctx.fillRect(cx - crRad, py - crRad, crRad * 2, crRad * 2);
+              ctx.restore();
+            }
+            const cg = ctx.createRadialGradient(cx, py, 4, cx, py, 95);
+            cg.addColorStop(0, isAmber ? 'rgba(251, 191, 36, 0.28)' : 'rgba(34, 211, 238, 0.34)');
+            cg.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = cg;
+            ctx.beginPath(); ctx.arc(cx, py, 95, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+
+      // ==================== LAYER 3: PAINTED SUNLIT SUMMIT ARCHWAY & GOD-RAYS ====================
+      if (bd.altitude > bd.summitDist - 58) {
         const distLeft = Math.max(0, bd.summitDist - bd.altitude);
-        const gateY = 74 - distLeft * 3.8 + (bd.exiting ? bd.exitTimer * 140 : 0);
-        if (gateY > -20) {
-          const skyGrad = ctx.createLinearGradient(0, 0, 0, Math.max(24, gateY + 12));
-          skyGrad.addColorStop(0, '#38bdf8');
-          skyGrad.addColorStop(0.65, '#bae6fd');
-          skyGrad.addColorStop(1, '#fef08a');
-          ctx.fillStyle = skyGrad;
-          ctx.fillRect(TRACK_X, 0, TRACK_W, Math.max(0, gateY + 8));
+        const gateY = 108 - distLeft * 5.2 + (bd.exiting ? bd.exitTimer * 195 : 0);
+        if (gateY > -60) {
+          // Volumetric sunlight pouring down onto the wet basalt flagstones!
+          const rayGrad = ctx.createLinearGradient(0, Math.max(0, gateY - 40), 0, Math.min(H, gateY + 260));
+          rayGrad.addColorStop(0, 'rgba(254, 240, 138, 0.52)');
+          rayGrad.addColorStop(0.45, 'rgba(74, 222, 128, 0.24)');
+          rayGrad.addColorStop(1, 'rgba(74, 222, 128, 0)');
+          ctx.fillStyle = rayGrad;
+          ctx.beginPath();
+          ctx.moveTo(W / 2 - 140, Math.max(0, gateY - 20));
+          ctx.lineTo(W / 2 + 140, Math.max(0, gateY - 20));
+          ctx.lineTo(TRACK_X + TRACK_W - 20, Math.min(H, gateY + 260));
+          ctx.lineTo(TRACK_X + 20, Math.min(H, gateY + 260));
+          ctx.closePath();
+          ctx.fill();
+
+          if (spExitArch) {
+            ctx.save();
+            ctx.drawImage(spExitArch, W / 2 - 110, gateY - 90, 220, 140);
+            ctx.restore();
+          }
+
+          ctx.strokeStyle = '#4ade80';
+          ctx.lineWidth = 3.5;
+          ctx.strokeRect(TRACK_X + 12, gateY - 24, TRACK_W - 24, 52);
+          ctx.fillStyle = '#fef08a';
+          ctx.strokeStyle = '#050811';
+          ctx.lineWidth = 4;
+          ctx.font = '900 18px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          const bannerTxt = bd.exiting ? '🏆 ESCAPING TO THE OVERWORLD! 🏆' : '☀️ SUMMIT ARCHWAY — KEEP CLIMBING! ☀️';
+          ctx.strokeText(bannerTxt, W / 2, gateY + 9);
+          ctx.fillText(bannerTxt, W / 2, gateY + 9);
         }
-        ctx.fillStyle = 'rgba(74, 222, 128, 0.22)';
-        ctx.fillRect(TRACK_X, Math.max(-40, gateY - 26), TRACK_W, 56);
-        ctx.strokeStyle = '#4ade80';
-        ctx.lineWidth = 4;
-        ctx.strokeRect(TRACK_X + 6, gateY - 20, TRACK_W - 12, 44);
-        ctx.fillStyle = '#fef08a';
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 3.5;
-        ctx.font = '900 15px sans-serif';
-        ctx.textAlign = 'center';
-        const bannerTxt = bd.exiting ? '🏆 ESCAPING TO THE OVERWORLD! 🏆' : '☀️ SUMMIT PASS EXIT — KEEP CLIMBING! ☀️';
-        ctx.strokeText(bannerTxt, W / 2, gateY + 6);
-        ctx.fillText(bannerTxt, W / 2, gateY + 6);
       }
 
-      ctx.fillStyle = '#0c0a09';
-      ctx.fillRect(0, 0, WALL_W, H);
-      ctx.fillRect(W - WALL_W, 0, WALL_W, H);
-      ctx.strokeStyle = '#57534e';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(WALL_W, 0); ctx.lineTo(WALL_W, H);
-      ctx.moveTo(W - WALL_W, 0); ctx.lineTo(W - WALL_W, H);
-      ctx.stroke();
+      // ==================== LAYER 4: FULL-HEIGHT PULSING LANE WARNING BEAMS ====================
+      for (const w of bd.warnings) {
+        const flash = Math.sin(w.timer * 34) > 0;
+        const beamGrad = ctx.createLinearGradient(0, 0, 0, H);
+        if (w.fast) {
+          beamGrad.addColorStop(0, flash ? 'rgba(251, 146, 60, 0.45)' : 'rgba(239, 68, 68, 0.22)');
+          beamGrad.addColorStop(0.55, flash ? 'rgba(249, 115, 22, 0.16)' : 'rgba(239, 68, 68, 0.08)');
+          beamGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        } else {
+          beamGrad.addColorStop(0, flash ? 'rgba(239, 68, 68, 0.42)' : 'rgba(245, 158, 11, 0.22)');
+          beamGrad.addColorStop(0.65, flash ? 'rgba(239, 68, 68, 0.15)' : 'rgba(245, 158, 11, 0.07)');
+          beamGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        }
+        ctx.fillStyle = beamGrad;
+        ctx.fillRect(w.x - w.width / 2, 0, w.width, H);
 
+        ctx.strokeStyle = w.fast ? 'rgba(253, 224, 71, 0.72)' : 'rgba(248, 113, 113, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(w.x - w.width / 2 + 2, 2, w.width - 4, 58);
+        ctx.fillStyle = '#fef08a';
+        ctx.font = '900 17px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(w.fast ? '🔥 FAST!' : '⚠️ AVALANCHE! ⚠️', w.x, 38);
+      }
+
+      // ==================== LAYER 5: FACETED 3D GLOWING GOLD NUGGETS ====================
       for (const c of bd.coins) {
-        const pulse = 1 + Math.sin(c.bob) * 0.12;
+        const pulse = 1 + Math.sin(c.bob) * 0.11;
         ctx.save();
         ctx.translate(c.x, c.y);
+
+        // Soft golden floor aura
+        const ng = ctx.createRadialGradient(0, 0, 3, 0, 0, c.r * 2.4);
+        ng.addColorStop(0, 'rgba(250, 204, 21, 0.42)');
+        ng.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        ctx.fillStyle = ng;
+        ctx.beginPath(); ctx.arc(0, 0, c.r * 2.4, 0, Math.PI * 2); ctx.fill();
+
+        // Ground shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath(); ctx.ellipse(0, c.r * 0.85, c.r * 0.9, c.r * 0.36, 0, 0, Math.PI * 2); ctx.fill();
+
         ctx.scale(pulse, pulse);
-        ctx.fillStyle = '#facc15';
-        ctx.strokeStyle = '#fef9c3';
+        const nGrad = ctx.createLinearGradient(-c.r, -c.r, c.r, c.r);
+        nGrad.addColorStop(0, '#fef9c3');
+        nGrad.addColorStop(0.45, '#facc15');
+        nGrad.addColorStop(1, '#b45309');
+        ctx.fillStyle = nGrad;
+        ctx.strokeStyle = '#fef08a';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(-10, -4); ctx.lineTo(-3, -11); ctx.lineTo(8, -8); ctx.lineTo(11, 3); ctx.lineTo(2, 10); ctx.lineTo(-9, 6);
+        ctx.moveTo(-14, -5); ctx.lineTo(-4, -15); ctx.lineTo(11, -11); ctx.lineTo(15, 4); ctx.lineTo(3, 14); ctx.lineTo(-12, 8);
         ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        // Inner highlight facet
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.beginPath();
+        ctx.moveTo(-4, -13); ctx.lineTo(8, -9); ctx.lineTo(1, -1); ctx.lineTo(-9, -4);
+        ctx.closePath(); ctx.fill();
+
         ctx.fillStyle = '#fef08a';
-        ctx.font = '900 10px sans-serif';
+        ctx.strokeStyle = '#050811';
+        ctx.lineWidth = 3;
+        ctx.font = '900 12px Inter, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('GOLD +2g', 0, -16);
+        ctx.strokeText('GOLD +2g', 0, -21);
+        ctx.fillText('GOLD +2g', 0, -21);
         ctx.restore();
       }
 
-      for (const w of bd.warnings) {
-        const flash = Math.sin(w.timer * 32) > 0;
-        ctx.fillStyle = w.fast
-          ? (flash ? 'rgba(251, 146, 60, 0.45)' : 'rgba(239, 68, 68, 0.25)')
-          : (flash ? 'rgba(239, 68, 68, 0.34)' : 'rgba(245, 158, 11, 0.2)');
-        ctx.fillRect(w.x - w.width / 2, 0, w.width, w.fast ? 44 : 60);
-        ctx.fillStyle = '#fef08a';
-        ctx.font = '900 14px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(w.fast ? '🔥 FAST!' : '⚠️ AVALANCHE! ⚠️', w.x, 28);
-      }
-
+      // ==================== LAYER 6: 3D-SHADED FACETED VOLCANIC & GRANITE BOULDERS ====================
       for (const b of bd.boulders) {
         ctx.save();
         ctx.translate(b.x, b.y);
+
+        // Grounded drop shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(6, b.r * 0.72, b.r * 0.96, b.r * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Blazing comet trail for Fast Meteorites
         if (b.type === 'fast') {
-          const streak = ctx.createLinearGradient(0, -b.r * 5, 0, b.r);
+          const streak = ctx.createLinearGradient(0, -b.r * 5.8, 0, b.r);
           streak.addColorStop(0, 'rgba(239, 68, 68, 0)');
-          streak.addColorStop(0.5, 'rgba(249, 115, 22, 0.45)');
-          streak.addColorStop(1, 'rgba(254, 240, 138, 0.85)');
+          streak.addColorStop(0.45, 'rgba(249, 115, 22, 0.48)');
+          streak.addColorStop(1, 'rgba(254, 240, 138, 0.92)');
           ctx.fillStyle = streak;
           ctx.beginPath();
-          ctx.moveTo(-b.r * 0.85, 0); ctx.lineTo(0, -b.r * 5); ctx.lineTo(b.r * 0.85, 0);
+          ctx.moveTo(-b.r * 0.92, 0); ctx.lineTo(0, -b.r * 5.8); ctx.lineTo(b.r * 0.92, 0);
           ctx.closePath(); ctx.fill();
         }
+
         ctx.rotate(b.rot);
-        ctx.fillStyle = b.type === 'fast' ? '#ea580c' : b.type === 'giant' ? '#7f1d1d' : b.type === 'crag' ? '#78350f' : '#57534e';
-        ctx.strokeStyle = b.type === 'fast' ? '#fef08a' : b.type === 'giant' ? '#fca5a5' : '#a8a29e';
-        ctx.lineWidth = b.type === 'fast' ? 3 : 2.5;
+        const bGrad = ctx.createRadialGradient(-b.r * 0.32, -b.r * 0.34, b.r * 0.12, 0, 0, b.r * 1.12);
+        if (b.type === 'fast') {
+          bGrad.addColorStop(0, '#fef9c3');
+          bGrad.addColorStop(0.42, '#f97316');
+          bGrad.addColorStop(1, '#7c2d12');
+        } else if (b.type === 'giant') {
+          bGrad.addColorStop(0, '#78716c');
+          bGrad.addColorStop(0.55, '#44403c');
+          bGrad.addColorStop(1, '#1c1917');
+        } else if (b.type === 'crag') {
+          bGrad.addColorStop(0, '#94a3b8');
+          bGrad.addColorStop(0.55, '#475569');
+          bGrad.addColorStop(1, '#1e293b');
+        } else {
+          bGrad.addColorStop(0, '#9ca3af');
+          bGrad.addColorStop(0.58, '#4b5563');
+          bGrad.addColorStop(1, '#1f2937');
+        }
+
+        ctx.fillStyle = bGrad;
+        ctx.strokeStyle = b.type === 'fast' ? '#fef08a' : b.type === 'giant' ? '#fb923c' : b.type === 'crag' ? '#67e8f9' : '#cbd5e1';
+        ctx.lineWidth = b.type === 'fast' ? 3 : 2.2;
         ctx.beginPath();
+        const verts = [];
         for (let k = 0; k < 9; k++) {
           const ang = (k / 9) * Math.PI * 2;
-          const jag = 0.86 + ((k * 7) % 3) * 0.08;
+          const jag = 0.84 + ((k * 7) % 3) * 0.09;
           const rx = Math.cos(ang) * b.r * jag;
           const ry = Math.sin(ang) * b.r * jag;
+          verts.push([rx, ry]);
           if (k === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
         }
         ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        // Low-poly chiseled rock facet lines & glowing fissures
+        ctx.strokeStyle = b.type === 'giant'
+          ? 'rgba(249, 115, 22, 0.72)'
+          : b.type === 'crag'
+            ? 'rgba(103, 232, 249, 0.65)'
+            : 'rgba(15, 23, 42, 0.42)';
+        ctx.lineWidth = b.type === 'giant' ? 2.6 : 1.6;
+        ctx.beginPath();
+        ctx.moveTo(verts[0][0] * 0.8, verts[0][1] * 0.8);
+        ctx.lineTo(0, 0);
+        ctx.lineTo(verts[3][0] * 0.85, verts[3][1] * 0.85);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(verts[6][0] * 0.82, verts[6][1] * 0.82);
+        ctx.stroke();
+
+        // Specular rock highlight plane
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(verts[5][0] * 0.75, verts[5][1] * 0.75);
+        ctx.lineTo(verts[7][0] * 0.75, verts[7][1] * 0.75);
+        ctx.closePath();
+        ctx.fill();
+
         ctx.restore();
       }
 
+      // ==================== LAYER 7: REAL 3D FACTION SOLDIER UNIT SPRITE ====================
       const p = bd.player;
       const blink = !bd.exiting && bd.invuln > 0 && Math.floor(bd.invuln * 16) % 2 === 0;
       if (!blink) {
+        const unitRenderer = canvas._bdRenderer || (canvas._bdRenderer = new RENDERER.BoardRenderer(canvas));
+        unitRenderer.time = t;
+        const bobY = Math.sin(p.stride || 0) * 3.5;
+        const lean = (p.vx || 0) * 0.10;
+        const exitScale = bd.exiting ? 1 + Math.min(0.32, bd.exitTimer * 0.35) : 1;
+        const spriteScale = 1.32 * exitScale;
+        const fac = bd.faction || DATA.FACTIONS.denmark;
+
         ctx.save();
         ctx.translate(p.x, p.y);
-        if (bd.exiting) ctx.scale(1 + Math.min(0.28, bd.exitTimer * 0.35), 1 + Math.min(0.28, bd.exitTimer * 0.35));
-        ctx.fillStyle = '#1d4ed8';
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.arc(0, 0, p.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath(); ctx.moveTo(0, -p.r - 6); ctx.lineTo(8, -4); ctx.lineTo(-8, -4); ctx.closePath(); ctx.fill();
+
+        // Warm torchlight aura around the climbing soldier
+        const pTorch = ctx.createRadialGradient(0, 0, 12, 0, 0, 135);
+        pTorch.addColorStop(0, 'rgba(251, 191, 36, 0.20)');
+        pTorch.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        ctx.fillStyle = pTorch;
+        ctx.beginPath(); ctx.arc(0, 0, 135, 0, Math.PI * 2); ctx.fill();
+
+        // Ground shadow + golden command ring
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(0, 16, 26 * exitScale, 12 * exitScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.90)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 14, 29 * exitScale, 14 * exitScale, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Subtle dodge banking tilt & running stride bob
+        ctx.translate(0, 10 + bobY);
+        ctx.rotate(lean);
+        unitRenderer.zoom = spriteScale;
+        if (bd.classId === 'vanguard') unitRenderer.drawVanguard3D(ctx, 0, 0, spriteScale, fac);
+        else if (bd.classId === 'elite_vanguard') unitRenderer.drawEliteVanguard3D(ctx, 0, 0, spriteScale, fac);
+        else if (bd.classId === 'shieldwall') unitRenderer.drawShieldwall3D(ctx, 0, 0, spriteScale, fac);
+        else if (bd.classId === 'marksmen') unitRenderer.drawMarksmen3D(ctx, 0, 0, spriteScale, fac);
+        else if (bd.classId === 'outriders') unitRenderer.drawOutrider3D(ctx, 0, 0, spriteScale, fac);
+        else if (bd.classId === 'shadow_corps') unitRenderer.drawShadowCorps3D(ctx, 0, 0, spriteScale, fac);
+        else if (bd.classId === 'siege') unitRenderer.drawSiege3D(ctx, 0, 0, spriteScale, fac);
+        else if (bd.classId === 'medics') unitRenderer.drawMedic3D(ctx, 0, 0, spriteScale, fac);
+        else if (bd.classId === 'wayfarers') unitRenderer.drawWayfarer3D(ctx, 0, 0, spriteScale, fac);
+        else if (bd.classId === 'general') unitRenderer.drawGeneral3D(ctx, 0, 0, spriteScale, fac);
+        else unitRenderer.drawVanguard3D(ctx, 0, 0, spriteScale, fac);
+
         ctx.restore();
       }
 
+      // ==================== LAYER 8: SPARK PARTICLES & FLOATING CALLOUTS ====================
       for (const pt of bd.particles) {
         ctx.fillStyle = pt.color;
-        ctx.globalAlpha = Math.max(0, pt.life * 1.6);
+        ctx.globalAlpha = Math.max(0, Math.min(1, pt.life * 2.1));
         ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
       }
       ctx.globalAlpha = 1;
@@ -12969,11 +13354,11 @@
       for (const ft of bd.floatingTexts) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, ft.life * 1.4);
-        ctx.font = '900 14px sans-serif';
+        ctx.font = '900 18px Inter, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#fde047';
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#050811';
+        ctx.lineWidth = 4;
         ctx.strokeText(ft.text, ft.x, ft.y);
         ctx.fillText(ft.text, ft.x, ft.y);
         ctx.restore();
