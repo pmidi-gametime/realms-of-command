@@ -3654,16 +3654,30 @@
       const modal = document.getElementById('diplomacy-modal');
       if (!modal || !this.state) return;
       this.diplomacyModalActive = true;
+      const cardEl = document.getElementById('diplomacy-card');
+      const peekBtn = document.getElementById('btn-dip-peek');
       const titleEl = document.getElementById('dip-title');
       const pillEl = document.getElementById('dip-faction-pill');
       const descEl = document.getElementById('dip-desc');
+      const compEl = document.getElementById('dip-comparison');
       const declineBtn = document.getElementById('btn-dip-decline');
       const acceptBtn = document.getElementById('btn-dip-accept');
+
+      if (cardEl) cardEl.classList.remove('is-peeking');
+      if (peekBtn) {
+        peekBtn.textContent = '🗺️ Peek Map';
+        peekBtn.onclick = () => {
+          if (!cardEl) return;
+          const peeking = cardEl.classList.toggle('is-peeking');
+          peekBtn.textContent = peeking ? '🕊️ Show Details' : '🗺️ Peek Map';
+        };
+      }
 
       const isRenewal = ctx.kind === 'renewal';
       const otherId = isRenewal
         ? (ctx.truce.p1 === ctx.viewerId ? ctx.truce.p2 : ctx.truce.p1)
         : ctx.proposal.fromId;
+      const viewer = ENGINE.getPlayer(this.state, ctx.viewerId);
       const other = ENGINE.getPlayer(this.state, otherId);
       const otherFac = this.getPlayerFaction(other);
 
@@ -3674,11 +3688,71 @@
           ? `Your truce with <strong>${this.escapeHtml(other ? other.name : 'Rival')}</strong> expires after this turn. Would you like to renew it for <strong>5 more turns</strong>? (Both factions must agree to renew.)`
           : `<strong>${this.escapeHtml(other ? other.name : 'Rival')}</strong> offers a <strong>5-turn Diplomatic Truce</strong> with your empire.`;
       }
+
+      if (compEl) {
+        const getEmpireMetrics = (p) => {
+          if (!p) return null;
+          const fac = this.getPlayerFaction(p);
+          const units = (this.state.units || []).filter((u) => u.hp > 0 && u.ownerId === p.id && !u.jailedByPlayerId);
+          const totalHp = units.reduce((s, u) => s + (u.hp || 0), 0);
+          const totalMaxHp = units.reduce((s, u) => s + (u.maxHp || u.hp || 0), 0);
+          const hpPct = totalMaxHp > 0 ? Math.round((totalHp / totalMaxHp) * 100) : 0;
+
+          const king = (this.state.units || []).find((u) => u.isKing && u.ownerId === p.id);
+          let kingStatus = '💀 None';
+          if (king && king.jailedByPlayerId) {
+            const jailer = ENGINE.getPlayer(this.state, king.jailedByPlayerId);
+            kingStatus = `⛓️ Jailed (${jailer ? this.escapeHtml(jailer.name) : 'Enemy'})`;
+          } else if (king && king.hp > 0) {
+            kingStatus = `👑 ${king.hp}/${king.maxHp} HP`;
+          }
+
+          const gen = ENGINE.getPlayerGeneral ? ENGINE.getPlayerGeneral(this.state, p.id) : null;
+          const genStatus = gen ? `⚔️ ${gen.hp}/${gen.maxHp} HP` : '— None';
+
+          const owned = ENGINE.getPlayerOwnedObjectives ? ENGINE.getPlayerOwnedObjectives(this.state, p.id) : [];
+          const capCount = owned.filter((t) => t.objective === 'capital').length;
+          const siteCount = owned.filter((t) => t.objective !== 'capital').length;
+          const capStatus = capCount > 0 ? `🏰 ${capCount} Cap${siteCount > 0 ? ` · ${siteCount} Site${siteCount === 1 ? '' : 's'}` : ''}` : `🔥 Lost (${siteCount} Site${siteCount === 1 ? '' : 's'})`;
+
+          const income = ENGINE.computePlayerIncome ? ENGINE.computePlayerIncome(this.state, p.id) : 0;
+          const score = ENGINE.computePlayerScore ? ENGINE.computePlayerScore(this.state, p.id) : 0;
+
+          return { p, fac, unitCount: units.length, totalHp, totalMaxHp, hpPct, kingStatus, genStatus, capStatus, income, score };
+        };
+
+        const renderCol = (m, roleLabel, cls) => {
+          if (!m) return '';
+          const hpCol = m.hpPct >= 75 ? '#4ade80' : m.hpPct >= 45 ? '#facc15' : '#f87171';
+          return `
+            <div class="dip-col ${cls}">
+              <div class="dip-col-head">
+                <span class="sp-swatch" style="background:${m.fac.color}"></span>
+                <span>${m.fac.emblem} ${this.escapeHtml(m.p.name)}</span>
+                <span class="dip-col-role">${roleLabel}</span>
+              </div>
+              <div class="dip-stat-row"><span>Units</span><strong>${m.unitCount}</strong></div>
+              <div class="dip-stat-row"><span>Army HP</span><strong>${m.totalHp}/${m.totalMaxHp} (${m.hpPct}%)</strong></div>
+              <div class="dip-hp-bar"><div class="dip-hp-fill" style="width:${m.hpPct}%;background:${hpCol};"></div></div>
+              <div class="dip-stat-row"><span>King</span><strong>${m.kingStatus}</strong></div>
+              <div class="dip-stat-row"><span>General</span><strong>${m.genStatus}</strong></div>
+              <div class="dip-stat-row"><span>Capital</span><strong>${m.capStatus}</strong></div>
+              <div class="dip-stat-row"><span>Income / Score</span><strong>+${m.income}g/t · ${m.score} pts</strong></div>
+            </div>
+          `;
+        };
+
+        const myMetrics = getEmpireMetrics(viewer);
+        const rivalMetrics = getEmpireMetrics(other);
+        compEl.innerHTML = renderCol(myMetrics, 'You', 'is-you') + renderCol(rivalMetrics, 'Offer', 'is-rival');
+      }
+
       if (declineBtn) declineBtn.textContent = isRenewal ? '⌛ Let It Expire' : '⚔️ Decline';
       if (acceptBtn) acceptBtn.textContent = isRenewal ? '🔄 Renew (+5 Turns)' : '🤝 Accept Truce';
 
       const finish = async (agree) => {
         this.diplomacyModalActive = false;
+        if (cardEl) cardEl.classList.remove('is-peeking');
         modal.classList.add('hidden');
         if (isRenewal) {
           const res = ENGINE.respondTruceRenewal(this.state, ctx.truce.id, ctx.viewerId, agree);
@@ -6542,7 +6616,7 @@
           const soonest = sorted[0];
           const soonestTurns = soonest.turnsRemaining || 0;
           if (sorted.length === 1) {
-            const otherId = soonest.a === viewer.id ? soonest.b : soonest.a;
+            const otherId = soonest.p1 === viewer.id ? soonest.p2 : soonest.p1;
             const partner = ENGINE.getPlayer(this.state, otherId);
             truceEl.textContent = `🕊️ Truce (${partner ? partner.name : 'Ally'}): ${soonestTurns} turn${soonestTurns === 1 ? '' : 's'} remaining`;
           } else {
@@ -6551,7 +6625,7 @@
           truceEl.classList.toggle('expiring', soonestTurns === 1);
           truceEl.classList.remove('hidden');
           const tooltipLines = sorted.map((tr) => {
-            const oid = tr.a === viewer.id ? tr.b : tr.a;
+            const oid = tr.p1 === viewer.id ? tr.p2 : tr.p1;
             const op = ENGINE.getPlayer(this.state, oid);
             const tRem = tr.turnsRemaining || 0;
             return `${op ? op.name : oid}: ${tRem} turn${tRem === 1 ? '' : 's'} remaining (+15% Trade Gold)`;
@@ -6768,7 +6842,7 @@
           ${unit.isDrunkThisTurn ? `<div class="status-warn">🍺 Hungover! Lost this turn — sobers up next turn!</div>` : ''}
           ${unit.sabotagedTurns > 0 ? `<div class="status-warn">💣 Sabotaged (${unit.sabotagedTurns}t): -2 DEF, -1 SPD</div>` : ''}
           <div class="stat-pills">
-            <div><label>ATK</label><strong>${stats.attack}</strong></div>
+            <div><label>ATK</label>${stats.hpAttackMult < 1 ? `<strong style="color:${stats.hpAttackMult <= 0.3 ? '#f87171' : '#fbbf24'}" title="Wounded: ${Math.round(stats.hpAttackMult * 100)}% of ${stats.fullAttack} base ATK">${stats.attack}</strong><small style="display:block;font-size:10px;color:#fbbf24;">${Math.round(stats.hpAttackMult * 100)}%</small>` : `<strong>${stats.attack}</strong>`}</div>
             <div><label>DEF</label><strong>${stats.defense}${tile && tile.objective === 'capital' ? `<span style="color:#60a5fa;font-size:0.74em;"> +${DATA.OBJECTIVES.capital.defense}</span>` : ''}</strong></div>
             <div><label>SPD</label><strong>${stats.speed}</strong></div>
             <div><label>SIGHT</label><strong>${stats.sight}</strong></div>

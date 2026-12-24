@@ -1277,20 +1277,22 @@
   </div>
 
   <!-- DIPLOMATIC TRUCE / RENEWAL MODAL -->
-  <div id="diplomacy-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dip-title">
-    <div class="modal-card" style="max-width: 520px;">
-      <div class="modal-head">
+  <div id="diplomacy-modal" class="modal-backdrop diplomacy-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dip-title">
+    <div id="diplomacy-card" class="modal-card diplomacy-card">
+      <div class="modal-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
         <h2 id="dip-title">🕊️ Diplomatic Truce</h2>
+        <button id="btn-dip-peek" class="btn btn-secondary btn-sm" type="button" title="Collapse card to inspect the Overworld">🗺️ Peek Map</button>
       </div>
-      <div class="modal-body" style="padding: 18px 22px;">
-        <div id="dip-faction-pill" style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-weight:800;font-size:13px;background:rgba(250,204,21,0.14);border:1px solid rgba(250,204,21,0.45);color:#fef08a;margin-bottom:12px;"></div>
-        <p id="dip-desc" style="margin:0 0 12px;font-size:14px;line-height:1.5;color:#e2e8f0;"></p>
-        <div id="dip-terms" style="padding:10px 14px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(250,204,21,0.3);font-size:13px;color:#fde68a;line-height:1.45;">
+      <div class="modal-body" style="padding: 16px 20px; overflow-y: auto;">
+        <div id="dip-faction-pill" style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-weight:800;font-size:13px;background:rgba(250,204,21,0.14);border:1px solid rgba(250,204,21,0.45);color:#fef08a;margin-bottom:10px;"></div>
+        <p id="dip-desc" style="margin:0 0 12px;font-size:13.5px;line-height:1.48;color:#e2e8f0;"></p>
+        <div id="dip-comparison" class="dip-comparison"></div>
+        <div id="dip-terms" style="padding:10px 14px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(250,204,21,0.3);font-size:12.5px;color:#fde68a;line-height:1.45;">
           🕊️ <strong>5 Turns of Peace</strong> — Neither faction can attack, sabotage, or capture each other's settlements.<br/>
           💰 <strong>+15% Trade Bonus</strong> — Both factions earn +15% Gold income while the truce holds.
         </div>
       </div>
-      <div class="modal-foot" style="display:flex;justify-content:flex-end;gap:10px;padding:12px 22px 18px;">
+      <div class="modal-foot" style="display:flex;justify-content:flex-end;gap:10px;padding:12px 20px 16px;">
         <button id="btn-dip-decline" class="btn btn-secondary" type="button">⚔️ Decline</button>
         <button id="btn-dip-accept" class="btn btn-gold" type="button">🤝 Accept Truce</button>
       </div>

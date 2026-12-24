@@ -306,8 +306,17 @@
       speed = Math.max(1, speed - 1);
     }
 
+    const maxHp = Math.max(1, unit.maxHp || 1);
+    const hp = Math.max(0, unit.hp || 0);
+    const hpRatio = hp / maxHp;
+    const hpAttackMult = hpRatio >= 0.75 ? 1.0 : hpRatio >= 0.5 ? 0.75 : hpRatio >= 0.2 ? 0.6 : 0.3;
+    const fullAttack = Math.max(1, attack);
+    const effectiveAttack = Math.max(1, Math.round(fullAttack * hpAttackMult * 10) / 10);
+
     return {
-      attack: Math.max(1, attack),
+      attack: effectiveAttack,
+      fullAttack,
+      hpAttackMult,
       defense: Math.max(0, defense),
       speed: Math.max(1, speed),
       sight: Math.max(1, sight),
