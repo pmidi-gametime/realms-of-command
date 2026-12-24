@@ -7218,11 +7218,12 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   min-height: 0;
   position: relative;
   padding: 0;
-  background: radial-gradient(ellipse at 50% 45%, #12101d 0%, #06060b 80%);
+  background: radial-gradient(ellipse at 50% 45%, #0c0e18 0%, #03050a 80%);
   display: flex;
   justify-content: center;
   align-items: center;
   overflow: hidden;
+  perspective: 1100px;
 }
 
 #cd-canvas {
@@ -7232,6 +7233,8 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   border: none;
   border-radius: 0;
   cursor: pointer;
+  transform: rotateX(13deg) scale(1.03);
+  transform-origin: center 58%;
 }
 
 .cd-wasd-badge {

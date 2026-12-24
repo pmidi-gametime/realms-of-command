@@ -10465,18 +10465,29 @@
     revealCaveTorchlight(cx, cy) {
       const cd = this.caveDungeonState;
       if (!cd) return;
-      for (let dy = -6; dy <= 6; dy++) {
-        for (let dx = -6; dx <= 6; dx++) {
-          if (dx * dx + dy * dy <= 42) {
+      const d = cd.dungeon;
+      const hasLineOfSight = (tx, ty) => {
+        const steps = Math.max(1, Math.ceil(Math.hypot(tx - cx, ty - cy) * 2));
+        for (let i = 1; i < steps; i++) {
+          const sx = Math.round(cx + ((tx - cx) * i) / steps);
+          const sy = Math.round(cy + ((ty - cy) * i) / steps);
+          if (sx === tx && sy === ty) break;
+          if (d.grid[sy] && d.grid[sy][sx] === 'wall') return false;
+        }
+        return true;
+      };
+      for (let dy = -4; dy <= 4; dy++) {
+        for (let dx = -4; dx <= 4; dx++) {
+          if (dx * dx + dy * dy <= 14) {
             const nx = cx + dx;
             const ny = cy + dy;
-            if (nx >= 0 && ny >= 0 && nx < cd.width && ny < cd.height) {
+            if (nx >= 0 && ny >= 0 && nx < cd.width && ny < cd.height && hasLineOfSight(nx, ny)) {
               cd.explored.add(`${nx},${ny}`);
             }
           }
         }
       }
-      if (cd.dungeon.shrine && Math.hypot(cd.dungeon.shrine.x - cx, cd.dungeon.shrine.y - cy) <= 2.5) {
+      if (d.shrine && Math.hypot(d.shrine.x - cx, d.shrine.y - cy) <= 2.5) {
         cd.shrineDiscovered = true;
       }
     },
@@ -10629,14 +10640,20 @@
       this.syncCaveDungeonDOM();
     },
 
-    caveScreenToGrid(clientX, clientY) {
+    caveScreenToGrid(clientX, clientY, evt) {
       const cd = this.caveDungeonState;
       if (!cd || !cd.orthoMetrics) return null;
       const canvas = document.getElementById('cd-canvas');
       if (!canvas) return null;
-      const rect = canvas.getBoundingClientRect();
-      const mx = clientX - rect.left;
-      const my = clientY - rect.top;
+      let mx, my;
+      if (evt && typeof evt.offsetX === 'number' && typeof evt.offsetY === 'number') {
+        mx = evt.offsetX;
+        my = evt.offsetY;
+      } else {
+        const rect = canvas.getBoundingClientRect();
+        mx = clientX - rect.left;
+        my = clientY - rect.top;
+      }
       const { originX, originY, tileSize, cols, rows } = cd.orthoMetrics;
       const gx = Math.floor((mx - originX) / tileSize);
       const gy = Math.floor((my - originY) / tileSize);
@@ -10647,13 +10664,13 @@
     handleCaveDungeonCanvasHover(e) {
       const cd = this.caveDungeonState;
       if (!cd || !cd.active) return;
-      cd.hoverTile = this.caveScreenToGrid(e.clientX, e.clientY);
+      cd.hoverTile = this.caveScreenToGrid(e.clientX, e.clientY, e);
     },
 
     handleCaveDungeonCanvasClick(e) {
       const cd = this.caveDungeonState;
       if (!cd || !cd.active || cd.dead || cd.paused || cd.shrineModalOpen) return;
-      const picked = this.caveScreenToGrid(e.clientX, e.clientY);
+      const picked = this.caveScreenToGrid(e.clientX, e.clientY, e);
       if (!picked) return;
       const tx = picked.x;
       const ty = picked.y;
@@ -11096,9 +11113,8 @@
       const cols = cd.width;
       const rows = cd.height;
 
-      // Straight-on horizontal/vertical orthographic grid with smooth scrolling camera
-      const fitTile = Math.floor(Math.min((cssW - 24) / cols, (cssH - 24) / rows));
-      const tileSize = Math.max(44, Math.min(62, fitTile));
+      // 2x zoomed scrolling orthographic grid (~11x6.5 visible tiles, smoothly tracking player)
+      const tileSize = Math.max(76, Math.min(104, Math.floor(Math.min(cssW / 11.5, cssH / 6.8))));
       const totalW = cols * tileSize;
       const totalH = rows * tileSize;
 
@@ -11108,12 +11124,12 @@
       if (totalW <= cssW - 24) {
         originX = (cssW - totalW) * 0.5;
       } else {
-        originX = Math.min(18, Math.max(cssW - totalW - 18, originX));
+        originX = Math.min(24, Math.max(cssW - totalW - 24, originX));
       }
       if (totalH <= cssH - 24) {
         originY = (cssH - totalH) * 0.5;
       } else {
-        originY = Math.min(18, Math.max(cssH - totalH - 18, originY));
+        originY = Math.min(24, Math.max(cssH - totalH - 24, originY));
       }
 
       cd.orthoMetrics = { originX, originY, tileSize, cols, rows, dpr };
@@ -11169,9 +11185,16 @@
           const isExp = cd.explored.has(k);
 
           if (!isExp) {
-            ctx.fillStyle = 'rgba(5, 8, 17, 0.72)';
-            ctx.fillRect(px, py, tileSize + 0.5, tileSize + 0.5);
+            ctx.fillStyle = '#03050a';
+            ctx.fillRect(px - 0.5, py - 0.5, tileSize + 1, tileSize + 1);
             continue;
+          }
+
+          const dist = Math.hypot(x - cd.visX, y - cd.visY);
+          if (dist > 3.2) {
+            const dimAlpha = Math.min(0.62, (dist - 3.2) * 0.14);
+            ctx.fillStyle = `rgba(3, 5, 10, ${dimAlpha.toFixed(2)})`;
+            ctx.fillRect(px - 0.5, py - 0.5, tileSize + 1, tileSize + 1);
           }
 
           if (cd.collapsed.has(k)) {
