@@ -776,6 +776,14 @@
     }
 
     const prevOwner = tile.ownerId ? getPlayer(state, tile.ownerId) : null;
+    let origOwnerId = tile.originalOwnerId || null;
+    if (!origOwnerId && tile.objective === 'capital' && state.players) {
+      const origPlayer = state.players.find((p) => p.capitalPos && p.capitalPos.x === tile.x && p.capitalPos.y === tile.y);
+      if (origPlayer) origOwnerId = origPlayer.id;
+    }
+    const originalOwner = origOwnerId ? getPlayer(state, origOwnerId) : null;
+    const isReclaimedOwnCapital = Boolean(tile.objective === 'capital' && origOwnerId && origOwnerId === player.id);
+
     tile.ownerId = unit.ownerId;
     const captureRecord = {
       type: 'capture',
@@ -792,6 +800,9 @@
       prevOwnerId: prevOwner ? prevOwner.id : null,
       prevOwnerName: prevOwner ? prevOwner.name : null,
       prevFactionId: prevOwner ? prevOwner.factionId : null,
+      originalOwnerId: origOwnerId,
+      originalOwnerName: originalOwner ? originalOwner.name : null,
+      isReclaimedOwnCapital,
     };
     pushHistory(state, captureRecord);
     if (tile.objective === 'capital') {
@@ -800,8 +811,16 @@
       player.villagesCaptured = (player.villagesCaptured || 0) + 1;
     }
     if (tile.objective === 'capital' && prevOwner) {
-      addLog(state, `${player.name} CAPTURED ${prevOwner.name}'s Capital!`, 'victory');
-      pushEvent(state, { type: 'capture', x: unit.x, y: unit.y, text: 'CAPITAL CAPTURED!' });
+      if (isReclaimedOwnCapital) {
+        addLog(state, `🏰 ${player.name} RECLAIMED their Capital from ${prevOwner.name}!`, 'victory');
+        pushEvent(state, { type: 'capture', x: unit.x, y: unit.y, text: 'CAPITAL RECLAIMED!' });
+      } else if (originalOwner && originalOwner.id !== prevOwner.id) {
+        addLog(state, `${player.name} CAPTURED ${originalOwner.name}'s Capital from ${prevOwner.name}!`, 'victory');
+        pushEvent(state, { type: 'capture', x: unit.x, y: unit.y, text: 'CAPITAL CAPTURED!' });
+      } else {
+        addLog(state, `${player.name} CAPTURED ${prevOwner.name}'s Capital!`, 'victory');
+        pushEvent(state, { type: 'capture', x: unit.x, y: unit.y, text: 'CAPITAL CAPTURED!' });
+      }
       const kingEvents = handleJailedKingsOnCapitalCapture(state, tile, player);
       return { objective: 'capital', capitalCapture: captureRecord, villageCapture: null, kingEvents, goldBounty: 0, nativeRecruit: null };
     }

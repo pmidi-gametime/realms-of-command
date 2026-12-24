@@ -4399,18 +4399,45 @@
       const viewerCaptured = cap.actorPlayerId === viewerId;
       const viewerLost = cap.prevOwnerId === viewerId;
 
-      stage.className = `cc-stage ${viewerLost ? 'cc-lost' : ''}`;
-      badge.textContent = viewerLost
+      let origOwnerId = cap.originalOwnerId || null;
+      if (!origOwnerId && this.state && Array.isArray(this.state.players)) {
+        const origPlayer = this.state.players.find((p) => p.capitalPos && p.capitalPos.x === cap.x && p.capitalPos.y === cap.y);
+        if (origPlayer) origOwnerId = origPlayer.id;
+      }
+      const origPlayer = origOwnerId && this.state ? ENGINE.getPlayer(this.state, origOwnerId) : null;
+      const origName = cap.originalOwnerName || (origPlayer ? origPlayer.name : null);
+      const isReclaimed = Boolean(cap.isReclaimedOwnCapital || (origOwnerId && origOwnerId === cap.actorPlayerId));
+      const viewerHomeCapitalLost = Boolean(viewerLost && (!origOwnerId || origOwnerId === viewerId));
+      const viewerLostCapturedCapital = Boolean(viewerLost && origOwnerId && origOwnerId !== viewerId);
+
+      stage.className = `cc-stage ${viewerHomeCapitalLost ? 'cc-lost' : ''}`;
+      badge.textContent = viewerHomeCapitalLost
         ? '🚨 CITADEL OVERRUN!'
+        : isReclaimed
+        ? '🏰 CAPITAL RECLAIMED'
         : `🏰 ${newFac.name.toUpperCase()} CONQUEST`;
 
-      title.textContent = viewerLost
+      title.textContent = viewerHomeCapitalLost
         ? 'YOUR CAPITAL HAS FALLEN!'
+        : isReclaimed
+        ? (viewerCaptured ? '🏰 YOU RECLAIMED YOUR CAPITAL!' : `🏰 ${cap.actorName} Reclaimed Their Capital!`)
+        : viewerLostCapturedCapital
+        ? 'CAPTURED CAPITAL LOST!'
         : '🏰 CAPITAL CAPTURED!';
 
-      sub.innerHTML = viewerCaptured
-        ? `<strong>${this.escapeHtml(cap.unitName)}</strong> stormed <strong>${this.escapeHtml(cap.prevOwnerName || oldFac.name)}</strong>'s Citadel and raised the <strong>${newFac.emblem} ${newFac.name}</strong> banner!`
-        : `<strong>${this.escapeHtml(cap.actorName)}</strong>'s ${this.escapeHtml(cap.unitName)} seized <strong>${this.escapeHtml(cap.prevOwnerName || oldFac.name)}</strong>'s Capital!`;
+      if (isReclaimed) {
+        sub.innerHTML = viewerCaptured
+          ? `<strong>${this.escapeHtml(cap.unitName)}</strong> drove <strong>${this.escapeHtml(cap.prevOwnerName || oldFac.name)}</strong> out and reclaimed your home Capital!`
+          : `<strong>${this.escapeHtml(cap.actorName)}</strong>'s ${this.escapeHtml(cap.unitName)} reclaimed their home Capital from <strong>${this.escapeHtml(cap.prevOwnerName || oldFac.name)}</strong>!`;
+      } else if (origName && origOwnerId !== cap.prevOwnerId) {
+        sub.innerHTML = viewerCaptured
+          ? `<strong>${this.escapeHtml(cap.unitName)}</strong> seized <strong>${this.escapeHtml(origName)}</strong>'s Capital from <strong>${this.escapeHtml(cap.prevOwnerName || oldFac.name)}</strong> and raised the <strong>${newFac.emblem} ${newFac.name}</strong> banner!`
+          : `<strong>${this.escapeHtml(cap.actorName)}</strong>'s ${this.escapeHtml(cap.unitName)} seized <strong>${this.escapeHtml(origName)}</strong>'s Capital from <strong>${this.escapeHtml(cap.prevOwnerName || oldFac.name)}</strong>!`;
+      } else {
+        sub.innerHTML = viewerCaptured
+          ? `<strong>${this.escapeHtml(cap.unitName)}</strong> stormed <strong>${this.escapeHtml(cap.prevOwnerName || oldFac.name)}</strong>'s Citadel and raised the <strong>${newFac.emblem} ${newFac.name}</strong> banner!`
+          : `<strong>${this.escapeHtml(cap.actorName)}</strong>'s ${this.escapeHtml(cap.unitName)} seized <strong>${this.escapeHtml(cap.prevOwnerName || oldFac.name)}</strong>'s Capital!`;
+      }
 
       // Hyper-realistic Capital Capture oil painting with victor faction banner pill
       scene.innerHTML = `
@@ -4418,7 +4445,7 @@
           <img class="popup-hero-img" src="assets/events/capital_capture.jpg" alt="Capital Captured" />
           <div class="popup-art-vignette"></div>
           <span class="sup-art-faction-ribbon">${newFac.emblem} ${this.escapeHtml(newFac.name)}</span>
-          <span class="sup-art-badge-pill">${viewerLost ? '🚨 Citadel Fallen' : '🏰 Citadel Conquered'}</span>
+          <span class="sup-art-badge-pill">${viewerHomeCapitalLost ? '🚨 Citadel Fallen' : isReclaimed ? '🏰 Capital Reclaimed' : '🏰 Citadel Conquered'}</span>
         </div>
       `;
       contBtn.onclick = () => this.closeCapitalCutscene();
