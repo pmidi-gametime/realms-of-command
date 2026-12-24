@@ -4373,7 +4373,8 @@
     const units = [];
     for (const u of state.units || []) {
       if (u && u.hp > 0 && !u.jailedByPlayerId && getUnitWorldId(u) === 'overworld') {
-        units.push([u.id, u.x, u.y, u.ownerId, u.isKing ? 2 : u.isGeneral ? 1 : 0]);
+        const rank = u.isKing ? 2 : u.isGeneral ? 1 : (u.isGiant ? 3 : 0);
+        units.push([u.id, u.x, u.y, u.ownerId, u.classId || 'vanguard', u.hp, u.maxHp || u.hp, rank, u.inShip ? 1 : 0]);
       }
     }
 

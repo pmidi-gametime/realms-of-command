@@ -265,7 +265,12 @@
     loop(now) {
       const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
       this.lastFrame = now;
-      if (this.state && !this.ui.passCurtainFor) {
+      if (this.timelapse && this.timelapse.active) {
+        this.tickTimelapse(dt);
+        this.renderer.render(this.timelapse.replayState, this.timelapse.uiState, dt);
+        const uma = document.getElementById('unit-map-actions');
+        if (uma && !uma.classList.contains('hidden')) uma.classList.add('hidden');
+      } else if (this.state && !this.ui.passCurtainFor) {
         this.tickSkirmish(dt);
         this.tickRecap(dt);
         this.tickOwnAnims(dt);
@@ -7643,7 +7648,6 @@
 
     playCampaignTimelapse(onDone) {
       const modal = document.getElementById('timelapse-modal');
-      const canvas = document.getElementById('timelapse-canvas');
       const turnPill = document.getElementById('tl-turn-pill');
       const legendEl = document.getElementById('tl-legend');
       const speedBtn = document.getElementById('btn-tl-speed');
@@ -7653,130 +7657,371 @@
       const contBtn = document.getElementById('btn-tl-continue');
 
       const frames = (this.state && Array.isArray(this.state.timelapseFrames)) ? this.state.timelapseFrames : [];
-      if (!modal || !canvas || frames.length < 2) {
+      if (!modal || !this.renderer || frames.length < 2) {
         if (onDone) onDone();
         return;
       }
 
+      this.clearSelection();
       if (this._timelapseRaf) {
         cancelAnimationFrame(this._timelapseRaf);
         this._timelapseRaf = null;
       }
 
-      const tiles = this.state.tiles || {};
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      for (const k in tiles) {
-        const t = tiles[k];
+      // Shallow-clone tiles so replaying ownership flips never mutates this.state.tiles
+      const clonedTiles = {};
+      const srcTiles = this.state.tiles || {};
+      for (const k in srcTiles) {
+        const t = srcTiles[k];
         if (!t) continue;
-        if (t.x < minX) minX = t.x;
-        if (t.x > maxX) maxX = t.x;
-        if (t.y < minY) minY = t.y;
-        if (t.y > maxY) maxY = t.y;
-      }
-      if (!Number.isFinite(minX)) {
-        if (onDone) onDone();
-        return;
+        clonedTiles[k] = Object.assign({}, t);
+        if (clonedTiles[k].objective) clonedTiles[k].ownerId = null;
       }
 
-      const cols = Math.max(1, maxX - minX + 1);
-      const rows = Math.max(1, maxY - minY + 1);
-      const W = canvas.width;
-      const H = canvas.height;
-      const pad = 22;
-      const tileSize = Math.max(4, Math.min((W - pad * 2) / cols, (H - pad * 2) / rows));
-      const mapW = cols * tileSize;
-      const mapH = rows * tileSize;
-      const offX = (W - mapW) * 0.5;
-      const offY = (H - mapH) * 0.5;
-
-      const TERRAIN_COLORS = {
-        ocean: '#0f2942',
-        plains: '#365e32',
-        forest: '#214226',
-        hills: '#5c5438',
-        mountain: '#4b5563',
-        desert: '#9a7b47',
-        swamp: '#2d4032',
-        darklands: '#262038',
-        volcano: '#6b1d1d',
+      const replayState = {
+        turn: frames[0].turn || 1,
+        mapMode: this.state.mapMode,
+        noFog: true,
+        players: this.state.players || [],
+        tiles: clonedTiles,
+        units: [],
+        explored: {},
+        visible: {},
+        recentEvents: [],
+        truces: [],
       };
 
-      // Pre-render static zero-fog terrain base onto offscreen canvas for 60 FPS playback
-      const baseCanvas = document.createElement('canvas');
-      baseCanvas.width = W;
-      baseCanvas.height = H;
-      const bctx = baseCanvas.getContext('2d');
-      bctx.fillStyle = '#070d18';
-      bctx.fillRect(0, 0, W, H);
+      const uiState = {
+        viewerPlayerId: this.ui.viewerPlayerId,
+        activeWorldId: 'overworld',
+        spectatorMode: true,
+        timelapseMode: true,
+        selectedUnitId: null,
+        reachableTiles: null,
+        attackableUnitIds: [],
+        visualOverrides: {},
+      };
 
-      for (const k in tiles) {
-        const t = tiles[k];
-        if (!t) continue;
-        const px = offX + (t.x - minX) * tileSize;
-        const py = offY + (t.y - minY) * tileSize;
-        bctx.fillStyle = TERRAIN_COLORS[t.terrain] || '#2b3b2c';
-        bctx.fillRect(px, py, tileSize + 0.5, tileSize + 0.5);
+      const savedCamera = {
+        camX: this.renderer.camX,
+        camY: this.renderer.camY,
+        zoom: this.renderer.zoom,
+        animations: this.renderer.animations ? this.renderer.animations.slice() : [],
+      };
+      this.renderer.animations = [];
+      this.renderer.cancelSmoothPan();
 
-        if (t.objective === 'cave' || t.objective === 'tunnel_cave') {
-          bctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
-          bctx.fillRect(px + tileSize * 0.22, py + tileSize * 0.22, tileSize * 0.56, tileSize * 0.56);
-        } else if (t.objective === 'olympus_peak' || t.objective === 'whirlpool') {
-          bctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
-          bctx.fillRect(px + tileSize * 0.2, py + tileSize * 0.2, tileSize * 0.6, tileSize * 0.6);
-        }
-      }
-
-      // Subtle map border
-      bctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-      bctx.lineWidth = 1.5;
-      bctx.strokeRect(offX, offY, mapW, mapH);
-
-      const playerColorMap = {};
+      const playerMeta = {};
       for (const p of this.state.players || []) {
         const fac = this.getPlayerFaction(p);
-        playerColorMap[p.id] = {
+        playerMeta[p.id] = {
           color: fac.color || '#94a3b8',
           emblem: fac.emblem || '⚔️',
           name: p.name,
         };
       }
 
-      const hexToRgba = (hex, alpha) => {
-        const clean = String(hex || '#94a3b8').replace('#', '');
-        const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
-        const num = parseInt(full, 16);
-        if (Number.isNaN(num)) return `rgba(148, 163, 184, ${alpha})`;
-        return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`;
+      const tl = {
+        active: true,
+        frames,
+        replayState,
+        uiState,
+        playerMeta,
+        totalSegments: Math.max(1, frames.length - 1),
+        speedMult: 4, // Default 4x speed
+        progress: 0,
+        paused: false,
+        lastVfxStepIdx: -1,
+        lastLegendIdx: -1,
+        userOverrodeCamera: false,
+        targetCamX: this.renderer.camX,
+        targetCamY: this.renderer.camY,
+        targetZoom: 0.65,
+        turnPill,
+        legendEl,
+        scrubber,
+        playBtn,
+        speedBtn,
+        contBtn,
+      };
+      this.timelapse = tl;
+
+      const syncControls = () => {
+        if (playBtn) playBtn.textContent = tl.paused ? '▶ Play' : '⏸ Pause';
+        if (speedBtn) speedBtn.textContent = `⚡ ${tl.speedMult}×`;
+        if (contBtn) {
+          contBtn.textContent = tl.progress >= 1 ? '📊 View Final Ledger ▶' : '📊 Continue to Ledger ▶';
+        }
+      };
+      tl.syncControls = syncControls;
+
+      const finish = () => {
+        if (!this.timelapse) return;
+        this.timelapse.active = false;
+        this.timelapse = null;
+        this.renderer.camX = savedCamera.camX;
+        this.renderer.camY = savedCamera.camY;
+        this.renderer.zoom = savedCamera.zoom;
+        this.renderer.animations = savedCamera.animations;
+        this.renderer.cancelSmoothPan();
+        modal.classList.add('hidden');
+        if (onDone) onDone();
       };
 
-      const ctx = canvas.getContext('2d');
-      const totalSegments = Math.max(1, frames.length - 1);
-      const baseDurationSec = Math.min(9.5, Math.max(5.5, frames.length * 0.42));
-      let speedMult = 1;
-      let progress = 0; // 0..1
-      let paused = false;
-      let lastTs = performance.now();
-      let lastLegendIdx = -1;
+      if (speedBtn) {
+        speedBtn.onclick = () => {
+          tl.speedMult = tl.speedMult === 2 ? 4 : tl.speedMult === 4 ? 8 : 2;
+          syncControls();
+        };
+      }
+      if (playBtn) {
+        playBtn.onclick = () => {
+          if (tl.progress >= 1 && tl.paused) {
+            tl.progress = 0;
+            tl.lastVfxStepIdx = -1;
+          }
+          tl.paused = !tl.paused;
+          syncControls();
+        };
+      }
+      if (replayBtn) {
+        replayBtn.onclick = () => {
+          tl.progress = 0;
+          tl.paused = false;
+          tl.lastVfxStepIdx = -1;
+          tl.lastLegendIdx = -1;
+          tl.userOverrodeCamera = false;
+          this.renderer.animations = [];
+          this.applyTimelapseFrame(0, false);
+          syncControls();
+        };
+      }
+      if (scrubber) {
+        scrubber.oninput = () => {
+          tl.paused = true;
+          tl.progress = Math.max(0, Math.min(1, parseFloat(scrubber.value) || 0));
+          this.applyTimelapseFrame(tl.progress, false);
+          syncControls();
+        };
+      }
+      if (contBtn) contBtn.onclick = finish;
+
+      syncControls();
+      this.applyTimelapseFrame(0, false);
+      // Snap camera immediately to Turn 1 framing
+      this.renderer.camX = tl.targetCamX;
+      this.renderer.camY = tl.targetCamY;
+      this.renderer.zoom = tl.targetZoom;
+      modal.classList.remove('hidden');
+    },
+
+    applyTimelapseFrame(pNorm, fireVfx) {
+      const tl = this.timelapse;
+      if (!tl || !tl.active) return;
+      const frames = tl.frames;
+      const totalSegments = tl.totalSegments;
+      const exact = Math.max(0, Math.min(totalSegments, pNorm * totalSegments));
+      const idxA = Math.min(frames.length - 1, Math.floor(exact));
+      const idxB = Math.min(frames.length - 1, idxA + 1);
+      const alpha = idxA === idxB ? 0 : (exact - idxA);
+      const fA = frames[idxA];
+      const fB = frames[idxB];
+      const siteFrame = alpha >= 0.5 ? fB : fA;
+      const shownIdx = alpha >= 0.5 ? idxB : idxA;
+      const shownFrame = frames[shownIdx];
+
+      tl.replayState.turn = shownFrame.turn || 1;
+
+      // Build ownership map for siteFrame and detect captures on step transition
+      const tiles = tl.replayState.tiles;
+      const nextSiteOwners = new Map();
+      for (const s of siteFrame.sites || []) {
+        nextSiteOwners.set(`${s[0]},${s[1]}`, s);
+      }
+
+      const capturePoints = [];
+      for (const k in tiles) {
+        const t = tiles[k];
+        if (!t || !t.objective) continue;
+        const nextEntry = nextSiteOwners.get(k);
+        const nextOwner = nextEntry ? nextEntry[2] : null;
+        if (t.ownerId !== nextOwner) {
+          if (fireVfx && nextOwner && idxB !== tl.lastVfxStepIdx) {
+            capturePoints.push({ x: t.x, y: t.y, obj: t.objective });
+          }
+          t.ownerId = nextOwner;
+        }
+      }
+
+      // Build units & smooth position overrides
+      const bById = new Map();
+      for (const ub of fB.units || []) bById.set(ub[0], ub);
+
+      const deathPoints = [];
+      if (fireVfx && idxB !== tl.lastVfxStepIdx && idxB > idxA) {
+        for (const ua of fA.units || []) {
+          if (!bById.has(ua[0])) {
+            deathPoints.push({ x: ua[1], y: ua[2] });
+          }
+        }
+      }
+
+      if (fireVfx && idxB !== tl.lastVfxStepIdx) {
+        tl.lastVfxStepIdx = idxB;
+        for (const cp of capturePoints) {
+          this.renderer.spawnAnimation({
+            type: 'capture',
+            worldId: 'overworld',
+            x: cp.x,
+            y: cp.y,
+            text: cp.obj === 'capital' ? '🏰 CAPTURED!' : '🚩',
+          }, 0.9);
+        }
+        for (const dp of deathPoints) {
+          this.renderer.spawnAnimation({
+            type: 'attack',
+            worldId: 'overworld',
+            fromX: dp.x,
+            fromY: dp.y,
+            toX: dp.x,
+            toY: dp.y,
+            text: '💀',
+          }, 0.7);
+        }
+      }
+
+      const renderedUnits = [];
+      const overrides = {};
+      const allRev = {};
+      for (const p of tl.replayState.players) allRev[p.id] = true;
+
+      for (const ua of fA.units || []) {
+        const ub = bById.get(ua[0]);
+        const isRich = ua.length >= 9;
+        const classId = isRich ? ua[4] : 'vanguard';
+        const hp = isRich ? (ub && ub.length >= 9 ? Math.round(ua[5] + (ub[5] - ua[5]) * alpha) : ua[5]) : 20;
+        const maxHp = isRich ? ua[6] : 20;
+        const rank = isRich ? ua[7] : (ua[4] || 0);
+        const inShip = isRich ? Boolean(ub && ub.length >= 9 ? (alpha >= 0.5 ? ub[8] : ua[8]) : ua[8]) : false;
+
+        const ux = ub ? (ua[1] + (ub[1] - ua[1]) * alpha) : ua[1];
+        const uy = ub ? (ua[2] + (ua[2] - ua[2]) * alpha) : ua[2];
+
+        renderedUnits.push({
+          id: ua[0],
+          x: ua[1],
+          y: ua[2],
+          ownerId: ua[3],
+          classId,
+          hp: Math.max(1, hp),
+          maxHp: Math.max(1, maxHp),
+          isKing: rank === 2,
+          isGeneral: rank === 1,
+          isGiant: rank === 3,
+          inShip,
+          worldId: 'overworld',
+          revealedTo: allRev,
+        });
+
+        if (ub && (ub[1] !== ua[1] || ub[2] !== ua[2])) {
+          overrides[ua[0]] = {
+            x: ux,
+            y: uy,
+            hop: Math.sin(alpha * Math.PI) * 0.4,
+          };
+        }
+      }
+
+      // Also include newly spawned units in fB once past halfway
+      if (alpha >= 0.5) {
+        const aIds = new Set((fA.units || []).map((u) => u[0]));
+        for (const ub of fB.units || []) {
+          if (aIds.has(ub[0])) continue;
+          const isRich = ub.length >= 9;
+          const rank = isRich ? ub[7] : (ub[4] || 0);
+          renderedUnits.push({
+            id: ub[0],
+            x: ub[1],
+            y: ub[2],
+            ownerId: ub[3],
+            classId: isRich ? ub[4] : 'vanguard',
+            hp: Math.max(1, isRich ? ub[5] : 20),
+            maxHp: Math.max(1, isRich ? ub[6] : 20),
+            isKing: rank === 2,
+            isGeneral: rank === 1,
+            isGiant: rank === 3,
+            inShip: isRich ? Boolean(ub[8]) : false,
+            worldId: 'overworld',
+            revealedTo: allRev,
+          });
+        }
+      }
+
+      tl.replayState.units = renderedUnits;
+      tl.uiState.visualOverrides = overrides;
+
+      // Compute zoom floor (>= 0.45x) & deadzoned frontline focal point
+      let minWX = Infinity, maxWX = -Infinity, minWY = Infinity, maxWY = -Infinity;
+      let sumWX = 0, sumWY = 0, totalW = 0;
+
+      const addPoint = (tx, ty, weight) => {
+        const wp = this.renderer.tileToWorldCenter(tx, ty);
+        if (wp.x < minWX) minWX = wp.x;
+        if (wp.x > maxWX) maxWX = wp.x;
+        if (wp.y < minWY) minWY = wp.y;
+        if (wp.y > maxWY) maxWY = wp.y;
+        sumWX += wp.x * weight;
+        sumWY += wp.y * weight;
+        totalW += weight;
+      };
+
+      for (const s of siteFrame.sites || []) addPoint(s[0], s[1], 1);
+      for (const u of renderedUnits) addPoint(u.x, u.y, 1);
+      for (const cp of capturePoints) addPoint(cp.x, cp.y, 5);
+      for (const dp of deathPoints) addPoint(dp.x, dp.y, 3);
+
+      if (totalW > 0 && Number.isFinite(minWX)) {
+        const W = Math.max(320, this.renderer.width || 960);
+        const H = Math.max(240, this.renderer.height || 640);
+        const spanW = Math.max(260, (maxWX - minWX) + 260);
+        const spanH = Math.max(220, (maxWY - minWY) + 240);
+        const fitZoom = Math.min((W * 0.84) / spanW, (H * 0.72) / spanH);
+        tl.targetZoom = Math.min(0.82, Math.max(0.45, fitZoom));
+
+        const focalX = sumWX / totalW;
+        const focalY = sumWY / totalW;
+        const z = this.renderer.zoom || tl.targetZoom;
+        const screenDx = (focalX - this.renderer.camX) * z;
+        const screenDy = (focalY - this.renderer.camY) * z;
+        // Deadzone: keep camera still if action is already inside center 60% of viewport
+        if (Math.abs(screenDx) > W * 0.30 || Math.abs(screenDy) > H * 0.30 || pNorm === 0) {
+          tl.targetCamX = focalX;
+          tl.targetCamY = focalY;
+        }
+      }
 
       const maxTurn = frames[frames.length - 1].turn || this.state.turn || 1;
+      if (tl.turnPill) tl.turnPill.textContent = `Turn ${shownFrame.turn} / ${maxTurn}`;
+      if (tl.scrubber) tl.scrubber.value = String(pNorm);
 
-      const updateLegend = (frame) => {
+      if (shownIdx !== tl.lastLegendIdx) {
+        tl.lastLegendIdx = shownIdx;
         const counts = {};
         const siteCounts = {};
-        for (const p of this.state.players || []) {
+        for (const p of tl.replayState.players) {
           counts[p.id] = 0;
           siteCounts[p.id] = 0;
         }
-        for (const u of frame.units || []) {
+        for (const u of shownFrame.units || []) {
           if (counts[u[3]] !== undefined) counts[u[3]]++;
         }
-        for (const s of frame.sites || []) {
+        for (const s of shownFrame.sites || []) {
           if (siteCounts[s[2]] !== undefined) siteCounts[s[2]]++;
         }
-        const elimSet = new Set(frame.eliminated || []);
-        if (legendEl) {
-          legendEl.innerHTML = (this.state.players || []).map((p) => {
-            const pm = playerColorMap[p.id];
+        const elimSet = new Set(shownFrame.eliminated || []);
+        if (tl.legendEl) {
+          tl.legendEl.innerHTML = tl.replayState.players.map((p) => {
+            const pm = tl.playerMeta[p.id];
             const isElim = elimSet.has(p.id);
             return `
               <span class="tl-legend-chip${isElim ? ' eliminated' : ''}">
@@ -7787,161 +8032,41 @@
             `;
           }).join('');
         }
-      };
-
-      const drawAtProgress = (pNorm) => {
-        const exact = Math.max(0, Math.min(totalSegments, pNorm * totalSegments));
-        const idxA = Math.min(frames.length - 1, Math.floor(exact));
-        const idxB = Math.min(frames.length - 1, idxA + 1);
-        const alpha = idxA === idxB ? 0 : (exact - idxA);
-        const fA = frames[idxA];
-        const fB = frames[idxB];
-
-        ctx.drawImage(baseCanvas, 0, 0);
-
-        // Draw territory aura & owned settlements from fA (or fB once past halfway)
-        const siteFrame = alpha >= 0.5 ? fB : fA;
-        for (const s of siteFrame.sites || []) {
-          const sx = s[0], sy = s[1], ownerId = s[2], obj = s[3];
-          const pm = playerColorMap[ownerId];
-          if (!pm) continue;
-          const rad = obj === 'capital' ? 2 : 1;
-          ctx.fillStyle = hexToRgba(pm.color, obj === 'capital' ? 0.28 : 0.2);
-          for (let dy = -rad; dy <= rad; dy++) {
-            for (let dx = -rad; dx <= rad; dx++) {
-              const gx = sx + dx, gy = sy + dy;
-              if (gx < minX || gx > maxX || gy < minY || gy > maxY) continue;
-              ctx.fillRect(
-                offX + (gx - minX) * tileSize,
-                offY + (gy - minY) * tileSize,
-                tileSize + 0.4,
-                tileSize + 0.4
-              );
-            }
-          }
-        }
-
-        for (const s of siteFrame.sites || []) {
-          const sx = s[0], sy = s[1], ownerId = s[2], obj = s[3];
-          const pm = playerColorMap[ownerId];
-          if (!pm) continue;
-          const px = offX + (sx - minX) * tileSize;
-          const py = offY + (sy - minY) * tileSize;
-          const padS = Math.max(1, tileSize * 0.14);
-          ctx.fillStyle = pm.color;
-          ctx.fillRect(px + padS, py + padS, Math.max(2, tileSize - padS * 2), Math.max(2, tileSize - padS * 2));
-          ctx.strokeStyle = obj === 'capital' ? '#fde047' : '#ffffff';
-          ctx.lineWidth = obj === 'capital' ? 1.8 : 1;
-          ctx.strokeRect(px + padS, py + padS, Math.max(2, tileSize - padS * 2), Math.max(2, tileSize - padS * 2));
-        }
-
-        // Interpolate units between fA and fB
-        const bById = new Map();
-        for (const ub of fB.units || []) bById.set(ub[0], ub);
-
-        for (const ua of fA.units || []) {
-          const ub = bById.get(ua[0]);
-          const ux = ub ? (ua[1] + (ub[1] - ua[1]) * alpha) : ua[1];
-          const uy = ub ? (ua[2] + (ub[2] - ua[2]) * alpha) : ua[2];
-          const ownerId = ua[3];
-          const rank = ua[4];
-          const pm = playerColorMap[ownerId];
-          if (!pm) continue;
-          const cx = offX + (ux - minX + 0.5) * tileSize;
-          const cy = offY + (uy - minY + 0.5) * tileSize;
-          const r = Math.max(2.6, tileSize * (rank >= 1 ? 0.36 : 0.27));
-          ctx.beginPath();
-          ctx.arc(cx, cy, r, 0, Math.PI * 2);
-          ctx.fillStyle = pm.color;
-          ctx.fill();
-          ctx.lineWidth = rank >= 1 ? 1.8 : 1;
-          ctx.strokeStyle = rank === 2 ? '#fde047' : rank === 1 ? '#f59e0b' : '#0f172a';
-          ctx.stroke();
-        }
-
-        const shownFrame = alpha >= 0.5 ? fB : fA;
-        if (turnPill) {
-          turnPill.textContent = `Turn ${shownFrame.turn} / ${maxTurn}`;
-        }
-        if (scrubber) {
-          scrubber.value = String(pNorm);
-        }
-        const shownIdx = alpha >= 0.5 ? idxB : idxA;
-        if (shownIdx !== lastLegendIdx) {
-          lastLegendIdx = shownIdx;
-          updateLegend(shownFrame);
-        }
-      };
-
-      const syncControls = () => {
-        if (playBtn) playBtn.textContent = paused ? '▶ Play' : '⏸ Pause';
-        if (speedBtn) speedBtn.textContent = speedMult === 2 ? '⚡ 2× Speed' : '⚡ 1× Speed';
-        if (contBtn) {
-          contBtn.textContent = progress >= 1 ? '📊 View Final Ledger ▶' : '📊 Continue to Ledger ▶';
-        }
-      };
-
-      const finish = () => {
-        if (this._timelapseRaf) {
-          cancelAnimationFrame(this._timelapseRaf);
-          this._timelapseRaf = null;
-        }
-        modal.classList.add('hidden');
-        if (onDone) onDone();
-      };
-
-      if (speedBtn) {
-        speedBtn.onclick = () => {
-          speedMult = speedMult === 1 ? 2 : 1;
-          syncControls();
-        };
       }
-      if (playBtn) {
-        playBtn.onclick = () => {
-          if (progress >= 1 && paused) progress = 0;
-          paused = !paused;
-          lastTs = performance.now();
-          syncControls();
-        };
-      }
-      if (replayBtn) {
-        replayBtn.onclick = () => {
-          progress = 0;
-          paused = false;
-          lastTs = performance.now();
-          lastLegendIdx = -1;
-          syncControls();
-        };
-      }
-      if (scrubber) {
-        scrubber.oninput = () => {
-          paused = true;
-          progress = Math.max(0, Math.min(1, parseFloat(scrubber.value) || 0));
-          drawAtProgress(progress);
-          syncControls();
-        };
-      }
-      if (contBtn) contBtn.onclick = finish;
+    },
 
-      syncControls();
-      drawAtProgress(0);
-      modal.classList.remove('hidden');
+    tickTimelapse(dt) {
+      const tl = this.timelapse;
+      if (!tl || !tl.active) return;
 
-      const tick = (ts) => {
-        if (modal.classList.contains('hidden')) return;
-        const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
-        lastTs = ts;
-        if (!paused && progress < 1) {
-          progress = Math.min(1, progress + (dt * speedMult) / baseDurationSec);
-          drawAtProgress(progress);
-          if (progress >= 1) {
-            paused = true;
-            syncControls();
-          }
+      if (!tl.paused && tl.progress < 1) {
+        // 1.6s per turn at 1x -> 0.4s per turn at 4x -> 0.2s per turn at 8x
+        const turnRate = tl.speedMult / 1.6;
+        tl.progress = Math.min(1, tl.progress + (dt * turnRate) / tl.totalSegments);
+        this.applyTimelapseFrame(tl.progress, true);
+        if (tl.progress >= 1) {
+          tl.paused = true;
+          if (tl.syncControls) tl.syncControls();
         }
-        this._timelapseRaf = requestAnimationFrame(tick);
-      };
-      this._timelapseRaf = requestAnimationFrame(tick);
+      }
+
+      if (!tl.userOverrodeCamera) {
+        // Gentle, non-dizzy zoom & pan damping with capped max speed
+        const zLerp = 1 - Math.exp(-2.2 * dt);
+        this.renderer.zoom += (tl.targetZoom - this.renderer.zoom) * zLerp;
+
+        const cLerp = 1 - Math.exp(-1.8 * dt);
+        let stepX = (tl.targetCamX - this.renderer.camX) * cLerp;
+        let stepY = (tl.targetCamY - this.renderer.camY) * cLerp;
+        const maxStep = (420 * dt) / Math.max(0.45, this.renderer.zoom);
+        const dist = Math.hypot(stepX, stepY);
+        if (dist > maxStep && dist > 0) {
+          stepX = (stepX / dist) * maxStep;
+          stepY = (stepY / dist) * maxStep;
+        }
+        this.renderer.camX += stepX;
+        this.renderer.camY += stepY;
+      }
     },
 
     openWinConditionsModal() {
@@ -8282,6 +8407,7 @@
           const dy = p.y - this.drag.startY;
           if (Math.hypot(dx, dy) > 6) this.drag.moved = true;
           if (this.drag.moved) {
+            if (this.timelapse && this.timelapse.active) this.timelapse.userOverrodeCamera = true;
             this.renderer.camX = this.drag.camStartX - dx / this.renderer.zoom;
             this.renderer.camY = this.drag.camStartY - dy / this.renderer.zoom;
           }
@@ -8354,6 +8480,7 @@
 
       c.addEventListener('wheel', (e) => {
         e.preventDefault();
+        if (this.timelapse && this.timelapse.active) this.timelapse.userOverrodeCamera = true;
         const factor = e.deltaY < 0 ? 1.12 : 0.89;
         this.renderer.zoom = Math.max(0.45, Math.min(6.0, this.renderer.zoom * factor));
       }, { passive: false });
