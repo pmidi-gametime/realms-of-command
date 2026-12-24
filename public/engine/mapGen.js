@@ -1011,7 +1011,7 @@
       });
     }
 
-    // 11. Place 4-5 Patrolling Bats along guaranteed wall-free straight corridors (>= 4 tiles long)
+    // 11. Place 9-10 Patrolling Bats (doubled!) along guaranteed wall-free straight corridors & halls (>= 3 tiles long)
     const bats = [];
     const batRuns = [];
     for (let y = 1; y < H - 1; y++) {
@@ -1023,7 +1023,7 @@
         if (ok) {
           if (runStart < 0) runStart = x;
         } else {
-          if (runStart >= 0 && x - runStart >= 4) {
+          if (runStart >= 0 && x - runStart >= 3) {
             batRuns.push({ axis: 'x', fixed: y, min: runStart, max: x - 1 });
           }
           runStart = -1;
@@ -1039,7 +1039,7 @@
         if (ok) {
           if (runStart < 0) runStart = y;
         } else {
-          if (runStart >= 0 && y - runStart >= 4) {
+          if (runStart >= 0 && y - runStart >= 3) {
             batRuns.push({ axis: 'y', fixed: x, min: runStart, max: y - 1 });
           }
           runStart = -1;
@@ -1048,18 +1048,20 @@
     }
     shuffle(batRuns);
     for (const r of batRuns) {
-      if (bats.length >= 5) break;
-      const mid = Math.floor((r.min + r.max) / 2);
+      if (bats.length >= 10) break;
+      const segMin = r.min;
+      const segMax = Math.min(r.max, r.min + 6);
+      const mid = Math.floor((segMin + segMax) / 2);
       const bx = r.axis === 'x' ? mid : r.fixed;
       const by = r.axis === 'x' ? r.fixed : mid;
-      if (bats.some((o) => Math.abs(o.x - bx) + Math.abs(o.y - by) < 5)) continue;
+      if (bats.some((o) => Math.abs(o.x - bx) + Math.abs(o.y - by) < 3)) continue;
       bats.push({
         id: `bat_${bats.length}`,
         x: bx,
         y: by,
         axis: r.axis,
-        min: r.min,
-        max: Math.min(r.max, r.min + 6),
+        min: segMin,
+        max: segMax,
         speed: 1.9 + (bats.length % 3) * 0.2,
         dir: bats.length % 2 === 0 ? 1 : -1,
       });

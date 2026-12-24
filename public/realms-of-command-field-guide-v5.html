@@ -1456,13 +1456,14 @@
         Combat in <em>Realms of Command</em> is governed by a deterministic damage formula. Standard battles do not rely on random dice rolls; engagement outcomes are calculated directly from unit attributes, defensive cover, terrain modifiers, and tactical multipliers.
       </p>
 
-      <h3>Deterministic Damage Calculations</h3>
+      <h3>Deterministic Damage Calculations &amp; Health-Ratio Scaling</h3>
       <div class="formula-box">
-        <div><span class="label">Raw Damage</span>   = (Attacker ATK * 2.2) - (Defender Total DEF * 0.72) + Charge Bonus</div>
-        <div style="margin-top:6px;"><span class="label">Final Damage</span> = Max(2, Round(Raw Damage * Ambush Multiplier * Siege Multiplier))</div>
+        <div><span class="label">Effective ATK</span> = Base ATK × Health-Ratio Multiplier (75–100% HP → 100% · 50–74% → 75% · 20–49% → 60% · 1–19% → 30%)</div>
+        <div style="margin-top:6px;"><span class="label">Raw Damage</span>    = (Effective ATK * 2.2) - (Defender Total DEF * 0.72) + Charge Bonus</div>
+        <div style="margin-top:6px;"><span class="label">Final Damage</span>  = Max(2, Round(Raw Damage * Ranged Bow Mod (0.8×) * Ambush Multiplier * Siege Multiplier))</div>
       </div>
       <p>
-        Where <strong>Defender Total DEF</strong> includes base defense, officer bonuses, general aura buffs, and tile terrain defense bonuses.
+        Where <strong>Defender Total DEF</strong> includes base defense, officer bonuses, general aura buffs, and tile terrain defense bonuses. Wounded units fight at reduced strength (shown live in the Unit Inspector), and standard ranged bow units deal <strong>20% less damage (0.8×)</strong> while Siege Catapults and Supreme Generals remain at full power.
       </p>
 
       <div class="steps-grid">
@@ -1614,8 +1615,14 @@
 
         <div class="step-card">
           <span class="step-badge">Diplomacy</span>
-          <h4>🕊️ Diplomatic Truces &amp; Trade Pacts</h4>
-          <p>At any time, humans can offer a <strong>5-turn truce</strong> to any non-allied faction from the <strong>Empires</strong> tab (bots may also propose truces, with a <strong>5-turn cooldown</strong> if declined). While active, neither side can attack, sabotage, or capture each other's settlements, and <strong>both factions earn +15% Trade Gold</strong>. On the final turn, both sides can vote to renew for 5 more turns or let it expire.</p>
+          <h4>🕊️ Diplomatic Truces, HUD Timer &amp; Map Peek</h4>
+          <p>At any time, humans can offer a <strong>5-turn truce</strong> to any non-allied faction from the <strong>Empires</strong> tab (bots may also propose truces, with a <strong>5-turn cooldown</strong> if declined). Incoming offers open in a bottom-left panel with a <strong>🗺️ Peek Map</strong> toggle and side-by-side <strong>Empire Comparison</strong> (units, HP, King status, settlements, gold). Active truces display a live countdown pill in the top HUD (e.g., <code>🕊️ Truce (3t left)</code>), block attacks/sabotage/captures, grant <strong>+15% Trade Gold</strong> to both factions, and offer mutual renewal on the final turn.</p>
+        </div>
+
+        <div class="step-card">
+          <span class="step-badge">HUD &amp; Replay</span>
+          <h4>🏆 Win Conditions &amp; 4× Campaign Time-Lapse</h4>
+          <p>Click <strong>🏆 Win Conditions</strong> in the top HUD anytime to inspect your active Victory Decree and live progress toward every condition. At match end (before the Royal Ledger), watch a <strong>4× fog-free Overworld time-lapse</strong> with capture &amp; combat VFX flashes and smart camera panning across the campaign.</p>
         </div>
 
         <div class="step-card">
@@ -1632,7 +1639,7 @@
           <div class="visual-panel-body">
             <h4>🕳️ Mountain Caves &amp; ⚡ Mount Olympus</h4>
             <ul>
-              <li><strong>Opposing Cave Entrances:</strong> Mountain ranges feature opposing <strong>Mountain Cave Entrances</strong> leading into subterranean caverns (with hazards like boulders, crumbling floors, magma vents, and bats) and a second Stygian gate guarding the path to battle <strong>Hades</strong> (permadeath if slain; Kings cannot enter; exiting ends your turn and emerges next turn).</li>
+              <li><strong>Crystal Aquifer Mountain Caves:</strong> Mountain ranges link opposing entrances through a large scrolling <code>31×19</code> procedural painted-tile labyrinth with spacious vaulted halls, glowing turquoise aquifer bridges &amp; stepping stones, dead-end <strong>+5g treasure chests</strong>, safe non-isolating breakaway floors, pitch-black torchlight fog, and a hidden <strong>Hades Sanctum</strong> alcove behind cyan crystals. Defeat or Reset ends that unit's turn and jumps straight back into the cave first thing next turn (Kings barred); underground cave units are <strong>immune to negative and positive Overworld effects</strong> (like Drunk or relics) until they emerge.</li>
               <li><strong>Mount Olympus Spire:</strong> Central celestial peaks where commanders can challenge a <strong>Titan</strong> trial.</li>
             </ul>
           </div>
@@ -1672,13 +1679,13 @@
             <line x1="126" y1="78" x2="156" y2="78" stroke="#facc15" stroke-width="2.2"/>
             <polygon points="156,73 166,78 156,83" fill="#facc15"/>
 
-            <!-- Middle Dungeon & Stygian Gate -->
+            <!-- Middle Dungeon & Hidden Hades Alcove -->
             <rect x="168" y="16" width="128" height="124" rx="9" fill="#1a162d" stroke="#c084fc" stroke-width="1.5"/>
-            <text x="232" y="36" text-anchor="middle" fill="#e9d5ff" font-size="11" font-weight="800">UNDERWORLD DUNGEON</text>
-            <text x="232" y="54" text-anchor="middle" fill="#fca5a5" font-size="9.5">🪨 Boulders · 💥 Crumble</text>
-            <text x="232" y="69" text-anchor="middle" fill="#fdba74" font-size="9.5">🔥 Magma · 🦇 Bats</text>
+            <text x="232" y="36" text-anchor="middle" fill="#e9d5ff" font-size="11" font-weight="800">CRYSTAL AQUIFER 31×19</text>
+            <text x="232" y="54" text-anchor="middle" fill="#67e8f9" font-size="9.5">🏛️ Vaults · 💰 +5g Chests</text>
+            <text x="232" y="69" text-anchor="middle" fill="#fdba74" font-size="9.5">🔥 Blobs · 🦇 Bats · 🌉 Bridges</text>
             <rect x="180" y="80" width="104" height="24" rx="5" fill="rgba(192,132,252,0.18)" stroke="rgba(192,132,252,0.4)"/>
-            <text x="232" y="96" text-anchor="middle" fill="#f5d0fe" font-size="9.5" font-weight="700">🚪 Stygian Gate → Hades</text>
+            <text x="232" y="96" text-anchor="middle" fill="#f5d0fe" font-size="9.5" font-weight="700">💀 Hidden Hades Alcove</text>
             <text x="232" y="122" text-anchor="middle" fill="#cbd5e1" font-size="9">WASD / Arrows · E / Space</text>
 
             <!-- Arrow 2 -->
@@ -1690,17 +1697,17 @@
             <text x="391" y="45" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">OPPOSING EXIT B</text>
             <text x="391" y="64" text-anchor="middle" fill="#e2e8f0" font-size="9.5">Exiting ends turn</text>
             <text x="391" y="79" text-anchor="middle" fill="#e2e8f0" font-size="9.5">&amp; emerges next turn</text>
-            <rect x="346" y="91" width="90" height="27" rx="5" fill="rgba(248,113,113,0.14)"/>
-            <text x="391" y="108" text-anchor="middle" fill="#fca5a5" font-size="9" font-weight="700">Slain = Permadeath</text>
+            <rect x="346" y="91" width="90" height="27" rx="5" fill="rgba(56,189,248,0.18)"/>
+            <text x="391" y="108" text-anchor="middle" fill="#7dd3fc" font-size="9" font-weight="700">Fall/Reset = Retry</text>
           </svg>
           <div class="legend-pills">
-            <span class="legend-pill">🪨 Boulders &amp; 🦇 Bats</span>
-            <span class="legend-pill">💥 Crumbling Floors</span>
-            <span class="legend-pill">🔥 Magma Vents</span>
-            <span class="legend-pill">⚠️ Permadeath if Slain</span>
+            <span class="legend-pill">🏛️ Vaulted Halls &amp; Dead-End Chests</span>
+            <span class="legend-pill">🔥 Blobs &amp; 🦇 Bats</span>
+            <span class="legend-pill">🔄 Fall / Reset = Retry Next Turn</span>
+            <span class="legend-pill">🛡️ Immune to Overworld Effects</span>
           </div>
           <p>
-            Mountain ranges link opposing <strong>Mountain Cave Entrances</strong> through an underground puzzle cavern with a <strong>Stygian Gate</strong> leading to <strong>Hades</strong>. Exiting through an exit ends your unit's turn so it emerges at the start of your next turn; falling in the cavern or losing to Hades is lethal (permadeath).
+            Mountain ranges link varied opposing <strong>Cave Entrances</strong> through a scrolling <strong>31×19 Crystal Aquifer</strong> labyrinth with larger vaulted halls, glowing water bridges, rewarded dead-end treasure chests, safe non-isolating breakaway floors, pitch-black torchlight fog, and a hidden <strong>Hades Sanctum</strong> alcove. Exiting ends your unit's turn and emerges next turn; falling or resetting ends that unit's turn and jumps straight back into the cavern first thing next turn. Underground units stay immune to Overworld effects (such as Drunk or relics) until they emerge.
           </p>
         </div>
 
@@ -1805,13 +1812,13 @@
         <div class="visual-panel">
           <img class="visual-panel-img" src="assets/events/plague.jpg" alt="Underworld Cavern and Hades Trial" onerror="this.style.display='none'" />
           <div class="visual-panel-body">
-            <h4>🕳️ Cave Dungeon Crawler &amp; 💀 Trial of Hades</h4>
+            <h4>🕳️ Crystal Aquifer Cavern &amp; 💀 Trial of Hades</h4>
             <p style="font-size:13.2px;">
-              Mountain Cave Entrances open into a subterranean puzzle cavern leading to a Stygian gate and <strong>Hades, Lord of the Dead</strong>:
+              Mountain Cave Entrances open into a scrolling <code>31×19</code> painted-tile Crystal Aquifer labyrinth with vaulted chambers, aquifer bridges, dead-end treasure chests, and the hidden <strong>Hades Sanctum</strong>:
             </p>
             <ol>
-              <li><strong>Navigating the Cavern:</strong> Move with <strong>WASD / Arrow keys</strong> (or on-screen/click controls) and interact with <strong>E / SPACE / ENTER</strong> while avoiding boulders, crumbling floors, magma vents, and bats.</li>
-              <li><strong>Winning vs. Losing:</strong> Reach the Stygian gate and defeat <strong>Hades</strong> using the two-phase barrage-and-precision trial to claim victory. Falling in the cavern or losing the Hades trial deals severe damage (<strong>-8 HP</strong> on Hades defeat—lethal if HP reaches 0; exiting ends your turn and emerges next turn).</li>
+              <li><strong>Navigating the Cavern:</strong> Move with <strong>WASD / Arrow keys</strong> (or click/D-pad) and interact with <strong>E / SPACE / ENTER</strong> while tracking explored halls on the fixed bottom-left minimap and dodging magma blobs, bats, and safe non-isolating breakaway floors.</li>
+              <li><strong>Winning, Exiting &amp; Next-Turn Retry:</strong> Find the hidden Hades Sanctum behind cyan crystals and defeat <strong>Hades</strong> in the two-phase trial for a devastating <code>4×4</code> Stygian Drain power. Exiting ends your turn so you emerge onto the Overworld next turn. Falling to <code>0 HP</code> (including vs. Hades) or pressing <strong>Reset</strong> ends that unit's turn and launches you straight back into the cave first thing on your next turn with entry HP restored.</li>
             </ol>
           </div>
         </div>
@@ -1819,7 +1826,7 @@
 
       <h3>Supernatural Relics &amp; Wild Mishaps</h3>
       <p>
-        Every <strong>2–3 turns</strong>, fate may strike a platoon with either a mythic/sci-fi <strong>Supernatural Relic</strong> boon or a wild <strong>Mishap</strong> affliction:
+        Every <strong>2–3 turns</strong>, fate may strike an Overworld platoon with either a mythic/sci-fi <strong>Supernatural Relic</strong> boon or a wild <strong>Mishap</strong> affliction (units inside Mountain Caves or Gold Caves are completely immune to both positive and negative effects until they emerge back onto the Overworld):
       </p>
       <div class="encounter-grid">
         <div class="encounter-card">

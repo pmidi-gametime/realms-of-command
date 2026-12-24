@@ -66,6 +66,15 @@ Playable in **Expanding Frontier Mode** (`8×8` chunks), **Bounded Mode** (Skirm
 | **Royal King** | — | 22 | 4 | 6 | 2 | 3 | 1 | 1 | Chess King present from Turn 1; captured into enemy Capital Jail (`+20g`). |
 | **Guardian Giant** | Auto | 48 | 19 | 7 | 3 | 3 | 1 | 0 | Auto-summoned every **10 victories**; patrols assigned Capital/Village autonomously. |
 
+### Combat Balance, Health-Ratio Scaling & Recovery (`public/engine/gameEngine.js`)
+- **Health-Ratio Attack Scaling**: Every unit's effective attack scales with its remaining HP percentage (displayed live in the Unit Inspector):
+  - `75–100% HP` → **100%** attack power
+  - `50–74% HP` → **75%** attack power
+  - `20–49% HP` → **60%** attack power
+  - `1–19% HP` → **30%** attack power
+- **Normal Ranged Bow Adjustment**: Standard ranged bow attacks (`Marksmen`, `Verdant Wayfarers`, etc.) apply a **`0.8×` (-20%)** damage modifier; `Siege Catapults` and `Supreme Generals` are unaffected.
+- **Recover Health (Skip Turn)**: Restores **50% of Max HP** (capped at `maxHp`) and clears Sabotage.
+
 ### Free Special Officers (`DATA.OFFICER_BUFFS`, Standard Platoons)
 Every enlisted platoon attaches **1 free Special Officer** (`+2 ATK`, `+2 DEF`, `+1 SPD`, `+2 SIGHT`, `+1 RNG`, or `+2 INFIL`).
 
@@ -85,7 +94,7 @@ Every faction has 4–6 unique **Supreme General Powers** granting an **army-wid
 ### 3-Step Guided Enlist Platoon Wizard (`#enlist-modal`)
 - **Step 1 — Choose Unit**: Displays only the soldier class cards (`4×2` standard, `3×3` `.is-nine` for Druids' 9 classes — zero dead space). Clicking an affordable unit advances to Step 2.
 - **Step 2 — Special Officer**: Left column shows a large animated `2×` DPR hero canvas of the chosen unit (`drawEnlistHeroPreview`) + live stat grid (with hover preview); right column shows the `2×3` Special Officer cards. Clicking an Officer advances to Step 3.
-- **Step 3 — Confirm, Batch & Deploy**: Left column shows the finalized unit with aura & embers; right column shows final combined stats, **`1×` / `2×` / `3×` batch quantity buttons** (enabled based on treasury gold and available land tiles), Platoon Name (`🎲`), Deploy Location, treasury summary, and **Confirm & Enlist**.
+- **Step 3 — Confirm, Batch & Deploy**: Left column shows the finalized unit with aura & embers; right column shows final combined stats, **`1×` / `2×` / `3×` batch quantity buttons** (enabled based on treasury gold and available land tiles), Platoon Name (`🎲`), Deploy Location, treasury summary, and a **fixed-position Confirm & Enlist footer** (locked horizontally so switching quantities never shifts the button).
 - **Radial Settlement Deployment**: Units always remain anchored to the chosen Capital or Village (`findClosestSpawnTilesAround` / `getBatchSpawnTiles` in `public/engine/gameEngine.js`) and expand outward ring-by-ring by closest Euclidean distance as surrounding tiles fill.
 - **Map & HUD Entry Points**: Players start with `8g` (`minCost = 9g`); `canPlayerEnlistAny` gates both the top HUD `#btn-enlist` and Inspector `#act-tile-enlist` buttons with explanatory tooltips. Clicking an empty owned Capital/Village (including its raised roof hit-box) opens `#enlist-modal` (or shows a toast if gold/tiles are insufficient); clicking an occupied owned settlement selects the unit on 1st click and opens `#enlist-modal` on 2nd click.
 - **Repeat / Close Behavior**: After enlisting, if `player.gold >= minCost` and open spawn tiles exist, the modal loops back to **Step 1** with updated gold and a confirmation banner; otherwise it closes.
@@ -99,8 +108,8 @@ Every faction has 4–6 unique **Supreme General Powers** granting an **army-wid
 
 ### Instant Online Rooms, Seat Locking & Drop-In (`server/server.js`, `public/ui/network.js`)
 - **Auto-Room on Launch:** Clicking **Launch Campaign** automatically creates an online room whenever the server is connected, claims the host's seat with a per-tab `sessionStorage` `clientId`, and updates the browser URL (`history.replaceState`) to `?room=CODE` so refreshes reconnect automatically.
-- **Seat Locking & Live SSE Presence:** `server/server.js` tracks `seats` and live SSE connections (`GET /api/rooms/:code/events?clientId=...`). `POST /api/rooms/:code/claim-seat` rejects attempts to claim a seat actively held by another connected `clientId` (`409 Conflict`).
-- **Streamlined Joining (`#seat-modal`):** Automatically reclaims your seat on refresh or auto-claims if only 1 open human seat exists; otherwise lets joiners pick an open/offline human seat, **take over any Bot** mid-campaign (`takeOverBot: true`), or join as a Spectator. The HUD displays live online count (`🟢 Room: CODE · N Online`) and `⏳ Waiting...` on remote turns.
+- **Seat Locking, Monotonic Sync & Live SSE Presence:** `server/server.js` tracks `seats`, monotonic state `version` numbers, `senderClientId` self-echo suppression, and live SSE connections (`GET /api/rooms/:code/events?clientId=...`). `public/ui/network.js` serializes outbound `pushState` requests in a FIFO queue so rapid moves/attacks never race or reset. `POST /api/rooms/:code/claim-seat` rejects attempts to claim a seat actively held by another connected `clientId` (`409 Conflict`).
+- **Streamlined Joining (`#seat-modal`):** Automatically reclaims your seat on refresh or auto-claims if only 1 open human seat exists; otherwise lets joiners pick an open/offline human seat, **take over any Bot** mid-campaign (`takeOverBot: true`), or join as a Spectator. The HUD displays live online count (`🟢 Room: CODE · N Online`), **`#hud-truce` remaining-turns badge**, **🏆 Win Conditions** button, and `⏳ Waiting...` on remote turns.
 ### Overworld Overhead Unit Actions, Diplomatic Visuals & Field Guide (`#unit-map-actions`)
 - **Field Guide (`realms-of-command-field-guide-v5.html`)**: Opened in a new browser tab from the Title Screen (`#btn-splash-guide`), War Council header (`#btn-setup-guide`), and in-game top HUD (`#btn-rules`).
 - **Distinct Mirror-Match Palettes & Diplomatic Indicators**: Duplicate factions (including same-team mirror matches) receive distinct high-contrast palettes from `DATA.PLAYER_ALT_PALETTES` via `ENGINE.getPlayerFactionTheme(state, player)` across unit sprites, shields, headgear, territory borders, and UI swatches. On the overworld, units display diplomatic ground rings and HP bar outlines (**Emerald** = Friendly/Allied, **Gold** + `🕊️` = Diplomatic Truce, **Crimson** = Enemy), plus compact `T1`/`T2`/`T3` team badges.
@@ -108,9 +117,12 @@ Every faction has 4–6 unique **Supreme General Powers** granting an **army-wid
   - `☀️` Surface from Underworld, `⛺` Recover 50% Max HP, `🛡️` Enlist at Base, `👑` Craft General at Base, `⛏️` Enter Gold Cave, `🕵️` Spy Recon, `💣` Sabotage, `➕` Heal Ally, Trial Powers (`⚡`/`🔱`), `💀` Stygian Drain `4×4`, General Active God/Faction Powers, and `🗿` Guardian Giant Reassign site popover.
 - The sidebar Inspector displays unit stats, HP, buffs/debuffs, and terrain info without duplicating unit power buttons.
 
-### Enlarged Popup Modals, Pre-Ledger Outcome Cutscene & Royal Ledger (`public/styles.css`)
-All modals and `16:9` event artwork frames are scaled up to occupy generous screen space (`max-height: 94vh`, `640px–1120px` cards, `560px–660px` `.popup-art-frame` / `.sup-art-frame`). All cutscene scene containers (`.sup-scene`, `.cc-scene`, `.kc-scene`, `.gd-scene`) use `height: auto !important`, and cutscene modals (`#capital-cutscene-modal`, `#king-cutscene-modal`, `#general-death-modal`, `#supernatural-modal`, `#outcome-cutscene-modal`) are click-to-continue with a 250ms backdrop-click guard.
+### Enlarged Popup Modals, 4× Overworld Time-Lapse, Outcome Cutscene & Royal Ledger (`public/styles.css`)
+All modals and `16:9` event artwork frames are scaled up to occupy generous screen space (`max-height: 94vh`, `640px–1120px` cards, `560px–660px` `.popup-art-frame` / `.sup-art-frame`, and near-fullscreen Nomad Horde Raid defense modal). All cutscene scene containers (`.sup-scene`, `.cc-scene`, `.kc-scene`, `.gd-scene`) use `height: auto !important`, and cutscene modals (`#capital-cutscene-modal`, `#king-cutscene-modal`, `#general-death-modal`, `#supernatural-modal`, `#outcome-cutscene-modal`) are click-to-continue with a 250ms backdrop-click guard.
+- **🏆 Win Conditions Modal (`#win-conditions-modal`)**: Accessible anytime from the top HUD bar, detailing the active Victory Decree rules and live per-commander progress toward every win condition.
+- **4× Fog-Free Overworld Campaign Time-Lapse**: Recorded via compact turn snapshots (`state.turnSnapshots`), played directly on the real Overworld canvas before the Royal Ledger with capture/unit-fall VFX flashes and smooth smart camera panning for large/expanding maps (skipping minigames).
 - **Pre-Ledger Outcome Cutscene (`#outcome-cutscene-modal`)**: Displays generic non-faction Victory (`assets/events/victory_banner.jpg`, universal people-free royal treasure hoard) or Defeat (`assets/events/defeat_banner.jpg`) art before opening the Royal Ledger.
+- **Original Capital Ownership Tracking**: `tile.originalOwnerId` distinguishes reclaiming your own lost capital from losing your home capital (`isReclaimedOwnCapital`), ensuring accurate battle banners and logs.
 - **Option A Royal Ledger & Scorecard (`#victory-modal`)**: Sortable War-Council table comparing all commanders across Score, Enlisted (+ General), Kills, Tiles Moved, Kings Captured, Capitals/Villages Captured, Gold Earned, Mythic Relics Claimed, and Guardian Giants Summoned, paired with `★` leader highlights and a 4-card *War Council Honours* strip.
 
 ---
@@ -123,26 +135,31 @@ All modals and `16:9` event artwork frames are scaled up to occupy generous scre
 3. **Conquest** — Eliminate every rival unit on the board.
 4. **Empire Score (25 Turns)** — Highest empire score at Turn 25.
 
-### Mountain Cave Progression, Dungeon Crawler & Avalanche Pass
-- Every mountain range features 2 opposing Cave Entrances linked to a per-cave `15×11` **3/4 perspective Dungeon Crawler** (`drawCaveDungeonCanvas` & `caveScreenToGrid` in `public/ui/app.js`) and an **Avalanche Pass (Boulder Dodge)** hill-climb (`openBoulderDodge` in `public/ui/app.js` + `abortCavePassage` in `public/engine/gameEngine.js`).
-- **Bot Pass-Through**: Bots entering a cave transit behind the scenes in 1 turn and emerge on an adjacent tile on the far side next turn (leaving the cave entrance open) without modifying `hadesDefeated`, `gatesSolved`, or human cave states.
-- **Per-Cave Crawler -> Boulder Dodge Unlock**: Humans enter the **Cave Crawler** and face **Hades** until **both** `uw.dungeon.hadesDefeated` and `uw.dungeon.gatesSolved` are true for that specific cave. Once unlocked for that cave, all subsequent human entries to that cave (including other human players) launch **Boulder Dodge** (cave-collapse intro, `WASD` + Arrow key controls with `keyup`/`blur` reset, `+2g` Gold Nuggets, `⚡ FAST` boulders, and summit exit ascent). Reaching the 300m summit awards gold and queues far-side emergence on an adjacent tile next turn; losing all hearts returns the unit to an adjacent tile outside the entrance with **0 HP lost**. Both encounters can also be launched directly from the **War Lab** (`T` + `E`).
-- **Crawler Mechanics**: Push boulders onto the **Cyan Plate** to open the mandatory **Main Gate**, and onto the **Stygian Plate** to open the **2nd Gate** guarding the Obsidian Stele (**Hades** battle). *Cave vault gold has been removed from the puzzle cavern; Kings cannot enter.*
+### Mountain Cave — Crystal Aquifer Labyrinth & Avalanche Pass (`mapGen.js`, `app.js`, `gameEngine.js`)
+- Every mountain range features 2 opposing Cave Entrances linked to a per-cave **procedural `31×19` modular painted-tile Crystal Aquifer Labyrinth** (`buildCaveDungeonLayout` in `public/engine/mapGen.js`, `drawCaveDungeonCanvas` & `caveScreenToGrid` in `public/ui/app.js`, sprites in `public/assets/caves/tiles/*.png`) and an **Avalanche Pass (Boulder Dodge)** hill-climb (`openBoulderDodge` + `abortCavePassage`).
+- **100% Grid-Locked Modular Tiles & Larger Rooms**: Every rendered basalt flagstone, 3/4 cliff wall (`wall_south` / `wall_top`), glowing turquoise aquifer water tile, timber/stone bridge (`bridge_h` / `bridge_v`), stepping stone (`step`), and archway is drawn directly from `grid[y][x]`. Each generated cavern mixes **5–6 larger vaulted halls** (`5×4`, `5×3`, `4×4`, `3×4`) with twisting corridors, 4 opposite edge/corner exit layouts (`EXIT A` gold / `EXIT B` emerald), 4 dead-end `+5g` treasure chests (including flooded stepping-stone alcoves), 1 optional mossy boulder + cyan rune (`+4g`), and the subtle hidden **Hades Sanctum** in the deepest dead-end alcove behind cyan crystals *(strictly 3 portals total; Kings barred)*.
+- **Guaranteed Non-Isolating Breakaway Floors**: Cracked floor tiles are only placed in multi-lane spaces (`>= 2` neighbors) after verifying via full-map simultaneous-collapse BFS that even if every breakaway tile collapses at once, 100% of all remaining walkable tiles stay connected.
+- **True Pitch-Black Fog, 13° Tilt & Fixed Minimap**: Wall-blocked LOS torchlight keeps unexplored tiles solid `#03050a` with zero enemy/landing-box leaks; `#cd-canvas` applies a subtle `perspective: 1100px` / `rotateX(13deg)` tilt while the explored minimap renders on a separate fixed `#cd-minimap` canvas in the bottom-left so it is never clipped.
+- **Next-Turn Auto-Retry (No Cave Permadeath) & Full Underground Immunity**:
+  - Falling to `0 HP` inside the cave (including vs. Hades) or clicking **🔄 Reset (Retry Next Turn)** keeps the unit alive at the entrance with its `entryHp` restored, ends that unit's turn, sets `unit.caveRetryPending`, and automatically opens the cave as the **very first action** at the start of the player's next turn (`checkPendingCaveRetries()` at the top of `checkPendingEncounters()`).
+  - `ENGINE.isUnitInAnyCave(unit)` makes all underground units (Gold Cave, Mountain Cave active, `caveRetryPending`, and `caveEmerging`) **100% immune** to both negative and positive Overworld effects (`got_drunk`, Plague, Famine, Pooped Pants, positive relics, volcanoes, wild encounters, and horde raids) until they emerge onto the Overworld.
+- **Bot Pass-Through & Emergence Guarantee**: Bots always emerge onto an adjacent Overworld tile so bot units can never hide indefinitely inside caves on human turns (`forceEmergeBotUnitsFromCaves`).
+- **Per-Cave Crawler → Boulder Dodge Unlock**: Once both `uw.dungeon.hadesDefeated` and `uw.dungeon.gatesSolved` are true for a cave, subsequent human entries launch **Avalanche Pass** (`WASD` + Arrow controls, `+2g` Gold Nuggets, `⚡ FAST` boulders, 300m summit ascent; 0 HP lost if hearts run out). Both encounters are testable directly in the **War Lab** (`T` + `E`).
 
-### Boss Trials & Nomad Horde Blitz Defense (Timing-Then-Mash)
+### Boss Trials & Near-Fullscreen Nomad Horde Blitz Defense (Timing-Then-Mash)
 - **Boss Trials** (`titan` on Mount Olympus → *Wrath of Zeus*; `kraken` in Whirlpool → *Poseidon's Tempest*; `hades` in Cave → single-use `4×4` *Stygian Drain*):
   - Phase 1 runs a rapid-mash barrage burst, followed by Phase 2 where the target zone stays locked at **21% width** across all 5 strikes while needle speed ramps across stages (`0.95 → 1.18 → 1.42 → 1.68 → 2.05`). Missing deals `0` boss damage and `18` shield damage to your unit.
 - **Nomad Horde Blitz Raids** (every 4–7 turns):
-  - Uses the **Timing-Then-Mash / 14-Wave Charge Parry** mechanic (`85%` max damage mitigation via `ENGINE.resolveHordeDefense`). Every living human player with active land units is guaranteed at least one `pendingDefense` target so all humans defend and take damage individually. In online rooms, players defend concurrently via `POST /api/rooms/:code/horde-defense` (`OnlineClient.submitHordeDefense`) with non-interrupting SSE sync (`_deferredOnlineState`).
+  - Plays the overworld rider sweep animation once, then immediately opens the **near-fullscreen** shield-parry defense modal (`85%` max damage mitigation via `ENGINE.resolveHordeDefense`) before bot turns execute. Every living human player with active Overworld land units is guaranteed at least one `pendingDefense` target so all humans defend individually (and concurrently in online rooms via `POST /api/rooms/:code/horde-defense` with non-interrupting SSE sync).
 
-### Teams & Diplomatic Truces (`DATA.TEAMS`, `#diplomacy-modal`)
+### Teams & Diplomatic Truces (`DATA.TEAMS`, `#diplomacy-modal`, `#hud-truce`)
 - **Teams (`1`, `2`, `3`):** Assigned per commander in `#setup-modal`. `ENGINE.areAllies(state, a, b)` enforces no friendly fire, no allied settlement captures, Medic healing across teammates, shared Fog of War & Stratego visibility, and shared Team Victory (`state.winningTeamId`).
-- **Diplomatic Truces & Trade Pacts:** Humans can offer a 5-turn truce anytime via the **Empires** tab (`ENGINE.offerTruce`, `respondTruceProposal`, `respondTruceRenewal`). Active truces block attacks/sabotage/captures (`ENGINE.cannotAttackEachOther`), grant **+15% Trade Gold** to both factions in `computePlayerIncome`, and trigger `#diplomacy-modal` on incoming proposals and final-turn (`turnsRemaining === 1`) mutual renewals. Declined bot offers enforce a **5-turn cooldown** (`state.truceBotCooldowns`).
+- **Diplomatic Truces, HUD Countdown & Strategic Map Peek:** Humans can offer a 5-turn truce anytime via the **Empires** tab (`ENGINE.offerTruce`, `respondTruceProposal`, `respondTruceRenewal`). Active truces display an always-visible **`#hud-truce` countdown pill** in the top HUD, block attacks/sabotage/captures (`ENGINE.cannotAttackEachOther`), and grant **+15% Trade Gold** to both factions in `computePlayerIncome`. Incoming offers and final-turn (`turnsRemaining === 1`) renewals open in a non-blocking bottom-left `#diplomacy-modal` featuring a **`🗺️ Peek Map`** toggle and side-by-side Empire Comparison metrics (units, HP, King status, settlements, gold). Declined bot offers enforce a **5-turn cooldown** (`state.truceBotCooldowns`).
 
 ### Overworld Objectives & Random Events
-- **Neutral Sites**: Villages (`+3g/t`, deploy site), Ancient Forges (`+2g/t`, `+1 ATK` on enlist), Watchtowers (`+2g/t`, 4-tile vision), Gold Bounties (`+3–6g`), Native Peoples Camps (convert to unit), and **D6 Mountain Gold Caves** (1–6 locked-in turns, D6 Gold/turn, 15% `+5g` bonus on 2+ turns; Kings & Generals barred).
+- **Neutral Sites**: Capitals (`+3g/t`, deploy site), Villages (`+3g/t`, deploy site), Ancient Forges (`+2g/t`, `+1 ATK` on enlist), Watchtowers (`+2g/t`, 4-tile vision), Gold Bounties (`+3–6g`), Native Peoples Camps (convert to unit), and **D6 Mountain Gold Caves** (1–6 locked-in turns, D6 Gold/turn, 15% `+5g` bonus on 2+ turns; Kings & Generals barred).
 - **Wild D20 Encounters**: Darklands (25% Shadow Cloak), Forests (10% Evil Sprite), Mountains (10% Demon Eagle) — roll `3+` on D20 (`Nat 20` heals + bonus gold).
-- **Supernatural Boons & Wild Mishaps** (every 2–3 turns; negative events never repeat per player, 2 negatives guarantee a positive next):
+- **Supernatural Boons & Wild Mishaps** (every 2–3 turns; negative events never repeat per player except `got_drunk`, 2 negatives guarantee a positive next; all underground cave units are immune until emerging):
   - Boons: Excalibur, Alien Tech, Phoenix Feather, Starfall Meteor, Chrono-Portal, Fairy Charm.
   - Mishaps: Pooped Your Pants (visit Village/Capital to battle again), Famine (`-1 SPD` for 3 turns, protected first 3 turns), Unit Rebellion — AWOL in Hawaii, Plague (`-10 HP`, protected first 3 turns), Platoon Got Drunk (lose turn, `3×` event weight).
 
@@ -168,15 +185,15 @@ realms-of-command/
 │   ├── styles.css          # War Council UI, enlarged modals, 3-step enlist, Option C2 general, cave HUD
 │   ├── engine/
 │   │   ├── data.js         # Factions, alt palettes, teams, classes, terrains, general powers, decrees, events
-│   │   ├── mapGen.js       # Seeded 8×8 chunk gen, mountain ranges, 15×11 cave dungeon templates
-│   │   ├── gameEngine.js   # Deterministic state, teams, truces, combat, fog, caves, trials, horde, win conditions
+│   │   ├── mapGen.js       # Seeded 8×8 chunk gen, mountain ranges, procedural 31×19 Crystal Aquifer caves
+│   │   ├── gameEngine.js   # Deterministic state, teams, truces, combat, HP scaling, fog, caves, trials, horde
 │   │   └── ai.js           # Easy / Medium / Hard tactical AI bots + truce diplomacy
 │   ├── ui/
 │   │   ├── renderer.js     # 2:1 isometric HTML5 Canvas renderer & 3D unit sprites
 │   │   ├── audio.js        # Web Audio SFX & orchestral track player
-│   │   ├── network.js      # Room-code REST + SSE client (incl. atomic horde-defense sync)
-│   │   └── app.js          # Main controller, modals, cave Option B renderer, timing-mash minigames
-│   └── assets/             # splash-bg.jpg, factions/, encounters/, events/, audio/
+│   │   ├── network.js      # Room-code REST + SSE client (serialized push queue + atomic horde-defense sync)
+│   │   └── app.js          # Main controller, modals, modular painted cave renderer, time-lapse, minigames
+│   └── assets/             # splash-bg.jpg, factions/, encounters/, events/, caves/tiles/, audio/
 ├── server/
 │   └── server.js           # Zero-dep Node HTTP/SSE multiplayer + atomic /horde-defense + static server
 ├── tests/

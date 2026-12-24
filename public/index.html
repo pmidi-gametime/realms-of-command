@@ -1132,6 +1132,7 @@
           <div class="cd-wasd-row"><span>W ↑</span></div>
           <div class="cd-wasd-row"><span>← A</span><span>D →</span></div>
           <div class="cd-wasd-row"><span>S ↓</span></div>
+          <div class="cd-wasd-row cd-wasd-sword"><span>⚔️ SPACE</span></div>
         </div>
 
         <!-- Contextual Interact / Exit Prompt -->
@@ -1171,10 +1172,10 @@
       <div class="cd-foot">
         <div class="cd-legend">
           <span><strong>WASD / Arrows / Click</strong> Move</span>
+          <span><strong>SPACE</strong> <strong style="color:#38bdf8;">⚔️ Sword</strong> (1-hit 🦇 · 2-hit 🔥)</span>
           <span>💰 Loot Dead-End Chests</span>
           <span>🪨→<strong style="color:#22d3ee;">Cyan Rune</strong> +4g</span>
-          <span>💀 Seek Hidden <strong style="color:#c084fc;">Hades Sanctum</strong></span>
-          <span>🔥 Dodge Blobs &amp; 🦇 Bats</span>
+          <span>💀 Hidden <strong style="color:#c084fc;">Hades Sanctum</strong></span>
           <span>🚪 Exit ends turn</span>
         </div>
         <div class="cd-dpad-wrap">
@@ -1186,6 +1187,7 @@
               <button type="button" class="cd-dir-btn" data-dir="right" aria-label="Right (D)" title="D / →">→</button>
             </div>
           </div>
+          <button id="btn-cd-attack" class="cd-attack-btn" type="button" title="Sword Slash [Spacebar] — 1 hit kills Bats, 2 hits kill Blobs">⚔️ Attack [Space]</button>
           <button id="btn-cd-action" class="cd-action-btn" type="button" disabled>Interact [E]</button>
         </div>
       </div>

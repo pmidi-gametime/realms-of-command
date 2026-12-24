@@ -8842,6 +8842,8 @@
       // Mountain Cave Dungeon Crawler controls
       const cdResetBtn = document.getElementById('btn-cd-reset');
       if (cdResetBtn) cdResetBtn.onclick = () => this.resetCaveDungeonPuzzle();
+      const cdAttackBtn = document.getElementById('btn-cd-attack');
+      if (cdAttackBtn) cdAttackBtn.onclick = () => this.performCaveSwordAttack();
       const cdInteractBtn = document.getElementById('btn-cd-interact');
       if (cdInteractBtn) cdInteractBtn.onclick = () => this.triggerCaveDungeonInteract();
       const cdActionBtn = document.getElementById('btn-cd-action');
@@ -8928,7 +8930,10 @@
           } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
             e.preventDefault();
             this.moveCaveDungeonPlayer(1, 0);
-          } else if (e.key === 'e' || e.key === 'E' || e.key === 'Enter' || e.key === ' ') {
+          } else if (e.code === 'Space' || e.key === ' ') {
+            e.preventDefault();
+            if (!e.repeat) this.performCaveSwordAttack();
+          } else if (e.key === 'e' || e.key === 'E' || e.key === 'Enter') {
             e.preventDefault();
             this.triggerCaveDungeonInteract();
           } else if (e.key === 'r' || e.key === 'R') {
@@ -10376,7 +10381,7 @@
           homeX: b.homeX,
           homeY: b.homeY,
         }));
-      const cloneBats = () => (d.bats || []).map((b) => ({ ...b, hitCd: 0 }));
+      const cloneBats = () => (d.bats || []).map((b) => ({ ...b, hp: 1, maxHp: 1, hitCd: 0, hitFlash: 0 }));
       const cloneBlobs = () =>
         (d.blobs || d.traps || []).map((bl, idx) => ({
           id: bl.id || `blob_${idx}`,
@@ -10390,6 +10395,9 @@
           toY: bl.homeY !== undefined ? bl.homeY : bl.y,
           visX: bl.homeX !== undefined ? bl.homeX : bl.x,
           visY: bl.homeY !== undefined ? bl.homeY : bl.y,
+          hp: 2,
+          maxHp: 2,
+          hitFlash: 0,
           jumpZ: 0,
           state: 'idle', // 'idle' | 'windup' | 'jump'
           timer: 0.7 + ((idx * 0.53) % 1.15),
@@ -10423,6 +10431,11 @@
         visY: startPortal.y,
         camX: startPortal.x,
         camY: startPortal.y,
+        facing: { dx: fromSide === 'B' ? -1 : 1, dy: 0 },
+        attackCd: 0,
+        slashFlip: false,
+        slashes: [],
+        particles: [],
         entryHp: unit.hp,
         hp: unit.hp,
         maxHp: unit.maxHp,
@@ -10589,6 +10602,8 @@
         hpFill.classList.toggle('is-low', isLow);
       }
       if (resetBtn) resetBtn.disabled = cd.dead;
+      const attackBtn = document.getElementById('btn-cd-attack');
+      if (attackBtn) attackBtn.disabled = cd.dead;
 
       if (mainPill) {
         const hasGates = Array.isArray(cd.dungeon.gates) && cd.dungeon.gates.length > 0;
@@ -10768,6 +10783,9 @@
     moveCaveDungeonPlayer(dx, dy) {
       const cd = this.caveDungeonState;
       if (!cd || !cd.active || cd.dead || cd.paused || cd.shrineModalOpen) return;
+      if (dx !== 0 || dy !== 0) {
+        cd.facing = { dx: Math.sign(dx), dy: Math.sign(dy) };
+      }
       const d = cd.dungeon;
       const nx = cd.px + dx;
       const ny = cd.py + dy;
@@ -11019,13 +11037,157 @@
       return cands[Math.floor(Math.random() * cands.length)];
     },
 
+    spawnCaveParticles(x, y, count, colors, speed) {
+      const cd = this.caveDungeonState;
+      if (!cd) return;
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = (speed || 2.8) * (0.4 + Math.random() * 0.85);
+        const maxLife = 0.25 + Math.random() * 0.28;
+        cd.particles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          color: colors[i % colors.length],
+          size: 2.5 + Math.random() * 3.5,
+          life: maxLife,
+          maxLife,
+        });
+      }
+    },
+
+    performCaveSwordAttack() {
+      const cd = this.caveDungeonState;
+      if (!cd || !cd.active || cd.dead || cd.paused || cd.shrineModalOpen) return;
+      if (cd.attackCd > 0) return;
+
+      cd.attackCd = 0.26;
+      cd.slashFlip = !cd.slashFlip;
+
+      const RANGE = 1.65;
+      const fdx = (cd.facing && cd.facing.dx) || 0;
+      const fdy = (cd.facing && cd.facing.dy) || 0;
+      let aimAngle = Math.atan2(fdy, fdx || (fdy === 0 ? 1 : 0));
+
+      // Auto-aim sword arc toward closest enemy within slash reach if none are in front of current facing
+      const inArc = (ex, ey, angle) => {
+        const vx = ex - cd.visX;
+        const vy = ey - cd.visY;
+        const dist = Math.hypot(vx, vy);
+        if (dist > RANGE) return false;
+        if (dist <= 1.05) return true;
+        const dot = (vx * Math.cos(angle) + vy * Math.sin(angle)) / dist;
+        return dot >= -0.38;
+      };
+
+      const hasFrontTarget =
+        cd.bats.some((b) => inArc(b.x, b.y, aimAngle)) ||
+        cd.blobs.some((bl) => inArc(bl.visX, bl.visY, aimAngle));
+
+      if (!hasFrontTarget) {
+        let bestDist = RANGE;
+        let bestTarget = null;
+        for (const b of cd.bats) {
+          const dist = Math.hypot(b.x - cd.visX, b.y - cd.visY);
+          if (dist <= bestDist) { bestDist = dist; bestTarget = { x: b.x, y: b.y }; }
+        }
+        for (const bl of cd.blobs) {
+          const dist = Math.hypot(bl.visX - cd.visX, bl.visY - cd.visY);
+          if (dist <= bestDist) { bestDist = dist; bestTarget = { x: bl.visX, y: bl.visY }; }
+        }
+        if (bestTarget) {
+          aimAngle = Math.atan2(bestTarget.y - cd.visY, bestTarget.x - cd.visX);
+        }
+      }
+
+      const slash = {
+        x: cd.visX,
+        y: cd.visY,
+        angle: aimAngle,
+        flip: cd.slashFlip ? 1 : -1,
+        t: 0,
+        dur: 0.24,
+        hitAny: false,
+      };
+
+      // Dispatch bats (1 hit kills!)
+      const survivingBats = [];
+      for (const b of cd.bats) {
+        if (inArc(b.x, b.y, aimAngle)) {
+          slash.hitAny = true;
+          b.hp = (b.hp !== undefined ? b.hp : 1) - 1;
+          if (b.hp <= 0) {
+            this.spawnCaveParticles(b.x, b.y, 16, ['#e9d5ff', '#a855f7', '#ffffff', '#facc15'], 3.4);
+            this.addCaveFloatText(b.x, b.y, '⚔️ BAT SLAIN!', '#e9d5ff');
+            continue;
+          }
+        }
+        survivingBats.push(b);
+      }
+      cd.bats = survivingBats;
+
+      // Damage / dispatch magma blobs (2 hits kill!)
+      const survivingBlobs = [];
+      for (const bl of cd.blobs) {
+        if (inArc(bl.visX, bl.visY, aimAngle)) {
+          slash.hitAny = true;
+          bl.hp = (bl.hp !== undefined ? bl.hp : 2) - 1;
+          bl.hitFlash = 0.26;
+          bl.hitCd = Math.max(bl.hitCd || 0, 0.50);
+          if (bl.hp <= 0) {
+            this.spawnCaveParticles(bl.visX, bl.visY, 20, ['#fef08a', '#f97316', '#ef4444', '#ffffff'], 3.8);
+            this.addCaveFloatText(bl.visX, bl.visY, '🔥 BLOB SLAIN!', '#fde047');
+            continue;
+          } else {
+            this.spawnCaveParticles(bl.visX, bl.visY, 10, ['#ffffff', '#fde047', '#fb923c'], 2.9);
+            this.addCaveFloatText(bl.visX, bl.visY, `⚔️ ${bl.hp}/${bl.maxHp || 2} HP`, '#fb923c');
+          }
+        }
+        survivingBlobs.push(bl);
+      }
+      cd.blobs = survivingBlobs;
+
+      // Steel glint sparks along the blade arc even on air swings
+      for (let i = 0; i < 6; i++) {
+        const a = aimAngle + ((i / 5) - 0.5) * 1.9;
+        const r = 0.55 + Math.random() * 0.45;
+        this.spawnCaveParticles(
+          cd.visX + Math.cos(a) * r,
+          cd.visY + Math.sin(a) * r,
+          1,
+          slash.hitAny ? ['#ffffff', '#fde047', '#38bdf8'] : ['#e0f2fe', '#7dd3fc', '#ffffff'],
+          1.4
+        );
+      }
+
+      cd.slashes.push(slash);
+      this.playSfx(slash.hitAny ? 'attack' : 'tile');
+      if (slash.hitAny) {
+        cd.shakeTimer = Math.max(cd.shakeTimer, 0.11);
+      }
+    },
+
     stepCaveDungeon(dt) {
       const cd = this.caveDungeonState;
       if (!cd) return;
       cd.time += dt;
       if (cd.invulnTimer > 0) cd.invulnTimer = Math.max(0, cd.invulnTimer - dt);
+      if (cd.attackCd > 0) cd.attackCd = Math.max(0, cd.attackCd - dt);
       if (cd.shakeTimer > 0) cd.shakeTimer = Math.max(0, cd.shakeTimer - dt);
       if (cd.damageFlash > 0) cd.damageFlash = Math.max(0, cd.damageFlash - dt);
+
+      // Advance sword slash animations & combat particles
+      for (const sl of cd.slashes) sl.t += dt;
+      cd.slashes = cd.slashes.filter((sl) => sl.t < sl.dur);
+      for (const pt of cd.particles) {
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= Math.max(0, 1 - dt * 4.5);
+        pt.vy *= Math.max(0, 1 - dt * 4.5);
+        pt.life -= dt;
+      }
+      cd.particles = cd.particles.filter((pt) => pt.life > 0);
 
       // Smooth visual interpolation for player, camera & pushed boulders
       const lerp = Math.min(1, dt * 16);
@@ -11051,6 +11213,7 @@
       const JUMP_DUR = 0.40;
       for (const bl of cd.blobs) {
         if (bl.hitCd > 0) bl.hitCd = Math.max(0, bl.hitCd - dt);
+        if (bl.hitFlash > 0) bl.hitFlash = Math.max(0, bl.hitFlash - dt);
         if (bl.splash > 0) bl.splash = Math.max(0, bl.splash - dt * 2.5);
         bl.timer -= dt;
 
@@ -11582,7 +11745,28 @@
           ctx.arc(-rad * 0.3, -rad * 0.1, 2.2, 0, Math.PI * 2);
           ctx.arc(rad * 0.3, -rad * 0.1, 2.2, 0, Math.PI * 2);
           ctx.fill();
+          if (bl.hitFlash > 0) {
+            ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.85, bl.hitFlash * 3.5).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.roundRect(-rad, -rad * 0.8, rad * 2, rad * 1.5, rad * 0.6);
+            ctx.fill();
+          }
           ctx.restore();
+
+          // Show 2-pip HP indicator on wounded blobs so player sees 1 more sword hit finishes it!
+          if (bl.hp !== undefined && bl.maxHp > 1 && bl.hp < bl.maxHp) {
+            const pipY = cy - airLift - rad * 1.35;
+            for (let pi = 0; pi < bl.maxHp; pi++) {
+              const pipX = cx + (pi - (bl.maxHp - 1) * 0.5) * 9;
+              ctx.fillStyle = pi < bl.hp ? '#f97316' : 'rgba(15, 23, 42, 0.85)';
+              ctx.strokeStyle = '#fde047';
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.arc(pipX, pipY, 3.2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+          }
         } else if (item.kind === 'bat') {
           const bat = item.bat;
           if (!cd.explored.has(`${Math.round(bat.x)},${Math.round(bat.y)}`)) continue;
@@ -11630,6 +11814,127 @@
             else unitRenderer.drawVanguard3D(ctx, ux, uy, spriteScale, cd.faction);
           }
         }
+      }
+
+      // Flashy multi-layered Sword Swipe Sprite Animation (crescent steel-energy arc + gleaming sword blade!)
+      for (const sl of (cd.slashes || [])) {
+        const rawP = Math.max(0, Math.min(1, sl.t / sl.dur));
+        const easeP = 1 - Math.pow(1 - rawP, 3);
+        const fade = rawP < 0.55 ? 1 : Math.max(0, 1 - (rawP - 0.55) / 0.45);
+        const sx = originX + (cd.visX + 0.5) * tileSize;
+        const sy = originY + (cd.visY + 0.48) * tileSize;
+
+        const sweepSpan = Math.PI * 0.92; // ~165 deg wide cleave
+        const startA = sl.angle - sl.flip * (sweepSpan * 0.52);
+        const curA = startA + sl.flip * (sweepSpan * easeP);
+        const tailA = startA + sl.flip * (sweepSpan * Math.max(0, easeP - 0.58));
+        const a0 = sl.flip > 0 ? tailA : curA;
+        const a1 = sl.flip > 0 ? curA : tailA;
+        const rOuter = tileSize * 1.16;
+        const rMid = tileSize * 0.82;
+        const rInner = tileSize * 0.48;
+
+        ctx.save();
+        ctx.translate(sx, sy);
+
+        // Layer 1: Outer electric cyan / golden hit energy smear crescent
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.beginPath();
+        ctx.arc(0, 0, rOuter, a0, a1, false);
+        ctx.arc(0, 0, rInner, a1, a0, true);
+        ctx.closePath();
+        const outerGrad = ctx.createRadialGradient(0, 0, rInner * 0.9, 0, 0, rOuter);
+        if (sl.hitAny) {
+          outerGrad.addColorStop(0, `rgba(250, 204, 21, ${(0.08 * fade).toFixed(3)})`);
+          outerGrad.addColorStop(0.55, `rgba(253, 224, 71, ${(0.62 * fade).toFixed(3)})`);
+          outerGrad.addColorStop(1, `rgba(56, 189, 248, ${(0.85 * fade).toFixed(3)})`);
+        } else {
+          outerGrad.addColorStop(0, `rgba(56, 189, 248, ${(0.06 * fade).toFixed(3)})`);
+          outerGrad.addColorStop(0.6, `rgba(125, 211, 252, ${(0.52 * fade).toFixed(3)})`);
+          outerGrad.addColorStop(1, `rgba(224, 242, 254, ${(0.82 * fade).toFixed(3)})`);
+        }
+        ctx.fillStyle = outerGrad;
+        ctx.fill();
+
+        // Layer 2: Razor-bright white-hot leading crescent ribbon
+        ctx.beginPath();
+        ctx.arc(0, 0, rOuter, a0, a1, false);
+        ctx.arc(0, 0, rMid, a1, a0, true);
+        ctx.closePath();
+        ctx.fillStyle = `rgba(255, 255, 255, ${(0.78 * fade).toFixed(3)})`;
+        ctx.fill();
+
+        // Layer 3: Crisp glowing outer shock-rim line
+        ctx.strokeStyle = sl.hitAny
+          ? `rgba(254, 240, 138, ${(0.95 * fade).toFixed(3)})`
+          : `rgba(186, 230, 253, ${(0.90 * fade).toFixed(3)})`;
+        ctx.lineWidth = Math.max(2.5, tileSize * 0.04);
+        ctx.beginPath();
+        ctx.arc(0, 0, rOuter, a0, a1, false);
+        ctx.stroke();
+
+        // Layer 4: Animated gleaming sword sprite whipping along the leading angle!
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = fade;
+        ctx.rotate(curA);
+        const hiltR = tileSize * 0.28;
+        const tipR = tileSize * 1.12;
+        const bladeW = tileSize * 0.075;
+        // Pommel & grip
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(hiltR - tileSize * 0.14, -bladeW * 0.45, tileSize * 0.14, bladeW * 0.9);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(hiltR - tileSize * 0.16, 0, bladeW * 0.68, 0, Math.PI * 2);
+        ctx.fill();
+        // Golden crossguard
+        ctx.fillStyle = '#fbbf24';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(hiltR - 2, -bladeW * 2.1, 6, bladeW * 4.2, 2);
+        ctx.fill();
+        ctx.stroke();
+        // Gleaming tapered steel blade
+        const bGrad = ctx.createLinearGradient(hiltR, -bladeW, tipR, bladeW);
+        bGrad.addColorStop(0, '#cbd5e1');
+        bGrad.addColorStop(0.55, '#ffffff');
+        bGrad.addColorStop(1, '#7dd3fc');
+        ctx.fillStyle = bGrad;
+        ctx.beginPath();
+        ctx.moveTo(hiltR + 4, -bladeW);
+        ctx.lineTo(tipR - tileSize * 0.14, -bladeW * 0.72);
+        ctx.lineTo(tipR, 0);
+        ctx.lineTo(tipR - tileSize * 0.14, bladeW * 0.72);
+        ctx.lineTo(hiltR + 4, bladeW);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        // Specular center ridge
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(hiltR + 6, 0);
+        ctx.lineTo(tipR - tileSize * 0.1, 0);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // Combat hit sparks, bat feathers & magma ember particles
+      for (const pt of (cd.particles || [])) {
+        const px = originX + (pt.x + 0.5) * tileSize;
+        const py = originY + (pt.y + 0.5) * tileSize;
+        const alpha = Math.max(0, Math.min(1, pt.life / pt.maxLife));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(px, py, pt.size * (0.5 + 0.5 * alpha), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
 
       // Warm torchlight bloom around player
