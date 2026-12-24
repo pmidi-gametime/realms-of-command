@@ -4291,6 +4291,19 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   margin-top: 4px;
 }
 
+.hud-truce-pill {
+  background: rgba(250, 204, 21, 0.16) !important;
+  border: 1px solid rgba(250, 204, 21, 0.55) !important;
+  color: #fef08a !important;
+  font-weight: 700 !important;
+}
+
+.hud-truce-pill.expiring {
+  background: rgba(249, 115, 22, 0.22) !important;
+  border-color: rgba(251, 146, 60, 0.85) !important;
+  color: #fed7aa !important;
+}
+
 .dip-action-btn {
   margin-top: 5px;
   padding: 3px 9px !important;
@@ -5248,11 +5261,30 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
 
 /* ==================== NOMAD HORDE BLITZ RAID POPUP ==================== */
 .horde-raid-card {
+  width: min(94vw, 1380px) !important;
+  max-width: 94vw !important;
+  max-height: 94vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border-color: rgba(239, 68, 68, 0.72) !important;
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.8), 0 0 36px rgba(185, 28, 28, 0.35) !important;
 }
 .horde-stage {
   background: radial-gradient(ellipse at top, rgba(153, 27, 27, 0.55) 0%, rgba(28, 13, 14, 0.96) 72%) !important;
+  padding: 18px 24px 16px !important;
+  gap: 10px !important;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+.horde-raid-card #horde-title {
+  font-size: clamp(24px, 2.6vw, 34px);
+}
+.horde-raid-card .sup-art-frame {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
 }
 .horde-badge {
   background: linear-gradient(135deg, #991b1b, #d97706) !important;
@@ -5272,11 +5304,11 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
 }
 .horde-casualty-list {
   width: 100%;
-  max-height: 136px;
+  max-height: 150px;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 7px;
   margin-top: 4px;
 }
 .horde-victim-row {
@@ -5316,11 +5348,17 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   background: rgba(12, 18, 32, 0.88);
   border: 1.5px solid rgba(250, 204, 21, 0.58);
   border-radius: 12px;
-  padding: 11px 13px;
+  padding: 14px 18px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 9px;
   box-shadow: inset 0 0 24px rgba(234, 179, 8, 0.12);
+}
+#horde-parry-canvas {
+  width: 100% !important;
+  height: auto !important;
+  max-height: 52vh;
+  object-fit: contain;
 }
 .horde-defense-panel.hidden,
 .horde-defense-result.hidden {
@@ -5334,13 +5372,13 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   gap: 8px;
 }
 .hd-rank-label {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 900;
   color: #fef08a;
   letter-spacing: 0.03em;
 }
 .hd-timer-label {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 900;
   color: #f87171;
   font-variant-numeric: tabular-nums;
@@ -5367,13 +5405,13 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   letter-spacing: 0.05em;
 }
 .hd-shield-pct {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 900;
   color: #4ade80;
 }
 .hd-shield-track {
   width: 100%;
-  height: 13px;
+  height: 15px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.95);
   border: 1px solid rgba(148, 163, 184, 0.35);
@@ -5395,9 +5433,9 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
 }
 .hd-mash-btn {
   flex: 1;
-  font-size: 14px !important;
+  font-size: 16px !important;
   font-weight: 900 !important;
-  padding: 10px 14px !important;
+  padding: 13px 18px !important;
   letter-spacing: 0.04em;
   transition: transform 0.06s ease;
 }
@@ -5441,9 +5479,6 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
 .bt-meter-track.miss-flash {
   border-color: #ef4444 !important;
   box-shadow: 0 0 14px rgba(239, 68, 68, 0.65);
-}
-  color: #fde68a;
-  font-variant-numeric: tabular-nums;
 }
 .horde-defense-result {
   width: 100%;

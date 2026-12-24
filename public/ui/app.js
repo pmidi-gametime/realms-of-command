@@ -6503,7 +6503,10 @@
         ? `👁️ <strong>SPECTATING</strong> · <span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} ${this.escapeHtml(curr.name)}${currTeamBadge}`
         : `<span class="sp-swatch" style="background:${currFac.color}"></span> ${currFac.emblem} <strong>${this.escapeHtml(curr.name)}</strong>${currTeamBadge}${curr.isBot ? ' (Bot...)' : ''}${waitingRemote ? '<span class="hud-wait-pill">⏳ Waiting...</span>' : ''}`;
 
-      const hasTradeTruce = !isSetup && !isSpec && ENGINE.getPlayerActiveTruces && ENGINE.getPlayerActiveTruces(this.state, viewer.id).length > 0;
+      const activeTruces = (!isSetup && !isSpec && viewer && ENGINE.getPlayerActiveTruces)
+        ? ENGINE.getPlayerActiveTruces(this.state, viewer.id)
+        : [];
+      const hasTradeTruce = activeTruces.length > 0;
       const goldEl = document.getElementById('hud-gold');
       goldEl.textContent = isSetup
         ? `🗺️ Pick Starting Sites`
@@ -6525,6 +6528,43 @@
         goldEl.title = `Income Breakdown (+${viewerIncome}g/turn): ${parts.join(', ')}`;
       } else {
         goldEl.title = '';
+      }
+
+      const truceEl = document.getElementById('hud-truce');
+      if (truceEl) {
+        if (!hasTradeTruce) {
+          truceEl.classList.add('hidden');
+          truceEl.classList.remove('expiring');
+          truceEl.textContent = '';
+          truceEl.title = '';
+        } else {
+          const sorted = activeTruces.slice().sort((a, b) => (a.turnsRemaining || 0) - (b.turnsRemaining || 0));
+          const soonest = sorted[0];
+          const soonestTurns = soonest.turnsRemaining || 0;
+          if (sorted.length === 1) {
+            const otherId = soonest.a === viewer.id ? soonest.b : soonest.a;
+            const partner = ENGINE.getPlayer(this.state, otherId);
+            truceEl.textContent = `🕊️ Truce (${partner ? partner.name : 'Ally'}): ${soonestTurns} turn${soonestTurns === 1 ? '' : 's'} remaining`;
+          } else {
+            truceEl.textContent = `🕊️ ${sorted.length} Truces · ${soonestTurns} turn${soonestTurns === 1 ? '' : 's'} remaining`;
+          }
+          truceEl.classList.toggle('expiring', soonestTurns === 1);
+          truceEl.classList.remove('hidden');
+          const tooltipLines = sorted.map((tr) => {
+            const oid = tr.a === viewer.id ? tr.b : tr.a;
+            const op = ENGINE.getPlayer(this.state, oid);
+            const tRem = tr.turnsRemaining || 0;
+            return `${op ? op.name : oid}: ${tRem} turn${tRem === 1 ? '' : 's'} remaining (+15% Trade Gold)`;
+          });
+          truceEl.title = `${tooltipLines.join('\n')}\nClick to open Empires`;
+          if (!truceEl._boundClick) {
+            truceEl._boundClick = true;
+            truceEl.onclick = () => {
+              const empTab = document.querySelector('.side-tab[data-tab="scores"]');
+              if (empTab) empTab.click();
+            };
+          }
+        }
       }
 
       const canAct = !isSetup && !isSpec && this.isMyTurnToControl();
@@ -6704,7 +6744,7 @@
           : isAlly
           ? ' · <span style="color:#38bdf8;font-weight:800;">🤝 Ally</span>'
           : activeTruce
-          ? ` · <span style="color:#facc15;font-weight:800;">🕊️ Truce (${activeTruce.turnsRemaining}t)</span>`
+          ? ` · <span style="color:#facc15;font-weight:800;">🕊️ Truce (${activeTruce.turnsRemaining} turn${activeTruce.turnsRemaining === 1 ? '' : 's'} remaining)</span>`
           : ' · <span style="color:#f87171;font-weight:800;">⚔️ Enemy</span>';
         const ownerTeam = owner && owner.teamId && DATA.TEAMS ? DATA.TEAMS[String(owner.teamId)] : null;
         const ownerTeamTag = ownerTeam ? ` <span class="team-badge-pill" style="background:${ownerTeam.bg}">${ownerTeam.short}</span>` : '';
@@ -7058,7 +7098,7 @@
             const incoming = proposals.find((pr) => pr.fromId === p.id && pr.toId === viewerId);
             const outgoing = proposals.find((pr) => pr.fromId === viewerId && pr.toId === p.id);
             if (truce) {
-              dipHtml = `<div><span class="truce-badge-pill">🕊️ Truce (${truce.turnsRemaining}t · +15%g)</span>`;
+              dipHtml = `<div><span class="truce-badge-pill">🕊️ Truce · ${truce.turnsRemaining} turn${truce.turnsRemaining === 1 ? '' : 's'} remaining (+15%g)</span>`;
               if (truce.turnsRemaining === 1 && !truce.willExpire && !(truce.renewBy && truce.renewBy[viewerId])) {
                 dipHtml += ` <button type="button" class="btn btn-gold btn-sm dip-action-btn" data-dip-renew="${truce.id}">🔄 Renew?</button>`;
               }
