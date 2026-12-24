@@ -1111,15 +1111,15 @@
             <span id="cd-pill-main-gate" class="cd-pill is-locked">⛓️ Main Gate: Locked</span>
             <span id="cd-pill-hades-gate" class="cd-pill is-hades">💀 Hades Gate: Sealed</span>
           </div>
-          <div class="cd-hp-box" title="Permadeath: if HP hits 0 inside the cave, this unit is lost forever!">
+          <div class="cd-hp-box" title="Defeat or Reset ends this unit's turn — you'll retry the cave first thing next turn!">
             <div class="cd-hp-top">
               <span id="cd-unit-name" class="cd-unit-name">Unit</span>
               <span id="cd-hp-text" class="cd-hp-text">15 / 15 HP</span>
             </div>
             <div class="cd-hp-track"><div id="cd-hp-fill" class="cd-hp-fill" style="width:100%;"></div></div>
-            <div class="cd-perma-warn">☠️ Permadeath inside cave</div>
+            <div class="cd-perma-warn">🔄 Defeat / Reset: retry next turn</div>
           </div>
-          <button id="btn-cd-reset" class="cd-reset-btn" type="button" title="Reset boulders &amp; collapsed floors (does not restore HP)">🔄 Reset Puzzle</button>
+          <button id="btn-cd-reset" class="cd-reset-btn" type="button" title="Ends this unit's turn and retries the cavern first thing next turn">🔄 Reset (Retry Next Turn)</button>
         </div>
       </div>
 
@@ -1154,15 +1154,15 @@
           </div>
         </div>
 
-        <!-- Permadeath Overlay (No Reset!) -->
+        <!-- Defeat / Retreat Overlay (Ends Turn & Retries Next Turn) -->
         <div id="cd-death-overlay" class="cd-overlay-card hidden">
           <div class="cd-overlay-inner is-death">
-            <div class="cd-overlay-icon">💀</div>
-            <div class="cd-overlay-eyebrow">LOST TO THE ABYSS</div>
-            <h3 id="cd-death-title">Platoon Perished</h3>
-            <p id="cd-death-desc">Your unit fell inside the Mountain Cave and is gone forever.</p>
+            <div class="cd-overlay-icon">🕳️</div>
+            <div class="cd-overlay-eyebrow">FORCED BACK TO ENTRANCE</div>
+            <h3 id="cd-death-title">Platoon Forced Back!</h3>
+            <p id="cd-death-desc">Your unit's turn has ended — you'll jump straight back into the Mountain Cave at the start of your next turn.</p>
             <div class="cd-overlay-actions">
-              <button id="btn-cd-death-return" class="btn btn-danger" type="button">Return to Overworld ▶</button>
+              <button id="btn-cd-death-return" class="btn btn-danger" type="button">End Unit Turn &amp; Retry Next Turn ▶</button>
             </div>
           </div>
         </div>

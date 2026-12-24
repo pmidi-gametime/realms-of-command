@@ -134,6 +134,11 @@
     return (unit && unit.worldId) || 'overworld';
   }
 
+  function isUnitInAnyCave(unit) {
+    if (!unit) return false;
+    return Boolean(unit.inCave || unit.caveEmerging || unit.caveRetryPending || getUnitWorldId(unit) !== 'overworld');
+  }
+
   function getWorldTiles(state, worldId) {
     if (!worldId || worldId === 'overworld') return state.tiles;
     return (state.underworlds && state.underworlds[worldId] && state.underworlds[worldId].tiles) || {};
@@ -1034,34 +1039,49 @@
       }
     }
 
-    // PERMADEATH: If the unit died inside the cave, it is gone forever (no reset!)
-    if (cfg.outcome === 'died' || (typeof cfg.finalHp === 'number' && cfg.finalHp <= 0)) {
-      unit.hp = 0;
+    // DEFEAT OR RESET INSIDE CAVE: Ends this unit's turn; unit stays safely at the cave entrance
+    // and retries the cavern as the very first action at the start of the player's next turn!
+    if (
+      cfg.outcome === 'died' ||
+      cfg.outcome === 'reset' ||
+      cfg.outcome === 'retry' ||
+      (typeof cfg.finalHp === 'number' && cfg.finalHp <= 0)
+    ) {
+      const fromSide = cfg.fromSide === 'B' ? 'B' : 'A';
+      const entryPortal = fromSide === 'B' ? uw.portalB : uw.portalA;
+      const restoredHp =
+        typeof cfg.entryHp === 'number' && cfg.entryHp > 0
+          ? Math.max(1, Math.min(unit.maxHp, Math.round(cfg.entryHp)))
+          : unit.maxHp;
+      const reason = cfg.outcome === 'reset' ? 'reset' : 'fell';
+
+      unit.hp = restoredHp;
+      unit.worldId = uw.id;
+      if (entryPortal) {
+        unit.x = entryPortal.x;
+        unit.y = entryPortal.y;
+      }
       unit.movesLeft = 0;
       unit.hasMoved = true;
       unit.hasActed = true;
       unit.caveEmerging = null;
-      const generalDeaths = [];
-      if (unit.isGeneral) {
-        const gd = recordGeneralDeath(state, unit, {
-          killerPlayerId: null,
-          killerName: uw.name || 'the Mountain Cave',
-          killerFactionId: null,
-          killerUnitName: cfg.cause || 'Cavern Depths',
-          cause: cfg.cause || `perished in the perilous depths of ${uw.name}`,
-        });
-        if (gd) generalDeaths.push(gd);
-      }
-      // Remove unit permanently from active roster
-      state.units = state.units.filter((u) => u.id !== unit.id);
+      unit.caveRetryPending = {
+        rangeId: uw.id,
+        caveName: uw.name,
+        fromSide,
+        entryHp: restoredHp,
+        reason,
+      };
+
       addLog(
         state,
-        `💀 ${player ? player.name + "'s " : ''}${unit.name} perished inside ${uw.name} (${cfg.cause || 'cavern hazards'}) and is lost forever!`,
-        'combat'
+        reason === 'reset'
+          ? `🔄 ${player ? player.name + "'s " : ''}${unit.name} reset ${uw.name} — turn ended; will retry the cavern first thing next turn!`
+          : `🕳️ ${player ? player.name + "'s " : ''}${unit.name} was forced back inside ${uw.name} (${cfg.cause || 'cavern hazards'}) — turn ended; will retry the cavern first thing next turn!`,
+        'move'
       );
       recomputeAllVisibility(state);
-      checkWinCondition(state);
-      return { ok: true, outcome: 'died', generalDeaths };
+      return { ok: true, outcome: 'retry', reason, hp: unit.hp, retry: unit.caveRetryPending, generalDeaths: [] };
     }
 
     // EXITED PORTAL A OR B: End unit's turn now; pops out onto the Overworld at the start of next turn!
@@ -1084,6 +1104,7 @@
     unit.movesLeft = 0;
     unit.hasMoved = true;
     unit.hasActed = true;
+    unit.caveRetryPending = null;
     unit.caveEmerging = {
       rangeId: uw.id,
       caveName: uw.name,
@@ -1227,18 +1248,28 @@
       return { ok: true, won: true, trialType, power: cfg, goldGain, spawnedGiants };
     }
 
-    // Hades defeat is LETHAL if it reduces HP to 0 (matching cave permadeath stakes!)
+    // Hades defeat: if HP hits 0, ends turn & retries the cave first thing next turn!
     if (trialType === 'hades') {
       const dmg = Math.min(unit.hp, 8);
       unit.hp = Math.max(0, unit.hp - 8);
       if (unit.hp <= 0) {
-        const deathRes = completeCaveDungeon(state, unit.id, {
+        const retryRes = completeCaveDungeon(state, unit.id, {
           tunnelRangeId: rangeId,
           outcome: 'died',
           finalHp: 0,
-          cause: 'claimed by Hades in the Underworld',
+          fromSide: (extra && extra.fromSide) || 'A',
+          entryHp: (extra && extra.entryHp) || unit.maxHp,
+          cause: 'repelled by Hades in the Underworld',
         });
-        return { ok: true, won: false, trialType, damage: dmg, died: true, generalDeaths: deathRes.generalDeaths || [] };
+        return {
+          ok: true,
+          won: false,
+          trialType,
+          damage: dmg,
+          died: true,
+          retryNextTurn: true,
+          generalDeaths: retryRes.generalDeaths || [],
+        };
       }
       addLog(
         state,
@@ -2719,6 +2750,7 @@
       krakenPower: null,
       hadesPower: null,
       caveEmerging: null,
+      caveRetryPending: null,
       inShip: false,
       movesLeft: 0,
       hasMoved: false,
@@ -2879,7 +2911,7 @@
       if (nextRng(state) < DATA.VOLCANO_ERUPTION_CHANCE) {
         const victims = [];
         for (const u of state.units) {
-          if (u.hp <= 0 || u.jailedByPlayerId || u.inCave || getUnitWorldId(u) !== 'overworld') continue;
+          if (u.hp <= 0 || u.jailedByPlayerId || isUnitInAnyCave(u)) continue;
           const dist = chebyshev(tile.x, tile.y, u.x, u.y);
           if (dist <= radius) {
             const beforeHp = u.hp;
@@ -2930,7 +2962,7 @@
     // Evaluate living units standing on Darklands (25%), Forest (10%), or Mountain (10%)
     // Cap to at most 1 random neutral encounter per player turn so it stays fun and punchy!
     for (const u of state.units) {
-      if (u.hp <= 0 || u.ownerId !== playerId || u.inShip || u.inCave || u.isGiant || getUnitWorldId(u) !== 'overworld') continue;
+      if (u.hp <= 0 || u.ownerId !== playerId || u.inShip || u.isGiant || isUnitInAnyCave(u)) continue;
       const tile = getTile(state, u.x, u.y);
       if (!tile) continue;
       const cfg = DATA.ENCOUNTERS[tile.terrain];
@@ -3086,15 +3118,33 @@
     // Refresh units
     for (const u of state.units) {
       if (u.hp <= 0 || u.ownerId !== playerId) continue;
-      if (u.sabotagedTurns > 0) u.sabotagedTurns--;
-      if (u.abilityCooldown > 0) u.abilityCooldown--;
-      if (u.trialCooldown > 0) u.trialCooldown--;
-      u.chargeStreak = 0;
 
-      // Druids' Verdant Wayfarers self-supply healing
-      const cls = DATA.CLASSES[u.classId];
-      if (cls.selfSupply && u.hp < u.maxHp) {
-        u.hp = Math.min(u.maxHp, u.hp + 2);
+      // Bots never stall inside a cave retry — emerge them cleanly onto the Overworld
+      if (u.caveRetryPending && player.isBot) {
+        const uw = state.underworlds && state.underworlds[u.caveRetryPending.rangeId];
+        const ent = uw ? (u.caveRetryPending.fromSide === 'B' ? uw.entranceB : uw.entranceA) : null;
+        const dest = ent ? findOpenTileNear(state, ent.x, ent.y, 'overworld', true) : { x: u.x, y: u.y };
+        u.worldId = 'overworld';
+        u.x = dest.x;
+        u.y = dest.y;
+        u.caveRetryPending = null;
+      }
+
+      // Units currently inside any cave (Gold Mine or Mountain Cave retry/underground) are
+      // immune to positive/negative Overworld effects (drunk, self-supply, sabotage, etc.) until they emerge!
+      const inAnyCave = isUnitInAnyCave(u);
+
+      if (!inAnyCave) {
+        if (u.sabotagedTurns > 0) u.sabotagedTurns--;
+        if (u.abilityCooldown > 0) u.abilityCooldown--;
+        if (u.trialCooldown > 0) u.trialCooldown--;
+        u.chargeStreak = 0;
+
+        // Druids' Verdant Wayfarers self-supply healing (Overworld only)
+        const cls = DATA.CLASSES[u.classId];
+        if (cls.selfSupply && u.hp < u.maxHp) {
+          u.hp = Math.min(u.maxHp, u.hp + 2);
+        }
       }
 
       const stats = getUnitStats(state, u);
@@ -3107,7 +3157,13 @@
         if (job && player.isBot) {
           resolveCaveRoll(state, job.id);
         }
-      } else if (u.drunkSkipTurns > 0) {
+      } else if (u.caveRetryPending) {
+        // Waiting to retry Mountain Cave as the first action of this turn
+        u.worldId = u.caveRetryPending.rangeId;
+        u.movesLeft = 0;
+        u.hasMoved = true;
+        u.hasActed = true;
+      } else if (!inAnyCave && u.drunkSkipTurns > 0) {
         u.drunkSkipTurns--;
         u.isDrunkThisTurn = true;
         u.movesLeft = 0;
@@ -3197,6 +3253,8 @@
         u.hp = 0;
         u.inCave = false;
         u.caveMining = null;
+        u.caveEmerging = null;
+        u.caveRetryPending = null;
         u.jailedByPlayerId = null;
         u.jailedAtKey = null;
         u.jailedCapitalName = null;
@@ -3421,8 +3479,8 @@
       }
     }
 
-    // Pick one living platoon of that empire (prefer non-King combat units without a relic yet)
-    const living = state.units.filter((u) => u.hp > 0 && !u.inCave && u.ownerId === player.id);
+    // Pick one living Overworld platoon of that empire (cave units are immune to all positive & negative effects until they emerge!)
+    const living = state.units.filter((u) => u.hp > 0 && !isUnitInAnyCave(u) && u.ownerId === player.id);
     if (living.length === 0) return null;
     const combat = living.filter((u) => !u.isKing);
     const poolBase = combat.length > 0 ? combat : living;
@@ -3998,7 +4056,7 @@
 
     // Anchor corridor near the active battlefield center (mean of living Overworld units + slight organic jitter)
     const activeLandUnits = state.units.filter(
-      (u) => u.hp > 0 && !u.inCave && !u.inShip && getUnitWorldId(u) === 'overworld'
+      (u) => u.hp > 0 && !u.inShip && !isUnitInAnyCave(u)
     );
     let anchorX = (minX + maxX) * 0.5;
     let anchorY = (minY + maxY) * 0.5;
@@ -4350,6 +4408,8 @@
         u.y = exitPos.y;
         u.inCave = false;
         u.caveMining = null;
+        u.caveEmerging = null;
+        u.caveRetryPending = null;
         changed = true;
       }
     }
@@ -5176,6 +5236,7 @@
     getCurrentPlayer,
     getUnit,
     getUnitWorldId,
+    isUnitInAnyCave,
     getWorldTiles,
     getWorldVisible,
     getWorldExplored,

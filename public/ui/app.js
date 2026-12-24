@@ -3796,7 +3796,35 @@
       modal.classList.remove('hidden');
     },
 
+    checkPendingCaveRetries() {
+      if (!this.state || this.state.winnerId || this.recap.active || this.ui.passCurtainFor) return false;
+      if (this.caveDungeonState && this.caveDungeonState.active) return false;
+      const curr = ENGINE.getCurrentPlayer(this.state);
+      if (!curr || curr.isBot) return false;
+      if (this.isOnlineMatch && this.onlineMyPlayerId && curr.id !== this.onlineMyPlayerId) return false;
+
+      const unit = this.state.units.find((u) => u.hp > 0 && u.ownerId === curr.id && u.caveRetryPending);
+      if (!unit) return false;
+      const retry = unit.caveRetryPending;
+      unit.caveRetryPending = null;
+      this.showToast(`🕳️ ${unit.name} re-enters ${retry.caveName} for a fresh attempt!`, 'info');
+      this.openCaveDungeon(
+        unit.id,
+        { tunnelRangeId: retry.rangeId, fromSide: retry.fromSide },
+        async () => {
+          if (this.isOnlineMatch) {
+            try { await this.network.pushState(this.state); } catch {}
+          }
+          if (this.state && !this.state.winnerId) {
+            this.checkPendingEncounters();
+          }
+        }
+      );
+      return true;
+    },
+
     checkPendingEncounters() {
+      if (this.checkPendingCaveRetries()) return true;
       if (!this.supernaturalActive && !this.hordeModalActive && this.checkPendingGeneralDeaths(() => {
         if (this.state && !this.state.winnerId) this.checkPendingEncounters();
       })) return true;
@@ -10260,7 +10288,7 @@
         won,
         bt.trial.x,
         bt.trial.y,
-        { tunnelRangeId: bt.trial.tunnelRangeId }
+        { tunnelRangeId: bt.trial.tunnelRangeId, fromSide: bt.trial.fromSide, entryHp: bt.trial.entryHp }
       );
       bt.resolveResult = res;
       this.syncBossTrialDOM();
@@ -10395,6 +10423,7 @@
         visY: startPortal.y,
         camX: startPortal.x,
         camY: startPortal.y,
+        entryHp: unit.hp,
         hp: unit.hp,
         maxHp: unit.maxHp,
         invulnTimer: 0.45,
@@ -10617,38 +10646,31 @@
     resetCaveDungeonPuzzle() {
       const cd = this.caveDungeonState;
       if (!cd || !cd.active || cd.dead || cd.paused) return;
-      // Resets boulders, collapsed floors, blobs, and position to entry portal — NEVER restores HP!
-      cd.boulders = (cd.dungeon.boulders || []).map((b) => ({
-        id: b.id,
-        x: b.homeX,
-        y: b.homeY,
-        visX: b.homeX,
-        visY: b.homeY,
-        homeX: b.homeX,
-        homeY: b.homeY,
-      }));
-      for (const bl of cd.blobs) {
-        bl.x = bl.homeX;
-        bl.y = bl.homeY;
-        bl.fromX = bl.homeX;
-        bl.fromY = bl.homeY;
-        bl.toX = bl.homeX;
-        bl.toY = bl.homeY;
-        bl.visX = bl.homeX;
-        bl.visY = bl.homeY;
-        bl.jumpZ = 0;
-        bl.state = 'idle';
-        bl.timer = 1.1;
-      }
-      cd.collapsed.clear();
-      cd.standingCrackedKey = null;
-      cd.px = cd.spawnX;
-      cd.py = cd.spawnY;
-      cd.visX = cd.spawnX;
-      cd.visY = cd.spawnY;
+      if (cd.rafId) cancelAnimationFrame(cd.rafId);
+      const onDone = cd.onDone;
+
+      ENGINE.completeCaveDungeon(this.state, cd.unitId, {
+        tunnelRangeId: cd.rangeId,
+        outcome: 'reset',
+        fromSide: cd.fromSide,
+        entryHp: cd.entryHp,
+        gatesSolved: cd.gatesSolved,
+        hadesGateSolved: cd.hadesGateSolved,
+        shrineDiscovered: cd.shrineDiscovered,
+        hadesDefeated: cd.hadesDefeated,
+      });
+
+      this.caveDungeonState = null;
+      document.getElementById('cave-dungeon-modal')?.classList.add('hidden');
       this.playSfx('tile');
-      this.addCaveFloatText(cd.px, cd.py, '🔄 Puzzle Reset', '#fde68a');
-      this.syncCaveDungeonDOM();
+      this.clearSelection();
+      this.switchWorldView('overworld');
+      this.showToast(
+        `🔄 ${cd.unitName} reset ${cd.caveName} — turn ended; you'll jump straight back into the cave next turn!`,
+        'info'
+      );
+      this.updateAllHUD();
+      if (onDone) onDone();
     },
 
     caveScreenToGrid(clientX, clientY, evt) {
@@ -10939,6 +10961,8 @@
         unitName: cd.unitName,
         factionId: cd.faction.id,
         tunnelRangeId: cd.rangeId,
+        fromSide: cd.fromSide,
+        entryHp: cd.entryHp,
         x: unit ? unit.x : 0,
         y: unit ? unit.y : 0,
         siteName: 'Underworld — River Styx',
@@ -10958,7 +10982,12 @@
         } else if (res && res.died) {
           this.caveDungeonState.hp = 0;
           this.caveDungeonState.dead = true;
+          const unitLabel = this.caveDungeonState.unitName;
           this.closeCaveDungeonAfterDeath(res.generalDeaths || []);
+          this.showToast(
+            `💀 Hades repelled ${unitLabel} — turn ended; you'll retry the cavern first thing next turn!`,
+            'error'
+          );
         } else {
           const uNow = ENGINE.getUnit(this.state, this.caveDungeonState.unitId);
           this.caveDungeonState.hp = uNow ? uNow.hp : Math.max(1, this.caveDungeonState.hp - 8);
@@ -11738,6 +11767,8 @@
         tunnelRangeId: cd.rangeId,
         outcome: 'died',
         finalHp: 0,
+        fromSide: cd.fromSide,
+        entryHp: cd.entryHp,
         cause,
         gatesSolved: cd.gatesSolved,
         hadesGateSolved: cd.hadesGateSolved,
@@ -11749,8 +11780,10 @@
 
       const dTitle = document.getElementById('cd-death-title');
       const dDesc = document.getElementById('cd-death-desc');
-      if (dTitle) dTitle.textContent = `${cd.unitName} Perished!`;
-      if (dDesc) dDesc.textContent = `Lost forever inside ${cd.caveName} (${cause}). No reset is available after death.`;
+      if (dTitle) dTitle.textContent = `${cd.unitName} Forced Back!`;
+      if (dDesc) {
+        dDesc.textContent = `Overwhelmed inside ${cd.caveName} (${cause}). This unit's turn has ended — you'll jump straight back into the cavern at the start of your next turn!`;
+      }
       document.getElementById('cd-death-overlay')?.classList.remove('hidden');
     },
 

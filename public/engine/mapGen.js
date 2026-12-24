@@ -703,26 +703,60 @@
     grid[portalA.y][portalA.x] = 'floor';
     grid[portalB.y][portalB.x] = 'floor';
 
-    // 3. Carve 3 organic 3x3 vaulted aquifer chambers so the cavern feels spacious, not cramped blocks
+    // 3. Carve 5-6 larger vaulted halls & multi-lane chambers (5x4, 5x3, 4x4, 3x4) so the cavern
+    // feels spacious and dramatic instead of only single-lane hallways!
     const chambers = [];
     const chamberCandidates = [
-      { cx: 7, cy: 5 }, { cx: 7, cy: 13 },
-      { cx: 15, cy: 5 }, { cx: 15, cy: 9 }, { cx: 15, cy: 13 },
-      { cx: 23, cy: 5 }, { cx: 23, cy: 13 },
+      { cx: 7, cy: 5, x0: -2, x1: 2, y0: -1, y1: 1 },   // 5x3 West Gallery
+      { cx: 7, cy: 13, x0: -2, x1: 1, y0: -1, y1: 2 },  // 4x4 SW Vault
+      { cx: 15, cy: 9, x0: -2, x1: 2, y0: -2, y1: 1 },  // 5x4 Grand Central Hall
+      { cx: 15, cy: 4, x0: -2, x1: 2, y0: -1, y1: 1 },  // 5x3 North Gallery
+      { cx: 15, cy: 14, x0: -2, x1: 2, y0: -1, y1: 1 }, // 5x3 South Gallery
+      { cx: 23, cy: 5, x0: -1, x1: 2, y0: -1, y1: 2 },  // 4x4 NE Vault
+      { cx: 23, cy: 13, x0: -2, x1: 2, y0: -1, y1: 1 }, // 5x3 SE Gallery
+      { cx: 11, cy: 9, x0: -1, x1: 1, y0: -2, y1: 1 },  // 3x4 Mid-West Chamber
+      { cx: 19, cy: 9, x0: -1, x1: 1, y0: -1, y1: 2 },  // 3x4 Mid-East Chamber
     ];
     shuffle(chamberCandidates);
     for (const c of chamberCandidates) {
-      if (chambers.length >= 3) break;
+      if (chambers.length >= 6) break;
       const dA = Math.abs(c.cx - portalA.x) + Math.abs(c.cy - portalA.y);
       const dB = Math.abs(c.cx - portalB.x) + Math.abs(c.cy - portalB.y);
-      if (dA < 6 || dB < 6) continue;
-      if (chambers.some((o) => Math.abs(o.cx - c.cx) + Math.abs(o.cy - c.cy) < 9)) continue;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          grid[c.cy + dy][c.cx + dx] = 'floor';
+      if (dA < 5 || dB < 5) continue;
+      if (chambers.some((o) => Math.abs(o.cx - c.cx) < 6 && Math.abs(o.cy - c.cy) < 5)) continue;
+      for (let dy = c.y0; dy <= c.y1; dy++) {
+        for (let dx = c.x0; dx <= c.x1; dx++) {
+          const tx = c.cx + dx;
+          const ty = c.cy + dy;
+          if (tx > 0 && ty > 0 && tx < W - 1 && ty < H - 1) {
+            grid[ty][tx] = 'floor';
+          }
         }
       }
       chambers.push(c);
+    }
+
+    // Widen 2-3 interior corridor junctions into double-wide passages for smoother tactical dodging
+    const wideCandidates = [];
+    for (let y = 2; y < H - 2; y++) {
+      for (let x = 2; x < W - 2; x++) {
+        if (grid[y][x] !== 'wall') continue;
+        let adjFloor = 0;
+        for (const [dx, dy] of dirs1) {
+          if (grid[y + dy][x + dx] === 'floor') adjFloor++;
+        }
+        if (adjFloor >= 3) wideCandidates.push({ x, y });
+      }
+    }
+    shuffle(wideCandidates);
+    let widened = 0;
+    for (const wc of wideCandidates) {
+      if (widened >= 6) break;
+      const dA = Math.abs(wc.x - portalA.x) + Math.abs(wc.y - portalA.y);
+      const dB = Math.abs(wc.x - portalB.x) + Math.abs(wc.y - portalB.y);
+      if (dA < 4 || dB < 4) continue;
+      grid[wc.y][wc.x] = 'floor';
+      widened++;
     }
 
     // 4. Punch 5 strategic loop shortcuts (still keeping plenty of genuine dead-end branches!)
@@ -746,11 +780,12 @@
       loopsOpened++;
     }
 
-    // BFS helper over walkable cells
-    const bfsFrom = (sx, sy, blockedKey) => {
+    // BFS helper over walkable cells (supports a single blockedKey string OR a Set of blocked keys)
+    const bfsFrom = (sx, sy, blocked) => {
+      const isBlocked = (k) => (blocked instanceof Set ? blocked.has(k) : k === blocked);
       const dist = new Map();
       const startK = `${sx},${sy}`;
-      if (blockedKey === startK) return dist;
+      if (blocked && isBlocked(startK)) return dist;
       const q = [{ x: sx, y: sy, d: 0 }];
       dist.set(startK, 0);
       let head = 0;
@@ -761,7 +796,7 @@
           const ny = cur.y + dy;
           if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
           const nk = `${nx},${ny}`;
-          if (nk === blockedKey || dist.has(nk)) continue;
+          if ((blocked && isBlocked(nk)) || dist.has(nk)) continue;
           if (!isCaveWalkableCell(grid[ny][nx])) continue;
           dist.set(nk, cur.d + 1);
           q.push({ x: nx, y: ny, d: cur.d + 1 });
@@ -924,11 +959,16 @@
       boulders.some((b) => b.x === x && b.y === y) ||
       plates.some((p) => p.x === x && p.y === y);
 
-    // 9. Place Cracked Floor Tiles (only on non-critical floor tiles so falling/collapsing never softlocks A<->B or shrine)
+    // 9. Place Cracked Floor Tiles with a strict mathematical single-component guarantee:
+    // Even if EVERY breakaway floor on the map collapses simultaneously, 100% of all remaining
+    // walkable tiles (every hall, dead-end chest, shrine & exit) remain connected so you can NEVER be isolated!
     const cracked = [];
+    const crackedKeySet = new Set();
+    let totalWalkable = 0;
     const floorPool = [];
     for (let y = 1; y < H - 1; y++) {
       for (let x = 1; x < W - 1; x++) {
+        if (isCaveWalkableCell(grid[y][x])) totalWalkable++;
         if (grid[y][x] !== 'floor' || isOccupied(x, y)) continue;
         const dA = Math.abs(x - portalA.x) + Math.abs(y - portalA.y);
         const dB = Math.abs(x - portalB.x) + Math.abs(y - portalB.y);
@@ -940,11 +980,19 @@
     for (const pt of floorPool) {
       if (cracked.length >= 3) break;
       if (cracked.some((c) => Math.abs(c.x - pt.x) + Math.abs(c.y - pt.y) < 5)) continue;
-      // Verify blocking this tile STILL leaves portalB and shrine reachable from portalA
-      const testDist = bfsFrom(portalA.x, portalA.y, `${pt.x},${pt.y}`);
-      if (!testDist.has(`${portalB.x},${portalB.y}`)) continue;
-      if (shrine && !testDist.has(`${shrine.x},${shrine.y}`)) continue;
+      // Only place breakaway floors in multi-lane spaces (>= 2 walkable neighbors), never dead-end tips
+      let deg = 0;
+      for (const [dx, dy] of dirs1) {
+        if (isCaveWalkableCell(grid[pt.y + dy][pt.x + dx])) deg++;
+      }
+      if (deg < 2) continue;
+      const candKey = `${pt.x},${pt.y}`;
+      const testBlocked = new Set(crackedKeySet);
+      testBlocked.add(candKey);
+      const testDist = bfsFrom(portalA.x, portalA.y, testBlocked);
+      if (testDist.size !== totalWalkable - testBlocked.size) continue;
       cracked.push({ x: pt.x, y: pt.y });
+      crackedKeySet.add(candKey);
     }
 
     // 10. Place 6 Jumping Magma Blobs on walkable tiles >= 5 tiles from both portals
