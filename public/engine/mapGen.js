@@ -614,179 +614,444 @@
     };
   }
 
-  // 3 Pre-Rendered 24x14 Crystal Aquifer Cave Maps (overlaid with live units, slimes, bats, chests & torchlight)
-  // '#' = wall, '.' = wet basalt floor, '~' = turquoise aquifer water, '=' = bridge/stepping-pad
-  // 'A'/'B' = Exit Portals, 'S' = Hidden Hades Sanctum, 'C' = Treasure Chest, 'O'/'P' = Optional Boulder & Rune (+4g), 'M' = Slime
-  const CAVE_AQUIFER_MAPS = [
-    {
-      name: 'The Crystal Aquifer',
-      bgImage: 'assets/caves/cave_map_1.jpg',
-      rows: [
-        '########################',
-        '########################',
-        '#.C.#..#..#.....#.....##',
-        '#...#..#..#..#..#..C..##',
-        '#A..#..#..O.P#........##',
-        '#............#........##',
-        '##........#..###..#...##',
-        '#~~#######~#####~.....##',
-        '#~~==================.B#',
-        '#~~=~=~~=~=~=~~=~~~~=.##',
-        '#~~======~===##=~~~~~~##',
-        '#~~C=~~~~~~~~~.S..~~~~##',
-        '#~~~~~~~~~~~~~~~~~~~~~##',
-        '########################',
-      ],
-      bats: [
-        { x: 11, y: 5, axis: 'x', min: 7, max: 12, speed: 2.0 },
-        { x: 19, y: 5, axis: 'y', min: 2, max: 7, speed: 2.1 },
-        { x: 9, y: 8, axis: 'x', min: 4, max: 14, speed: 2.2 },
-      ],
-      blobs: [
-        { x: 6, y: 8 },
-        { x: 12, y: 10 },
-        { x: 18, y: 4 },
-        { x: 20, y: 8 },
-      ],
-    },
-    {
-      name: 'The Sunken Geode Labyrinth',
-      bgImage: 'assets/caves/cave_map_2.jpg',
-      rows: [
-        '########################',
-        '########################',
-        '#.C.......~~~~....#.S.##',
-        '#...##....====........##',
-        '#...######~~~~........##',
-        '#...#.....~~~~...#######',
-        '#A...#....~~~~........B#',
-        '#....#....~~~~..###...##',
-        '#.####....====....#...##',
-        '#.........~~~~....#...##',
-        '#..###....~~~~..####..##',
-        '#.C.......====.....C..##',
-        '#.........~~~~........##',
-        '########################',
-      ],
-      bats: [
-        { x: 5, y: 9, axis: 'x', min: 2, max: 8, speed: 2.0 },
-        { x: 11, y: 5, axis: 'y', min: 3, max: 11, speed: 2.2 },
-        { x: 18, y: 6, axis: 'x', min: 15, max: 21, speed: 2.1 },
-      ],
-      blobs: [
-        { x: 4, y: 9 },
-        { x: 11, y: 3 },
-        { x: 12, y: 8 },
-        { x: 17, y: 3 },
-      ],
-    },
-    {
-      name: 'The Drowned Basalt Vault',
-      bgImage: 'assets/caves/cave_map_3.jpg',
-      rows: [
-        '########################',
-        '########################',
-        '#.C....#=~.....#..C...##',
-        '#....#.#=~.....#......##',
-        '##...#..==.....##.####.#',
-        '#A......==......#.....##',
-        '#........~===.........B#',
-        '#.........====........##',
-        '#..#######.~~==...######',
-        '#..#........~==~......##',
-        '#..#..S.#.~~~.........##',
-        '#.C#....#.~~==.....C..##',
-        '#..######.~~==........##',
-        '########################',
-      ],
-      bats: [
-        { x: 6, y: 5, axis: 'x', min: 3, max: 8, speed: 2.0 },
-        { x: 13, y: 6, axis: 'y', min: 4, max: 9, speed: 2.2 },
-        { x: 18, y: 6, axis: 'x', min: 15, max: 21, speed: 2.1 },
-      ],
-      blobs: [
-        { x: 5, y: 6 },
-        { x: 12, y: 6 },
-        { x: 17, y: 6 },
-        { x: 15, y: 11 },
-      ],
-    },
+  // Procedural 31x19 Modular Painted-Tile Crystal Aquifer Cave Generator
+  // Grid cell types: 'wall' | 'floor' | 'water' | 'step' | 'bridge_h' | 'bridge_v'
+  // Every rendered tile is drawn directly from grid[y][x], so walls, water & paths are 100% aligned.
+  const CAVE_THEME_NAMES = [
+    'The Crystal Aquifer',
+    'The Sunken Geode Labyrinth',
+    'The Drowned Basalt Vault',
   ];
 
+  // Varied non-middle Entry/Exit placements (all on odd maze coordinates for long twisting routes)
+  const CAVE_PORTAL_LAYOUTS = [
+    { a: { x: 1, y: 3 }, b: { x: 29, y: 15 } },  // NW <-> SE
+    { a: { x: 1, y: 15 }, b: { x: 29, y: 3 } },  // SW <-> NE
+    { a: { x: 5, y: 1 }, b: { x: 25, y: 17 } },  // Upper-West <-> Lower-East
+    { a: { x: 1, y: 13 }, b: { x: 29, y: 5 } },  // Lower-West <-> Upper-East
+  ];
+
+  function isCaveWalkableCell(cell) {
+    return cell === 'floor' || cell === 'step' || cell === 'bridge_h' || cell === 'bridge_v';
+  }
+
   function buildCaveDungeonLayout(seed, range) {
-    const idx = Math.abs((seed | 0) + (range ? range.index * 7 : 0)) % CAVE_AQUIFER_MAPS.length;
-    const tpl = CAVE_AQUIFER_MAPS[idx];
-    const H = tpl.rows.length;
-    const W = tpl.rows[0].length;
+    const W = 31;
+    const H = 19;
+    const baseSeed = ((seed | 0) + (range ? (range.index + 1) * 9973 : 1337)) | 0;
+    let rngState = (baseSeed ^ 0x9e3779b9) >>> 0;
+    const rand = () => {
+      rngState = (Math.imul(rngState, 1664525) + 1013904223) >>> 0;
+      return rngState / 4294967296;
+    };
+    const randInt = (min, max) => min + Math.floor(rand() * (max - min + 1));
+    const shuffle = (arr) => {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        const tmp = arr[i];
+        arr[i] = arr[j];
+        arr[j] = tmp;
+      }
+      return arr;
+    };
 
+    const themeIdx = Math.abs(baseSeed) % CAVE_THEME_NAMES.length;
+    const portalLayout = CAVE_PORTAL_LAYOUTS[Math.abs(baseSeed >> 2) % CAVE_PORTAL_LAYOUTS.length];
+    const portalA = { x: portalLayout.a.x, y: portalLayout.a.y };
+    const portalB = { x: portalLayout.b.x, y: portalLayout.b.y };
+
+    // 1. Initialize solid basalt rock grid
     const grid = [];
-    let portalA = { x: 1, y: 6 };
-    let portalB = { x: W - 2, y: 6 };
-    let shrine = null;
-    const chests = [];
-    const boulders = [];
-    const plates = [];
-    const blobs = [];
-
     for (let y = 0; y < H; y++) {
       const row = [];
-      for (let x = 0; x < W; x++) {
-        const ch = tpl.rows[y][x];
-        if (ch === '#') {
-          row.push('wall');
-        } else if (ch === '~') {
-          row.push('water');
-        } else if (ch === '=') {
-          row.push('step');
-        } else {
-          row.push('floor');
-          if (ch === 'A') portalA = { x, y };
-          else if (ch === 'B') portalB = { x, y };
-          else if (ch === 'S') shrine = { x, y, discovered: false };
-          else if (ch === 'C') chests.push({ id: `chest_${chests.length}`, x, y, gold: 5, opened: false });
-          else if (ch === 'O') boulders.push({ id: `b_${boulders.length}`, x, y, homeX: x, homeY: y });
-          else if (ch === 'P') plates.push({ id: `pm_${plates.length}`, x, y, kind: 'main' });
-          else if (ch === 'M') {
-            blobs.push({
-              id: `blob_${blobs.length}`,
-              x,
-              y,
-              homeX: x,
-              homeY: y,
-              phase: (blobs.length * 0.67 + x * 0.19) % 1.4,
-            });
-          }
-        }
-      }
+      for (let x = 0; x < W; x++) row.push('wall');
       grid.push(row);
     }
 
-    for (const b of tpl.blobs || []) {
+    // 2. Randomized iterative DFS maze on odd coordinates (creates rich winding corridors & dead ends)
+    const dirs2 = [[2, 0], [-2, 0], [0, 2], [0, -2]];
+    const dirs1 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const visited = new Set();
+    const stack = [{ x: portalA.x, y: portalA.y }];
+    visited.add(`${portalA.x},${portalA.y}`);
+    grid[portalA.y][portalA.x] = 'floor';
+
+    while (stack.length > 0) {
+      const cur = stack[stack.length - 1];
+      const candidates = [];
+      for (const [dx, dy] of dirs2) {
+        const nx = cur.x + dx;
+        const ny = cur.y + dy;
+        if (nx > 0 && ny > 0 && nx < W - 1 && ny < H - 1 && !visited.has(`${nx},${ny}`)) {
+          candidates.push([dx, dy, nx, ny]);
+        }
+      }
+      if (candidates.length === 0) {
+        stack.pop();
+        continue;
+      }
+      const pick = candidates[Math.floor(rand() * candidates.length)];
+      const mx = cur.x + pick[0] / 2;
+      const my = cur.y + pick[1] / 2;
+      grid[my][mx] = 'floor';
+      grid[pick[3]][pick[2]] = 'floor';
+      visited.add(`${pick[2]},${pick[3]}`);
+      stack.push({ x: pick[2], y: pick[3] });
+    }
+
+    // Ensure portalA & portalB are open floor
+    grid[portalA.y][portalA.x] = 'floor';
+    grid[portalB.y][portalB.x] = 'floor';
+
+    // 3. Carve 3 organic 3x3 vaulted aquifer chambers so the cavern feels spacious, not cramped blocks
+    const chambers = [];
+    const chamberCandidates = [
+      { cx: 7, cy: 5 }, { cx: 7, cy: 13 },
+      { cx: 15, cy: 5 }, { cx: 15, cy: 9 }, { cx: 15, cy: 13 },
+      { cx: 23, cy: 5 }, { cx: 23, cy: 13 },
+    ];
+    shuffle(chamberCandidates);
+    for (const c of chamberCandidates) {
+      if (chambers.length >= 3) break;
+      const dA = Math.abs(c.cx - portalA.x) + Math.abs(c.cy - portalA.y);
+      const dB = Math.abs(c.cx - portalB.x) + Math.abs(c.cy - portalB.y);
+      if (dA < 6 || dB < 6) continue;
+      if (chambers.some((o) => Math.abs(o.cx - c.cx) + Math.abs(o.cy - c.cy) < 9)) continue;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          grid[c.cy + dy][c.cx + dx] = 'floor';
+        }
+      }
+      chambers.push(c);
+    }
+
+    // 4. Punch 5 strategic loop shortcuts (still keeping plenty of genuine dead-end branches!)
+    const loopWalls = [];
+    for (let y = 2; y < H - 2; y++) {
+      for (let x = 2; x < W - 2; x++) {
+        if (grid[y][x] !== 'wall') continue;
+        const horiz = grid[y][x - 1] === 'floor' && grid[y][x + 1] === 'floor' && grid[y - 1][x] === 'wall' && grid[y + 1][x] === 'wall';
+        const vert = grid[y - 1][x] === 'floor' && grid[y + 1][x] === 'floor' && grid[y][x - 1] === 'wall' && grid[y][x + 1] === 'wall';
+        if (horiz || vert) loopWalls.push({ x, y });
+      }
+    }
+    shuffle(loopWalls);
+    let loopsOpened = 0;
+    for (const lw of loopWalls) {
+      if (loopsOpened >= 5) break;
+      const dA = Math.abs(lw.x - portalA.x) + Math.abs(lw.y - portalA.y);
+      const dB = Math.abs(lw.x - portalB.x) + Math.abs(lw.y - portalB.y);
+      if (dA < 5 || dB < 5) continue;
+      grid[lw.y][lw.x] = 'floor';
+      loopsOpened++;
+    }
+
+    // BFS helper over walkable cells
+    const bfsFrom = (sx, sy, blockedKey) => {
+      const dist = new Map();
+      const startK = `${sx},${sy}`;
+      if (blockedKey === startK) return dist;
+      const q = [{ x: sx, y: sy, d: 0 }];
+      dist.set(startK, 0);
+      let head = 0;
+      while (head < q.length) {
+        const cur = q[head++];
+        for (const [dx, dy] of dirs1) {
+          const nx = cur.x + dx;
+          const ny = cur.y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const nk = `${nx},${ny}`;
+          if (nk === blockedKey || dist.has(nk)) continue;
+          if (!isCaveWalkableCell(grid[ny][nx])) continue;
+          dist.set(nk, cur.d + 1);
+          q.push({ x: nx, y: ny, d: cur.d + 1 });
+        }
+      }
+      return dist;
+    };
+
+    // 5. Carve glowing turquoise subterranean aquifer pools & bridges/stepping stones
+    const riverX1 = randInt(10, 13);
+    const riverX2 = randInt(18, 21);
+    const waterBands = [
+      { cx: riverX1, yMin: 1, yMax: H - 2, wobbleSeed: 11 },
+      { cx: riverX2, yMin: 4, yMax: H - 3, wobbleSeed: 29 },
+    ];
+    for (const band of waterBands) {
+      for (let y = band.yMin; y <= band.yMax; y++) {
+        const drift = Math.round(Math.sin((y + band.wobbleSeed) * 0.48) * 1.2);
+        const rx = Math.max(4, Math.min(W - 5, band.cx + drift));
+        for (let dx = -1; dx <= 1; dx++) {
+          const wx = rx + dx;
+          if (wx <= 1 || wx >= W - 2) continue;
+          if ((wx === portalA.x && y === portalA.y) || (wx === portalB.x && y === portalB.y)) continue;
+          if (grid[y][wx] === 'wall') {
+            // Flood interior rock pockets around the river so glowing aquifer pools frame bridges
+            if (dx === 0 || rand() < 0.55) grid[y][wx] = 'water';
+          }
+        }
+      }
+    }
+
+    // Upgrade walkable tiles that cross adjacent water into timber/stone bridges or stone stepping pads
+    for (let y = 1; y < H - 1; y++) {
+      for (let x = 1; x < W - 1; x++) {
+        if (grid[y][x] !== 'floor') continue;
+        if ((x === portalA.x && y === portalA.y) || (x === portalB.x && y === portalB.y)) continue;
+        const wUp = grid[y - 1][x] === 'water';
+        const wDn = grid[y + 1][x] === 'water';
+        const wLt = grid[y][x - 1] === 'water';
+        const wRt = grid[y][x + 1] === 'water';
+        const walkLt = isCaveWalkableCell(grid[y][x - 1]);
+        const walkRt = isCaveWalkableCell(grid[y][x + 1]);
+        const walkUp = isCaveWalkableCell(grid[y - 1][x]);
+        const walkDn = isCaveWalkableCell(grid[y + 1][x]);
+
+        if (wUp && wDn && walkLt && walkRt) {
+          grid[y][x] = 'bridge_h';
+        } else if (wLt && wRt && walkUp && walkDn) {
+          grid[y][x] = 'bridge_v';
+        } else if ((wUp || wDn) && (wLt || wRt)) {
+          grid[y][x] = 'step';
+        }
+      }
+    }
+
+    // 6. Compute distances from Portal A & Portal B to find dead ends, Hades Sanctum & chests
+    const distA = bfsFrom(portalA.x, portalA.y, null);
+    const distB = bfsFrom(portalB.x, portalB.y, null);
+
+    const deadEnds = [];
+    for (let y = 1; y < H - 1; y++) {
+      for (let x = 1; x < W - 1; x++) {
+        if (!isCaveWalkableCell(grid[y][x])) continue;
+        if ((x === portalA.x && y === portalA.y) || (x === portalB.x && y === portalB.y)) continue;
+        const k = `${x},${y}`;
+        if (!distA.has(k) || !distB.has(k)) continue;
+        let deg = 0;
+        for (const [dx, dy] of dirs1) {
+          if (isCaveWalkableCell(grid[y + dy][x + dx])) deg++;
+        }
+        if (deg === 1) {
+          const da = distA.get(k);
+          const db = distB.get(k);
+          deadEnds.push({ x, y, da, db, score: Math.min(da, db) * 2 + (da + db) });
+        }
+      }
+    }
+    deadEnds.sort((u, v) => v.score - u.score);
+
+    // Place Hidden Hades Sanctum in the deepest dead-end alcove!
+    let shrine = null;
+    const shrinePick = deadEnds.find((de) => de.da >= 6 && de.db >= 6) || deadEnds[0];
+    if (shrinePick) {
+      grid[shrinePick.y][shrinePick.x] = 'floor';
+      shrine = { x: shrinePick.x, y: shrinePick.y, discovered: false };
+    } else {
+      // Fallback: deepest interior walkable tile far from portals
+      let best = { x: 15, y: 9, s: -1 };
+      for (const [k, da] of distA.entries()) {
+        const db = distB.get(k) || 0;
+        const [tx, ty] = k.split(',').map(Number);
+        if ((tx === portalA.x && ty === portalA.y) || (tx === portalB.x && ty === portalB.y)) continue;
+        const s = Math.min(da, db) * 2 + da + db;
+        if (s > best.s) best = { x: tx, y: ty, s };
+      }
+      grid[best.y][best.x] = 'floor';
+      shrine = { x: best.x, y: best.y, discovered: false };
+    }
+
+    // 7. Reward dead ends with +5g wooden treasure chests (and turn 1 dead-end alcove into a flooded stepping-stone treasure grotto!)
+    const chests = [];
+    let floodedDeadEndMade = false;
+    for (const de of deadEnds) {
+      if (chests.length >= 4) break;
+      if (shrine && de.x === shrine.x && de.y === shrine.y) continue;
+      if (Math.abs(de.x - portalA.x) + Math.abs(de.y - portalA.y) < 4) continue;
+      if (Math.abs(de.x - portalB.x) + Math.abs(de.y - portalB.y) < 4) continue;
+      if (chests.some((c) => Math.abs(c.x - de.x) + Math.abs(c.y - de.y) < 5)) continue;
+
+      if (!floodedDeadEndMade) {
+        // Flood the wall pocket around this dead end and pave it with stepping stones!
+        grid[de.y][de.x] = 'step';
+        for (const [dx, dy] of dirs1) {
+          const nx = de.x + dx;
+          const ny = de.y + dy;
+          if (nx > 0 && ny > 0 && nx < W - 1 && ny < H - 1) {
+            if (grid[ny][nx] === 'wall') grid[ny][nx] = 'water';
+            else if (grid[ny][nx] === 'floor') grid[ny][nx] = 'step';
+          }
+        }
+        floodedDeadEndMade = true;
+      }
+
+      chests.push({ id: `chest_${chests.length}`, x: de.x, y: de.y, gold: 5, opened: false });
+    }
+
+    // 8. Optional Mossy Boulder + Cyan Rune Plate (+4g bonus) inside an open 3x3 chamber (never blocks main path)
+    const boulders = [];
+    const plates = [];
+    for (const c of chambers) {
+      const cx = c.cx;
+      const cy = c.cy;
+      const blockedSpots = (tx, ty) =>
+        (tx === portalA.x && ty === portalA.y) ||
+        (tx === portalB.x && ty === portalB.y) ||
+        (shrine && tx === shrine.x && ty === shrine.y) ||
+        chests.some((ch) => ch.x === tx && ch.y === ty);
+
+      let roomClean = true;
+      for (let dy = -1; dy <= 1 && roomClean; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (grid[cy + dy][cx + dx] !== 'floor' || blockedSpots(cx + dx, cy + dy)) {
+            roomClean = false;
+            break;
+          }
+        }
+      }
+      if (roomClean) {
+        boulders.push({ id: 'b_0', x: cx, y: cy, homeX: cx, homeY: cy });
+        plates.push({ id: 'pm_0', x: cx + 1, y: cy, kind: 'main' });
+        break;
+      }
+    }
+
+    const isOccupied = (x, y) =>
+      (x === portalA.x && y === portalA.y) ||
+      (x === portalB.x && y === portalB.y) ||
+      (shrine && x === shrine.x && y === shrine.y) ||
+      chests.some((c) => c.x === x && c.y === y) ||
+      boulders.some((b) => b.x === x && b.y === y) ||
+      plates.some((p) => p.x === x && p.y === y);
+
+    // 9. Place Cracked Floor Tiles (only on non-critical floor tiles so falling/collapsing never softlocks A<->B or shrine)
+    const cracked = [];
+    const floorPool = [];
+    for (let y = 1; y < H - 1; y++) {
+      for (let x = 1; x < W - 1; x++) {
+        if (grid[y][x] !== 'floor' || isOccupied(x, y)) continue;
+        const dA = Math.abs(x - portalA.x) + Math.abs(y - portalA.y);
+        const dB = Math.abs(x - portalB.x) + Math.abs(y - portalB.y);
+        if (dA < 5 || dB < 5) continue;
+        floorPool.push({ x, y });
+      }
+    }
+    shuffle(floorPool);
+    for (const pt of floorPool) {
+      if (cracked.length >= 3) break;
+      if (cracked.some((c) => Math.abs(c.x - pt.x) + Math.abs(c.y - pt.y) < 5)) continue;
+      // Verify blocking this tile STILL leaves portalB and shrine reachable from portalA
+      const testDist = bfsFrom(portalA.x, portalA.y, `${pt.x},${pt.y}`);
+      if (!testDist.has(`${portalB.x},${portalB.y}`)) continue;
+      if (shrine && !testDist.has(`${shrine.x},${shrine.y}`)) continue;
+      cracked.push({ x: pt.x, y: pt.y });
+    }
+
+    // 10. Place 6 Jumping Magma Blobs on walkable tiles >= 5 tiles from both portals
+    const blobs = [];
+    for (const pt of floorPool) {
+      if (blobs.length >= 6) break;
+      if (cracked.some((c) => c.x === pt.x && c.y === pt.y)) continue;
+      if (blobs.some((b) => Math.abs(b.x - pt.x) + Math.abs(b.y - pt.y) < 5)) continue;
       blobs.push({
         id: `blob_${blobs.length}`,
-        x: b.x,
-        y: b.y,
-        homeX: b.x,
-        homeY: b.y,
-        phase: (blobs.length * 0.67 + b.x * 0.19) % 1.4,
+        x: pt.x,
+        y: pt.y,
+        homeX: pt.x,
+        homeY: pt.y,
+        phase: (blobs.length * 0.67 + pt.x * 0.19) % 1.4,
       });
     }
 
-    const bats = (tpl.bats || []).map((b, bIdx) => ({
-      id: `bat_${bIdx}`,
-      x: b.x,
-      y: b.y,
-      axis: b.axis,
-      min: b.min,
-      max: b.max,
-      speed: b.speed,
-      dir: bIdx % 2 === 0 ? 1 : -1,
-    }));
+    // 11. Place 4-5 Patrolling Bats along guaranteed wall-free straight corridors (>= 4 tiles long)
+    const bats = [];
+    const batRuns = [];
+    for (let y = 1; y < H - 1; y++) {
+      let runStart = -1;
+      for (let x = 1; x <= W - 1; x++) {
+        const ok = x < W - 1 && isCaveWalkableCell(grid[y][x]) &&
+          Math.abs(x - portalA.x) + Math.abs(y - portalA.y) >= 4 &&
+          Math.abs(x - portalB.x) + Math.abs(y - portalB.y) >= 4;
+        if (ok) {
+          if (runStart < 0) runStart = x;
+        } else {
+          if (runStart >= 0 && x - runStart >= 4) {
+            batRuns.push({ axis: 'x', fixed: y, min: runStart, max: x - 1 });
+          }
+          runStart = -1;
+        }
+      }
+    }
+    for (let x = 1; x < W - 1; x++) {
+      let runStart = -1;
+      for (let y = 1; y <= H - 1; y++) {
+        const ok = y < H - 1 && isCaveWalkableCell(grid[y][x]) &&
+          Math.abs(x - portalA.x) + Math.abs(y - portalA.y) >= 4 &&
+          Math.abs(x - portalB.x) + Math.abs(y - portalB.y) >= 4;
+        if (ok) {
+          if (runStart < 0) runStart = y;
+        } else {
+          if (runStart >= 0 && y - runStart >= 4) {
+            batRuns.push({ axis: 'y', fixed: x, min: runStart, max: y - 1 });
+          }
+          runStart = -1;
+        }
+      }
+    }
+    shuffle(batRuns);
+    for (const r of batRuns) {
+      if (bats.length >= 5) break;
+      const mid = Math.floor((r.min + r.max) / 2);
+      const bx = r.axis === 'x' ? mid : r.fixed;
+      const by = r.axis === 'x' ? r.fixed : mid;
+      if (bats.some((o) => Math.abs(o.x - bx) + Math.abs(o.y - by) < 5)) continue;
+      bats.push({
+        id: `bat_${bats.length}`,
+        x: bx,
+        y: by,
+        axis: r.axis,
+        min: r.min,
+        max: Math.min(r.max, r.min + 6),
+        speed: 1.9 + (bats.length % 3) * 0.2,
+        dir: bats.length % 2 === 0 ? 1 : -1,
+      });
+    }
+
+    // 12. Place glowing cyan & amber wall crystals + flickering corridor torches for rich atmosphere
+    const crystals = [];
+    const torches = [];
+    // Subtle cyan crystal clusters flanking the Hidden Hades Sanctum walls
+    if (shrine) {
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 0], [1, 0], [0, -1]]) {
+        const cx = shrine.x + dx;
+        const cy = shrine.y + dy;
+        if (cx >= 0 && cy >= 0 && cx < W && cy < H && grid[cy][cx] === 'wall') {
+          crystals.push({ x: cx, y: cy, color: 'cyan' });
+        }
+      }
+    }
+
+    for (let y = 0; y < H - 1; y++) {
+      for (let x = 1; x < W - 1; x++) {
+        if (grid[y][x] !== 'wall') continue;
+        const below = grid[y + 1][x];
+        if (!isCaveWalkableCell(below) && below !== 'water') continue;
+        const nearWater = below === 'water' || grid[y][x - 1] === 'water' || grid[y][x + 1] === 'water';
+        if (crystals.some((c) => Math.abs(c.x - x) + Math.abs(c.y - y) < 3)) continue;
+
+        if (isCaveWalkableCell(below) && !torches.some((t) => Math.abs(t.x - x) + Math.abs(t.y - y) < 4) && rand() < 0.28) {
+          torches.push({ x, y });
+        } else if (rand() < (nearWater ? 0.24 : 0.14)) {
+          crystals.push({ x, y, color: nearWater ? 'cyan' : (rand() < 0.55 ? 'amber' : 'cyan') });
+        }
+      }
+    }
 
     return {
-      templateId: idx,
-      themeName: tpl.name,
-      bgImage: tpl.bgImage,
+      templateId: themeIdx,
+      themeName: CAVE_THEME_NAMES[themeIdx],
+      bgImage: null,
+      modularTiles: true,
       width: W,
       height: H,
       grid,
@@ -798,9 +1063,9 @@
       plates,
       gates: [],
       chests,
-      crystals: [],
-      torches: [],
-      cracked: [],
+      crystals,
+      torches,
+      cracked,
       blobs,
       traps: blobs,
       bats,
@@ -1900,5 +2165,7 @@
     carveStartingArea,
     caveSectorKey,
     ensureStartingCaveNearMountains,
+    buildCaveDungeonLayout,
+    isCaveWalkableCell,
   };
 });

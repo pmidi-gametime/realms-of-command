@@ -7237,6 +7237,18 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   transform-origin: center 58%;
 }
 
+.cd-minimap {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 6;
+  border-radius: 10px;
+  background: rgba(5, 8, 17, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.72);
+  pointer-events: none;
+}
+
 .cd-wasd-badge {
   position: absolute;
   right: 14px;
