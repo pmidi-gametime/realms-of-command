@@ -940,9 +940,28 @@
       this.setupFocusIdx = 0;
     },
 
+    clearRoomUrl() {
+      try {
+        if (window.history && window.history.replaceState) {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has('room')) {
+            url.searchParams.delete('room');
+            const clean = url.pathname + (url.search ? url.search : '') + (url.hash || '');
+            window.history.replaceState({}, '', clean);
+          }
+        }
+      } catch {}
+    },
+
     openSetupModal() {
       this._lastOutcomeCutsceneKey = null;
       this.closeOutcomeCutscene(true);
+      this.isOnlineMatch = false;
+      this.onlineMyPlayerId = null;
+      this.isRoomHost = false;
+      this.onlineRoomMeta = null;
+      if (this.network) this.network.disconnect();
+      this.clearRoomUrl();
       document.getElementById('setup-modal').classList.remove('hidden');
       this.randomizeDefaultSetupRoster();
       this.initSetupVisualShowcase();
@@ -1154,6 +1173,7 @@
       this.isRoomHost = false;
       this.onlineRoomMeta = null;
       this.network.disconnect();
+      this.clearRoomUrl();
 
       if (this.serverOnline) {
         try {
