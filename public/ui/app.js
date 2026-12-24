@@ -10393,6 +10393,8 @@
         py: startPortal.y,
         visX: startPortal.x,
         visY: startPortal.y,
+        camX: startPortal.x,
+        camY: startPortal.y,
         hp: unit.hp,
         maxHp: unit.maxHp,
         invulnTimer: 0.45,
@@ -10402,14 +10404,15 @@
         collapsed: new Set(),
         explored: new Set(),
         boulders: cloneBoulders(),
+        chests: (d.chests || []).map((c) => ({ ...c })),
         bats: cloneBats(),
         blobs: cloneBlobs(),
         gatesSolved: Boolean(d.gatesSolved),
-        hadesGateSolved: Boolean(d.hadesGateSolved || d.vaultSolved),
+        hadesGateSolved: Boolean(d.hadesGateSolved !== false || d.vaultSolved),
         shrineDiscovered: Boolean(d.shrine && d.shrine.discovered),
         hadesDefeated: Boolean(d.hadesDefeated),
         hoverTile: null,
-        isoMetrics: null,
+        orthoMetrics: null,
         floatingTexts: [],
         time: 0,
         lastTick: performance.now(),
@@ -10424,7 +10427,7 @@
       if (titleEl) titleEl.textContent = `${cd.caveName} — ${cd.themeName}`;
       const subEl = document.getElementById('cd-sub');
       if (subEl) {
-        subEl.textContent = `Entered via ${fromSide === 'B' ? cd.entranceBName : cd.entranceAName} · Push a boulder onto the Cyan Plate to unlock the Main Gate`;
+        subEl.textContent = `Entered via ${fromSide === 'B' ? cd.entranceBName : cd.entranceAName} · Navigate the Crystal Aquifer to the far exit & seek the hidden Hades alcove`;
       }
 
       document.getElementById('cd-shrine-modal')?.classList.add('hidden');
@@ -10462,9 +10465,9 @@
     revealCaveTorchlight(cx, cy) {
       const cd = this.caveDungeonState;
       if (!cd) return;
-      for (let dy = -5; dy <= 5; dy++) {
-        for (let dx = -5; dx <= 5; dx++) {
-          if (dx * dx + dy * dy <= 24) {
+      for (let dy = -6; dy <= 6; dy++) {
+        for (let dx = -6; dx <= 6; dx++) {
+          if (dx * dx + dy * dy <= 42) {
             const nx = cx + dx;
             const ny = cy + dy;
             if (nx >= 0 && ny >= 0 && nx < cd.width && ny < cd.height) {
@@ -10473,7 +10476,7 @@
           }
         }
       }
-      if (cd.dungeon.shrine && Math.hypot(cd.dungeon.shrine.x - cx, cd.dungeon.shrine.y - cy) <= 3.5) {
+      if (cd.dungeon.shrine && Math.hypot(cd.dungeon.shrine.x - cx, cd.dungeon.shrine.y - cy) <= 2.5) {
         cd.shrineDiscovered = true;
       }
     },
@@ -10628,25 +10631,15 @@
 
     caveScreenToGrid(clientX, clientY) {
       const cd = this.caveDungeonState;
-      if (!cd || !cd.perspMetrics) return null;
+      if (!cd || !cd.orthoMetrics) return null;
       const canvas = document.getElementById('cd-canvas');
       if (!canvas) return null;
       const rect = canvas.getBoundingClientRect();
       const mx = clientX - rect.left;
       const my = clientY - rect.top;
-      const { cx, yTop, bottomW, stageH, topRatio, avgScale, cols, rows } = cd.perspMetrics;
-      const u = (my - yTop) / stageH;
-      if (u < -0.04 || u > 1.04) return null;
-      const uClamped = Math.max(0, Math.min(0.9999, u));
-      const a = 0.5 * (1 - topRatio);
-      const b = topRatio;
-      const c = -uClamped * avgScale;
-      const disc = b * b - 4 * a * c;
-      if (disc < 0) return null;
-      const v = a > 1e-6 ? (-b + Math.sqrt(disc)) / (2 * a) : uClamped;
-      const gy = Math.max(0, Math.min(rows - 1, Math.floor(v * rows)));
-      const s = topRatio + (1 - topRatio) * v;
-      const gx = Math.floor(cols * 0.5 + ((mx - cx) * cols) / (bottomW * s));
+      const { originX, originY, tileSize, cols, rows } = cd.orthoMetrics;
+      const gx = Math.floor((mx - originX) / tileSize);
+      const gy = Math.floor((my - originY) / tileSize);
       if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return null;
       return { x: gx, y: gy };
     },
@@ -10704,7 +10697,7 @@
           if (nx < 0 || ny < 0 || nx >= cd.width || ny >= cd.height) continue;
           const nk = `${nx},${ny}`;
           if (seen.has(nk)) continue;
-          if (d.grid[ny][nx] === 'wall') continue;
+          if (d.grid[ny][nx] === 'wall' || d.grid[ny][nx] === 'water') continue;
           if (this.isCaveGateClosedAt(cd, nx, ny)) continue;
           if (cd.collapsed.has(nk)) continue;
           if (d.shrine && nx === d.shrine.x && ny === d.shrine.y && !(nx === tx && ny === ty)) continue;
@@ -10729,7 +10722,7 @@
       const nx = cd.px + dx;
       const ny = cd.py + dy;
       if (nx < 0 || ny < 0 || nx >= cd.width || ny >= cd.height) return;
-      if (d.grid[ny][nx] === 'wall') return;
+      if (d.grid[ny][nx] === 'wall' || d.grid[ny][nx] === 'water') return;
 
       // Cannot walk onto the Obsidian Stele directly — interact adjacent!
       if (d.shrine && nx === d.shrine.x && ny === d.shrine.y) {
@@ -10758,7 +10751,7 @@
       if (boulder) {
         const bx = nx + dx;
         const by = ny + dy;
-        const blockedByWall = bx < 0 || by < 0 || bx >= cd.width || by >= cd.height || d.grid[by][bx] === 'wall';
+        const blockedByWall = bx < 0 || by < 0 || bx >= cd.width || by >= cd.height || d.grid[by][bx] === 'wall' || d.grid[by][bx] === 'water';
         const blockedByGate = this.isCaveGateClosedAt(cd, bx, by);
         const blockedByBoulder = cd.boulders.some((b) => b.x === bx && b.y === by);
         const blockedByShrine = d.shrine && bx === d.shrine.x && by === d.shrine.y;
@@ -10782,9 +10775,16 @@
             this.addCaveFloatText(bx, by, '💀 HADES GATE UNLOCKED!', '#e879f9');
           } else if (plate.kind !== 'hades' && plate.kind !== 'vault' && !cd.gatesSolved) {
             cd.gatesSolved = true;
-            this.playSfx('capture');
-            cd.shakeTimer = 0.38;
-            this.addCaveFloatText(bx, by, '🔓 MAIN GATE OPENED!', '#67e8f9');
+            d.gatesSolved = true;
+            const uObj = ENGINE.getUnit(this.state, cd.unitId);
+            const pObj = uObj ? ENGINE.getPlayer(this.state, uObj.ownerId) : null;
+            if (pObj) {
+              pObj.gold += 4;
+              pObj.goldEarned = (pObj.goldEarned || 0) + 4;
+            }
+            this.playSfx('gold');
+            cd.shakeTimer = 0.35;
+            this.addCaveFloatText(bx, by, '💠 RUNE SOLVED! +4g', '#67e8f9');
           }
         }
       }
@@ -10804,6 +10804,24 @@
       if (cd.collapsed.has(`${nx},${ny}`)) {
         this.damageCaveDungeonPlayer(3, 'fell into a crumbling chasm', true);
         return;
+      }
+
+      // Collect treasure chest if standing on one
+      if (Array.isArray(cd.chests)) {
+        const chest = cd.chests.find((c) => !c.opened && c.x === nx && c.y === ny);
+        if (chest) {
+          chest.opened = true;
+          const origChest = Array.isArray(d.chests) ? d.chests.find((c) => c.id === chest.id) : null;
+          if (origChest) origChest.opened = true;
+          const uObj = ENGINE.getUnit(this.state, cd.unitId);
+          const pObj = uObj ? ENGINE.getPlayer(this.state, uObj.ownerId) : null;
+          if (pObj) {
+            pObj.gold += chest.gold;
+            pObj.goldEarned = (pObj.goldEarned || 0) + chest.gold;
+          }
+          this.playSfx('gold');
+          this.addCaveFloatText(nx, ny, `💰 +${chest.gold}g!`, '#fde047');
+        }
       }
 
       // Stepping onto an intact cracked floor -> starts shaking!
@@ -10931,7 +10949,7 @@
         const nx = blob.x + dx;
         const ny = blob.y + dy;
         if (nx < 1 || ny < 1 || nx >= cd.width - 1 || ny >= cd.height - 1) continue;
-        if (d.grid[ny][nx] === 'wall') continue;
+        if (d.grid[ny][nx] === 'wall' || d.grid[ny][nx] === 'water') continue;
         if (this.isCaveGateClosedAt(cd, nx, ny)) continue;
         if (cd.collapsed.has(`${nx},${ny}`)) continue;
         if ((nx === d.portalA.x && ny === d.portalA.y) || (nx === d.portalB.x && ny === d.portalB.y)) continue;
@@ -10952,10 +10970,13 @@
       if (cd.shakeTimer > 0) cd.shakeTimer = Math.max(0, cd.shakeTimer - dt);
       if (cd.damageFlash > 0) cd.damageFlash = Math.max(0, cd.damageFlash - dt);
 
-      // Smooth visual interpolation for player & pushed boulders
+      // Smooth visual interpolation for player, camera & pushed boulders
       const lerp = Math.min(1, dt * 16);
       cd.visX += (cd.px - cd.visX) * lerp;
       cd.visY += (cd.py - cd.visY) * lerp;
+      const camLerp = Math.min(1, dt * 7.5);
+      cd.camX += (cd.visX - cd.camX) * camLerp;
+      cd.camY += (cd.visY - cd.camY) * camLerp;
       for (const b of cd.boulders) {
         b.visX += (b.x - b.visX) * lerp;
         b.visY += (b.y - b.visY) * lerp;
@@ -11075,494 +11096,540 @@
       const cols = cd.width;
       const rows = cd.height;
 
-      // Option B · 3/4 Perspective Stage (subtle 3D foreshortening pitch)
-      const topRatio = 0.80;
-      const pitchY = 0.74;
-      const avgScale = 0.5 * (1 + topRatio);
-      const maxWFromH = (cssH - 46) / ((rows / cols) * pitchY + (topRatio * 0.62) / cols);
-      const bottomW = Math.max(260, Math.min(cssW - 48, maxWFromH));
-      const stageH = bottomW * (rows / cols) * pitchY;
-      const tileW0 = bottomW / cols;
-      const topWallPad = tileW0 * topRatio * 0.62;
-      const cx = cssW * 0.5;
-      const yTop = (cssH - (stageH + topWallPad)) * 0.5 + topWallPad;
-      cd.perspMetrics = { cx, yTop, bottomW, stageH, topRatio, avgScale, cols, rows, dpr };
+      // Straight-on horizontal/vertical orthographic grid with smooth scrolling camera
+      const tileSize = Math.max(44, Math.min(60, Math.floor(Math.min(cssW / 14, cssH / 10))));
+      const totalW = cols * tileSize;
+      const totalH = rows * tileSize;
 
-      const persp = (gx, gy, z = 0) => {
-        const v = gy / rows;
-        const s = topRatio + (1 - topRatio) * v;
-        const u = (v * (topRatio + 0.5 * (1 - topRatio) * v)) / avgScale;
-        return {
-          x: cx + ((gx - cols * 0.5) / cols) * bottomW * s,
-          y: yTop + u * stageH - z * tileW0 * s,
-          s,
-        };
-      };
+      let originX = cssW * 0.5 - (cd.camX + 0.5) * tileSize;
+      let originY = cssH * 0.5 - (cd.camY + 0.5) * tileSize;
 
-      const fillQuad = (p0, p1, p2, p3, fillStyle, strokeStyle, lineW) => {
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(p1.x, p1.y);
-        ctx.lineTo(p2.x, p2.y);
-        ctx.lineTo(p3.x, p3.y);
-        ctx.closePath();
-        if (fillStyle) {
-          ctx.fillStyle = fillStyle;
-          ctx.fill();
-        }
-        if (strokeStyle) {
-          ctx.strokeStyle = strokeStyle;
-          ctx.lineWidth = lineW || 1;
-          ctx.stroke();
-        }
-      };
+      if (totalW <= cssW - 24) {
+        originX = (cssW - totalW) * 0.5;
+      } else {
+        originX = Math.min(18, Math.max(cssW - totalW - 18, originX));
+      }
+      if (totalH <= cssH - 24) {
+        originY = (cssH - totalH) * 0.5;
+      } else {
+        originY = Math.min(18, Math.max(cssH - totalH - 18, originY));
+      }
 
-      const drawPerspBlock = (gx, gy, zHeight, topFill, frontFill, sideFill, rimStroke, detailFn) => {
-        const b0 = persp(gx, gy, 0);
-        const b1 = persp(gx + 1, gy, 0);
-        const b2 = persp(gx + 1, gy + 1, 0);
-        const b3 = persp(gx, gy + 1, 0);
-        const t0 = persp(gx, gy, zHeight);
-        const t1 = persp(gx + 1, gy, zHeight);
-        const t2 = persp(gx + 1, gy + 1, zHeight);
-        const t3 = persp(gx, gy + 1, zHeight);
-
-        // Visible inner perspective side face toward screen center
-        if (gx + 0.5 < cols * 0.5) {
-          fillQuad(t1, t2, b2, b1, sideFill, 'rgba(15, 23, 42, 0.55)', 1);
-        } else if (gx + 0.5 > cols * 0.5) {
-          fillQuad(t0, t3, b3, b0, sideFill, 'rgba(15, 23, 42, 0.55)', 1);
-        }
-        // Front south face
-        fillQuad(t3, t2, b2, b3, frontFill, 'rgba(15, 23, 42, 0.65)', 1);
-        // Top cap quad
-        fillQuad(t0, t1, t2, t3, topFill, rimStroke, Math.max(1.2, tileW0 * 0.032));
-
-        if (detailFn) detailFn(t0, t1, t2, t3, b2);
-      };
+      cd.orthoMetrics = { originX, originY, tileSize, cols, rows, dpr };
 
       if (cd.shakeTimer > 0) {
-        const mag = cd.shakeTimer * 16;
+        const mag = cd.shakeTimer * 14;
         ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
       }
 
-      // Deep subterranean obsidian-navy backdrop
-      const bgGrad = ctx.createRadialGradient(cssW / 2, cssH * 0.45, 40, cssW / 2, cssH * 0.5, Math.max(cssW, cssH) * 0.72);
-      bgGrad.addColorStop(0, '#14152a');
-      bgGrad.addColorStop(1, '#070811');
+      // Deep damp obsidian cavern backdrop (solid rock walls blend seamlessly into this!)
+      const bgGrad = ctx.createRadialGradient(cssW / 2, cssH * 0.45, 40, cssW / 2, cssH * 0.5, Math.max(cssW, cssH) * 0.78);
+      bgGrad.addColorStop(0, '#0f172a');
+      bgGrad.addColorStop(1, '#050811');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, cssW, cssH);
 
-      // Subtle floor drop shadow beneath entire 3/4 stage
-      const sTL = persp(0, 0, 0);
-      const sTR = persp(cols, 0, 0);
-      const sBR = persp(cols, rows, 0);
-      const sBL = persp(0, rows, 0);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-      fillQuad(
-        { x: sTL.x - 6, y: sTL.y + 8 },
-        { x: sTR.x + 6, y: sTR.y + 8 },
-        { x: sBR.x + 12, y: sBR.y + 16 },
-        { x: sBL.x - 12, y: sBL.y + 16 },
-        'rgba(0, 0, 0, 0.55)'
-      );
+      const minVisX = Math.max(0, Math.floor(-originX / tileSize) - 1);
+      const maxVisX = Math.min(cols - 1, Math.ceil((cssW - originX) / tileSize) + 1);
+      const minVisY = Math.max(0, Math.floor(-originY / tileSize) - 1);
+      const maxVisY = Math.min(rows - 1, Math.ceil((cssH - originY) / tileSize) + 1);
 
-      const flicker = 1 + Math.sin(t * 11) * 0.03;
+      const flicker = 1 + Math.sin(t * 10.5) * 0.03;
+      const isWalkableCell = (c) => c === 'floor' || c === 'step';
 
-      // ==================== PASS 1: FLAT 3/4 STAGE FLOOR ====================
-      for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < cols; x++) {
+      const drawFacetedCrystal = (cx, cy, color, scale) => {
+        const isCyan = color !== 'amber';
+        const main = isCyan ? '#22d3ee' : '#fbbf24';
+        const bright = isCyan ? '#a5f3fc' : '#fef08a';
+        const dark = isCyan ? '#0e7490' : '#b45309';
+        const glowCol = isCyan ? 'rgba(34, 211, 238, 0.28)' : 'rgba(251, 191, 36, 0.28)';
+        const r = tileSize * 0.42 * scale;
+
+        const g = ctx.createRadialGradient(cx, cy - r * 0.3, 2, cx, cy, r * 2.3);
+        g.addColorStop(0, glowCol);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 2.3, 0, Math.PI * 2);
+        ctx.fill();
+
+        const shards = [
+          { dx: -r * 0.34, h: r * 0.92, w: r * 0.24, tilt: -0.22 },
+          { dx: r * 0.32, h: r * 0.85, w: r * 0.22, tilt: 0.24 },
+          { dx: 0, h: r * 1.28, w: r * 0.30, tilt: 0.02 },
+        ];
+        for (const sh of shards) {
+          ctx.save();
+          ctx.translate(cx + sh.dx, cy + r * 0.22);
+          ctx.rotate(sh.tilt);
+          // Left bright facet
+          ctx.fillStyle = bright;
+          ctx.beginPath();
+          ctx.moveTo(0, -sh.h);
+          ctx.lineTo(-sh.w, -sh.h * 0.28);
+          ctx.lineTo(-sh.w * 0.72, 0);
+          ctx.lineTo(0, 0);
+          ctx.closePath();
+          ctx.fill();
+          // Right darker facet
+          ctx.fillStyle = main;
+          ctx.beginPath();
+          ctx.moveTo(0, -sh.h);
+          ctx.lineTo(sh.w, -sh.h * 0.28);
+          ctx.lineTo(sh.w * 0.72, 0);
+          ctx.lineTo(0, 0);
+          ctx.closePath();
+          ctx.fill();
+          // Rim
+          ctx.strokeStyle = dark;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.restore();
+        }
+      };
+
+      const drawPortalArch = (px, py, accent, glowRgba, label) => {
+        const cx = px + tileSize * 0.5;
+        const cy = py + tileSize * 0.52;
+        const pg = ctx.createRadialGradient(cx, cy, 3, cx, cy, tileSize * 0.95);
+        pg.addColorStop(0, glowRgba);
+        pg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.arc(cx, cy, tileSize * 0.95, 0, Math.PI * 2);
+        ctx.fill();
+
+        const aw = tileSize * 0.64;
+        const ah = tileSize * 0.74;
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - aw * 0.5, cy + ah * 0.36);
+        ctx.lineTo(cx - aw * 0.5, cy - ah * 0.14);
+        ctx.arc(cx, cy - ah * 0.14, aw * 0.5, Math.PI, 0, false);
+        ctx.lineTo(cx + aw * 0.5, cy + ah * 0.36);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner portal shimmer
+        ctx.fillStyle = glowRgba;
+        ctx.beginPath();
+        ctx.arc(cx, cy + ah * 0.02, aw * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (label) {
+          ctx.font = `900 ${Math.max(9, Math.round(tileSize * 0.21))}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#09090b';
+          ctx.fillText(label, cx + 1, py + tileSize * 0.18 + 1);
+          ctx.fillStyle = accent;
+          ctx.fillText(label, cx, py + tileSize * 0.18);
+        }
+      };
+
+      // ==================== PASS 1: WET BASALT FLOOR, TURQUOISE AQUIFER & STEPPING STONES ====================
+      for (let y = minVisY; y <= maxVisY; y++) {
+        for (let x = minVisX; x <= maxVisX; x++) {
           const cell = d.grid[y][x];
           if (cell === 'wall') continue;
 
-          const p0 = persp(x, y, 0);
-          const p1 = persp(x + 1, y, 0);
-          const p2 = persp(x + 1, y + 1, 0);
-          const p3 = persp(x, y + 1, 0);
-          const pc = persp(x + 0.5, y + 0.5, 0);
-          const tw = (p2.x - p3.x);
-          const th = (p3.y - p0.y);
+          const px = originX + x * tileSize;
+          const py = originY + y * tileSize;
           const k = `${x},${y}`;
+          const isExp = cd.explored.has(k);
           const dist = Math.hypot(x - cd.visX, y - cd.visY);
-          const lit = Math.max(0.45, Math.min(1, 1.12 - dist * 0.11 * (1 / flicker)));
+          const lit = isExp ? Math.max(0.32, Math.min(1, 1.15 - dist * 0.095 * (1 / flicker))) : 0.14;
 
-          // Collapsed chasm pit
           if (cd.collapsed.has(k)) {
-            fillQuad(p0, p1, p2, p3, '#05050a', 'rgba(248, 113, 113, 0.42)', 1.3);
-            const i0 = persp(x + 0.14, y + 0.14, 0);
-            const i1 = persp(x + 0.86, y + 0.14, 0);
-            const i2 = persp(x + 0.86, y + 0.86, 0);
-            const i3 = persp(x + 0.14, y + 0.86, 0);
-            fillQuad(p0, p1, i1, i0, '#181826');
-            fillQuad(i0, i1, i2, i3, '#020205');
+            ctx.fillStyle = '#03050a';
+            ctx.fillRect(px, py, tileSize, tileSize);
+            ctx.strokeStyle = 'rgba(248, 113, 113, 0.35)';
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(px + 2, py + 2, tileSize - 4, tileSize - 4);
             continue;
           }
 
-          // Clean slate-gray dungeon floor with warm torchlight tint near player
-          const isEven = (x + y) % 2 === 0;
-          const rBase = isEven ? 74 : 68;
-          const gBase = isEven ? 78 : 72;
-          const bBase = isEven ? 92 : 85;
-          const warm = Math.max(0, 1 - dist / 4.2) * 34;
-          const cr = Math.round(Math.min(185, rBase * lit + warm));
-          const cg = Math.round(Math.min(176, gBase * lit + warm * 0.72));
-          const cb = Math.round(Math.min(168, bBase * lit + warm * 0.22));
-          fillQuad(p0, p1, p2, p3, `rgb(${cr},${cg},${cb})`, `rgba(148, 163, 184, ${(0.24 * lit).toFixed(2)})`, 1);
+          if (cell === 'water' || cell === 'step') {
+            // Turquoise subterranean aquifer water
+            const wave = Math.sin(t * 2.4 + x * 0.9 + y * 0.7) * 0.5 + 0.5;
+            const wr = Math.round((16 + wave * 10) * lit);
+            const wg = Math.round((95 + wave * 28) * lit);
+            const wb = Math.round((125 + wave * 25) * lit);
+            ctx.fillStyle = `rgb(${wr},${wg},${wb})`;
+            ctx.fillRect(px, py, tileSize + 0.5, tileSize + 0.5);
 
-          // Cracked / Falling Floor Slab (warm brown crate-like panel with dark X-fractures)
+            if (isExp) {
+              ctx.strokeStyle = `rgba(103, 232, 249, ${(0.18 + wave * 0.16) * lit})`;
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.moveTo(px + tileSize * 0.18, py + tileSize * (0.35 + wave * 0.08));
+              ctx.quadraticCurveTo(px + tileSize * 0.5, py + tileSize * (0.28 + wave * 0.08), px + tileSize * 0.82, py + tileSize * (0.35 + wave * 0.08));
+              ctx.stroke();
+            }
+
+            if (cell === 'step') {
+              // Raised beveled basalt stepping stone
+              const pad = tileSize * 0.14;
+              ctx.fillStyle = 'rgba(0,0,0,0.45)';
+              ctx.beginPath();
+              ctx.roundRect(px + pad + 2, py + pad + 4, tileSize - pad * 2, tileSize - pad * 2, 7);
+              ctx.fill();
+              ctx.fillStyle = `rgb(${Math.round(78 * lit)},${Math.round(88 * lit)},${Math.round(104 * lit)})`;
+              ctx.strokeStyle = `rgba(165, 243, 252, ${0.42 * lit})`;
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.roundRect(px + pad, py + pad, tileSize - pad * 2, tileSize - pad * 2, 7);
+              ctx.fill();
+              ctx.stroke();
+            }
+            continue;
+          }
+
+          // Wet basalt flagstones with subtle per-tile variation
+          const hash = ((x * 37 + y * 91) % 7) - 3;
+          const warm = Math.max(0, 1 - dist / 4.8) * 26;
+          const rBase = 52 + hash * 2;
+          const gBase = 62 + hash * 2;
+          const bBase = 78 + hash * 2;
+          const cr = Math.round(Math.min(165, rBase * lit + warm));
+          const cg = Math.round(Math.min(160, gBase * lit + warm * 0.72));
+          const cb = Math.round(Math.min(165, bBase * lit + warm * 0.25));
+          ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+          ctx.fillRect(px, py, tileSize + 0.5, tileSize + 0.5);
+
+          // Subtle flagstone bevel seam
+          ctx.strokeStyle = `rgba(15, 23, 42, ${0.45 * lit})`;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 0.5, py + 0.5, tileSize - 1, tileSize - 1);
+
+          // Top shadow cast by north rock wall
+          if (y > 0 && d.grid[y - 1][x] === 'wall') {
+            const sh = ctx.createLinearGradient(px, py, px, py + tileSize * 0.36);
+            sh.addColorStop(0, 'rgba(2, 6, 23, 0.58)');
+            sh.addColorStop(1, 'rgba(2, 6, 23, 0)');
+            ctx.fillStyle = sh;
+            ctx.fillRect(px, py, tileSize, tileSize * 0.36);
+          }
+
+          if (!isExp) continue;
+
+          // Cracked / Falling Floor Slab
           if (d.cracked.some((c) => c.x === x && c.y === y)) {
             const shaking = cd.standingCrackedKey === k;
-            const wob = shaking ? Math.sin(t * 45) * 2.2 : 0;
-            const c0 = persp(x + 0.12, y + 0.12, 0);
-            const c1 = persp(x + 0.88, y + 0.12, 0);
-            const c2 = persp(x + 0.88, y + 0.88, 0);
-            const c3 = persp(x + 0.12, y + 0.88, 0);
-            [c0, c1, c2, c3].forEach((pt) => { pt.x += wob; });
-            fillQuad(c0, c1, c2, c3, shaking ? '#c2410c' : '#6e4729', shaking ? '#fde047' : '#a16207', shaking ? 2 : 1.5);
-            ctx.strokeStyle = shaking ? '#fef08a' : '#261409';
-            ctx.lineWidth = 1.6;
-            ctx.beginPath();
-            ctx.moveTo(c0.x, c0.y);
-            ctx.lineTo(c2.x, c2.y);
-            ctx.moveTo(c1.x, c1.y);
-            ctx.lineTo(c3.x, c3.y);
-            ctx.stroke();
+            const wob = shaking ? Math.sin(t * 45) * 2 : 0;
+            const pad = tileSize * 0.14;
+            ctx.fillStyle = shaking ? '#c2410c' : '#5b3c24';
+            ctx.strokeStyle = shaking ? '#fde047' : '#a16207';
+            ctx.lineWidth = 1.5;
+            ctx.fillRect(px + pad + wob, py + pad, tileSize - pad * 2, tileSize - pad * 2);
+            ctx.strokeRect(px + pad + wob, py + pad, tileSize - pad * 2, tileSize - pad * 2);
           }
 
-          // Rune Pressure Plates (Cyan = Main Gate, Amethyst/Violet = Hades Gate)
+          // Cyan Rune Pressure Plate
           const plate = (d.plates || []).find((pl) => pl.x === x && pl.y === y);
           if (plate) {
-            const isHades = plate.kind === 'hades' || plate.kind === 'vault';
-            const solved = isHades ? cd.hadesGateSolved : cd.gatesSolved;
-            const col = isHades ? '#c084fc' : '#22d3ee';
-            const fillCol = isHades
-              ? (solved ? 'rgba(192, 132, 252, 0.38)' : 'rgba(168, 85, 247, 0.18)')
-              : (solved ? 'rgba(34, 211, 238, 0.38)' : 'rgba(34, 211, 238, 0.18)');
-            const q0 = persp(x + 0.14, y + 0.14, 0);
-            const q1 = persp(x + 0.86, y + 0.14, 0);
-            const q2 = persp(x + 0.86, y + 0.86, 0);
-            const q3 = persp(x + 0.14, y + 0.86, 0);
-            fillQuad(q0, q1, q2, q3, fillCol, col, 2.2);
-
-            const pulseR = solved ? 0.27 : (0.22 + Math.sin(t * 4.5) * 0.04);
-            ctx.strokeStyle = col;
+            const pad = tileSize * 0.14;
+            ctx.fillStyle = cd.gatesSolved ? 'rgba(34, 211, 238, 0.36)' : 'rgba(34, 211, 238, 0.16)';
+            ctx.strokeStyle = '#22d3ee';
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.ellipse(pc.x, pc.y, tw * pulseR, th * pulseR, 0, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-
-          // Open Gate Recessed Threshold
-          const gate = (d.gates || []).find((g) => g.x === x && g.y === y);
-          if (gate && !this.isCaveGateClosedAt(cd, x, y)) {
-            const isHades = gate.kind === 'hades' || gate.kind === 'vault';
-            const col = isHades ? 'rgba(192, 132, 252, 0.6)' : 'rgba(34, 211, 238, 0.6)';
-            const g0 = persp(x + 0.08, y + 0.08, 0);
-            const g1 = persp(x + 0.92, y + 0.08, 0);
-            const g2 = persp(x + 0.92, y + 0.92, 0);
-            const g3 = persp(x + 0.08, y + 0.92, 0);
-            fillQuad(g0, g1, g2, g3, isHades ? 'rgba(168, 85, 247, 0.16)' : 'rgba(34, 211, 238, 0.14)', col, 2);
-          }
-
-          // Glowing Exit Portal A & Exit Portal B
-          const isPA = x === d.portalA.x && y === d.portalA.y;
-          const isPB = x === d.portalB.x && y === d.portalB.y;
-          if (isPA || isPB) {
-            const pCol = isPA ? '#facc15' : '#34d399';
-            const pg = ctx.createRadialGradient(pc.x, pc.y, 2, pc.x, pc.y, tw * 0.52);
-            pg.addColorStop(0, isPA ? 'rgba(254, 240, 138, 0.92)' : 'rgba(167, 243, 208, 0.92)');
-            pg.addColorStop(0.65, isPA ? 'rgba(234, 179, 8, 0.34)' : 'rgba(16, 185, 129, 0.34)');
-            pg.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = pg;
-            ctx.beginPath();
-            ctx.ellipse(pc.x, pc.y, tw * 0.52, th * 0.52, 0, 0, Math.PI * 2);
+            ctx.roundRect(px + pad, py + pad, tileSize - pad * 2, tileSize - pad * 2, 8);
             ctx.fill();
-
-            ctx.strokeStyle = pCol;
-            ctx.lineWidth = 2.4;
-            const ringScale = 0.36 + Math.sin(t * 4) * 0.035;
-            ctx.beginPath();
-            ctx.ellipse(pc.x, pc.y, tw * ringScale, th * ringScale, 0, 0, Math.PI * 2);
             ctx.stroke();
 
-            ctx.font = `800 ${Math.max(9, Math.round(tw * 0.24))}px Inter, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.fillStyle = '#09090b';
-            ctx.fillText(isPA ? 'EXIT A' : 'EXIT B', pc.x + 1, pc.y + th * 0.12 + 1);
-            ctx.fillStyle = '#ffffff';
-            ctx.fillText(isPA ? 'EXIT A' : 'EXIT B', pc.x, pc.y + th * 0.12);
+            const pulseR = tileSize * (cd.gatesSolved ? 0.25 : 0.20 + Math.sin(t * 4.5) * 0.03);
+            ctx.beginPath();
+            ctx.arc(px + tileSize * 0.5, py + tileSize * 0.5, pulseR, 0, Math.PI * 2);
+            ctx.stroke();
           }
 
-          // Hover tile highlight
+          // Subtle violet floor rune in front of Hidden Hades Sanctum
+          if (d.shrine && x === d.shrine.x && y === d.shrine.y) {
+            const pulse = cd.hadesDefeated ? 0.2 : (0.38 + Math.sin(t * 3.2) * 0.18);
+            ctx.strokeStyle = `rgba(168, 85, 247, ${pulse})`;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(px + tileSize * 0.5, py + tileSize * 0.56, tileSize * 0.26, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Hover highlight
           if (cd.hoverTile && cd.hoverTile.x === x && cd.hoverTile.y === y) {
-            const h0 = persp(x + 0.06, y + 0.06, 0);
-            const h1 = persp(x + 0.94, y + 0.06, 0);
-            const h2 = persp(x + 0.94, y + 0.94, 0);
-            const h3 = persp(x + 0.06, y + 0.94, 0);
-            fillQuad(h0, h1, h2, h3, 'rgba(255, 255, 255, 0.14)', 'rgba(253, 224, 71, 0.85)', 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+            ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.fillRect(px + 2, py + 2, tileSize - 4, tileSize - 4);
+            ctx.strokeRect(px + 2, py + 2, tileSize - 4, tileSize - 4);
           }
         }
       }
 
-      // Magma Blob jump landing target rings on floor plane
+      // Slime jump landing rings
       for (const bl of cd.blobs) {
         if ((bl.state === 'windup' || bl.state === 'jump') && (bl.toX !== bl.fromX || bl.toY !== bl.fromY)) {
           const pulse = 0.55 + Math.sin(t * 22) * 0.35;
-          const l0 = persp(bl.toX + 0.12, bl.toY + 0.12, 0);
-          const l1 = persp(bl.toX + 0.88, bl.toY + 0.12, 0);
-          const l2 = persp(bl.toX + 0.88, bl.toY + 0.88, 0);
-          const l3 = persp(bl.toX + 0.12, bl.toY + 0.88, 0);
-          fillQuad(l0, l1, l2, l3, `rgba(249, 115, 22, ${(pulse * 0.28).toFixed(2)})`, `rgba(251, 146, 60, ${pulse.toFixed(2)})`, 2);
+          const lx = originX + bl.toX * tileSize;
+          const ly = originY + bl.toY * tileSize;
+          ctx.fillStyle = `rgba(249, 115, 22, ${(pulse * 0.25).toFixed(2)})`;
+          ctx.strokeStyle = `rgba(251, 146, 60, ${pulse.toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.fillRect(lx + 6, ly + 6, tileSize - 12, tileSize - 12);
+          ctx.strokeRect(lx + 6, ly + 6, tileSize - 12, tileSize - 12);
         }
       }
 
-      // ==================== PASS 2: 3D ELEVATED OBJECTS SORTED BACK-TO-FRONT ====================
-      const drawList = [];
+      // ==================== PASS 2: ORGANIC FACETED ROCK CLIFFS (BORDER WALLS ONLY) ====================
+      for (let y = minVisY; y <= maxVisY; y++) {
+        for (let x = minVisX; x <= maxVisX; x++) {
+          if (d.grid[y][x] !== 'wall') continue;
+          const hasOpenNeighbor =
+            (y + 1 < rows && d.grid[y + 1][x] !== 'wall') ||
+            (y - 1 >= 0 && d.grid[y - 1][x] !== 'wall') ||
+            (x + 1 < cols && d.grid[y][x + 1] !== 'wall') ||
+            (x - 1 >= 0 && d.grid[y][x - 1] !== 'wall');
+          if (!hasOpenNeighbor) continue;
 
-      for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < cols; x++) {
-          if (d.grid[y][x] === 'wall') {
-            drawList.push({ depth: y + 0.5, kind: 'wall', x, y });
+          // Check if adjacent to explored floor
+          const nearExp =
+            cd.explored.has(`${x},${y + 1}`) ||
+            cd.explored.has(`${x},${y - 1}`) ||
+            cd.explored.has(`${x + 1},${y}`) ||
+            cd.explored.has(`${x - 1},${y}`);
+          if (!nearExp) continue;
+
+          const px = originX + x * tileSize;
+          const py = originY + y * tileSize;
+          const southOpen = y + 1 < rows && d.grid[y + 1][x] !== 'wall';
+          const j1 = ((x * 13 + y * 7) % 5) - 2;
+          const j2 = ((x * 19 + y * 11) % 5) - 2;
+
+          // Organic dark faceted rock ridge
+          ctx.fillStyle = '#182234';
+          ctx.beginPath();
+          ctx.moveTo(px - 1, py + tileSize * 0.25 + j1);
+          ctx.lineTo(px + tileSize * 0.35, py - 2 + j2);
+          ctx.lineTo(px + tileSize + 1, py + tileSize * 0.22 - j1);
+          ctx.lineTo(px + tileSize + 1, py + tileSize + 1);
+          ctx.lineTo(px - 1, py + tileSize + 1);
+          ctx.closePath();
+          ctx.fill();
+
+          if (southOpen) {
+            // South-facing faceted rock cliff face
+            ctx.fillStyle = '#253349';
+            ctx.beginPath();
+            ctx.moveTo(px, py + tileSize * 0.58 + j1);
+            ctx.lineTo(px + tileSize * 0.48, py + tileSize * 0.46 + j2);
+            ctx.lineTo(px + tileSize, py + tileSize * 0.56 - j1);
+            ctx.lineTo(px + tileSize, py + tileSize);
+            ctx.lineTo(px, py + tileSize);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(px, py + tileSize * 0.58 + j1);
+            ctx.lineTo(px + tileSize * 0.48, py + tileSize * 0.46 + j2);
+            ctx.lineTo(px + tileSize, py + tileSize * 0.56 - j1);
+            ctx.stroke();
           }
         }
       }
 
-      for (const g of (d.gates || [])) {
-        if (this.isCaveGateClosedAt(cd, g.x, g.y)) {
-          drawList.push({ depth: g.y + 0.52, kind: 'gate', gate: g, x: g.x, y: g.y });
+      // ==================== PASS 3: CRYSTALS, TORCHES, 3 PORTALS, CHESTS, HAZARDS & PLAYER ====================
+      for (const cr of (d.crystals || [])) {
+        if (cr.x < minVisX - 1 || cr.x > maxVisX + 1 || cr.y < minVisY - 1 || cr.y > maxVisY + 1) continue;
+        const nearExp =
+          cd.explored.has(`${cr.x},${cr.y + 1}`) ||
+          cd.explored.has(`${cr.x + 1},${cr.y}`) ||
+          cd.explored.has(`${cr.x - 1},${cr.y}`) ||
+          cd.explored.has(`${cr.x},${cr.y}`);
+        if (!nearExp) continue;
+        drawFacetedCrystal(originX + (cr.x + 0.5) * tileSize, originY + (cr.y + 0.58) * tileSize, cr.color, cr.size || 1);
+      }
+
+      for (const tc of (d.torches || [])) {
+        if (!cd.explored.has(`${tc.x},${tc.y}`)) continue;
+        const tx = originX + (tc.x + 0.5) * tileSize;
+        const ty = originY + (tc.y + 0.56) * tileSize;
+        const halo = ctx.createRadialGradient(tx, ty - 6, 2, tx, ty - 6, tileSize * 1.45 * flicker);
+        halo.addColorStop(0, 'rgba(251, 146, 60, 0.34)');
+        halo.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(tx, ty - 6, tileSize * 1.45 * flicker, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(tx - 5, ty - 3, 10, 8);
+        const flameH = 9 + Math.sin(t * 15 + tc.x) * 2.5;
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(tx - 5, ty - 3);
+        ctx.quadraticCurveTo(tx, ty - 3 - flameH * 1.4, tx + 5, ty - 3);
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(tx, ty - 6, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Strictly 3 Portals: EXIT A, EXIT B, and Hidden Hades Archway
+      if (cd.explored.has(`${d.portalA.x},${d.portalA.y}`)) {
+        drawPortalArch(originX + d.portalA.x * tileSize, originY + d.portalA.y * tileSize, '#facc15', 'rgba(250, 204, 21, 0.42)', 'EXIT A');
+      }
+      if (cd.explored.has(`${d.portalB.x},${d.portalB.y}`)) {
+        drawPortalArch(originX + d.portalB.x * tileSize, originY + d.portalB.y * tileSize, '#34d399', 'rgba(52, 211, 153, 0.42)', 'EXIT B');
+      }
+      if (d.shrine && cd.explored.has(`${d.shrine.x},${d.shrine.y}`)) {
+        const sx = originX + d.shrine.x * tileSize;
+        const sy = originY + d.shrine.y * tileSize;
+        drawPortalArch(
+          sx,
+          sy,
+          cd.hadesDefeated ? '#64748b' : '#a855f7',
+          cd.hadesDefeated ? 'rgba(100, 116, 139, 0.16)' : 'rgba(168, 85, 247, 0.24)',
+          null
+        );
+      }
+
+      // Wooden & Gold Treasure Chests
+      for (const ch of (cd.chests || [])) {
+        if (!cd.explored.has(`${ch.x},${ch.y}`)) continue;
+        const cx = originX + (ch.x + 0.5) * tileSize;
+        const cy = originY + (ch.y + 0.56) * tileSize;
+        const cw = tileSize * 0.48;
+        const chH = tileSize * 0.34;
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + chH * 0.48, cw * 0.58, chH * 0.24, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = ch.opened ? '#4b3621' : '#92400e';
+        ctx.strokeStyle = ch.opened ? '#78716c' : '#fbbf24';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(cx - cw * 0.5, cy - chH * 0.5, cw, chH, 4);
+        ctx.fill();
+        ctx.stroke();
+        if (!ch.opened) {
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(cx - 2.5, cy - 3, 5, 6);
         }
       }
 
-      if (d.shrine) {
-        drawList.push({ depth: d.shrine.y + 0.58, kind: 'shrine', x: d.shrine.x, y: d.shrine.y });
-      }
-
-      for (const b of cd.boulders) {
-        drawList.push({ depth: b.visY + 0.60, kind: 'boulder', boulder: b });
-      }
-
-      for (const bl of cd.blobs) {
-        drawList.push({ depth: bl.visY + 0.66, kind: 'blob', blob: bl });
-      }
-
-      for (const bat of cd.bats) {
-        drawList.push({ depth: bat.y + 0.72, kind: 'bat', bat });
-      }
-
-      drawList.push({ depth: cd.visY + 0.64, kind: 'player' });
-
+      // Depth-sorted dynamic entities (boulders, blobs, bats, player)
+      const drawList = [];
+      for (const b of cd.boulders) drawList.push({ depth: b.visY + 0.5, kind: 'boulder', boulder: b });
+      for (const bl of cd.blobs) drawList.push({ depth: bl.visY + 0.55, kind: 'blob', blob: bl });
+      for (const bat of cd.bats) drawList.push({ depth: bat.y + 0.65, kind: 'bat', bat });
+      drawList.push({ depth: cd.visY + 0.58, kind: 'player' });
       drawList.sort((a, b) => a.depth - b.depth);
 
       const unitRenderer = canvas._caveRenderer || (canvas._caveRenderer = new RENDERER.BoardRenderer(canvas));
       unitRenderer.time = t;
 
       for (const item of drawList) {
-        if (item.kind === 'wall') {
-          const isOuter = item.x === 0 || item.y === 0 || item.x === cols - 1 || item.y === rows - 1;
-          const vary = ((item.x * 17 + item.y * 31) % 3) * 0.025;
-          drawPerspBlock(
-            item.x,
-            item.y,
-            0.56 + vary,
-            isOuter ? '#121324' : '#17192f',
-            isOuter ? '#232645' : '#2a2d50',
-            isOuter ? '#1a1c36' : '#20223e',
-            isOuter ? '#475073' : '#58628a',
-            null
-          );
-        } else if (item.kind === 'gate') {
-          const isHadesGate = item.gate.kind === 'hades' || item.gate.kind === 'vault';
-          const accent = isHadesGate ? '#c084fc' : '#22d3ee';
-          drawPerspBlock(
-            item.x,
-            item.y,
-            0.54,
-            isHadesGate ? '#2e1065' : '#083344',
-            isHadesGate ? '#581c87' : '#155e75',
-            isHadesGate ? '#3b0764' : '#0e3a4d',
-            accent,
-            (t0, t1, t2, t3) => {
-              const cxGate = (t0.x + t2.x) * 0.5;
-              const cyGate = (t0.y + t2.y) * 0.5;
-              const gw = (t2.x - t3.x);
-              ctx.font = `800 ${Math.max(10, Math.round(gw * 0.42))}px Inter, sans-serif`;
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillStyle = accent;
-              ctx.fillText(isHadesGate ? '💀' : '⛓️', cxGate, cyGate);
-              ctx.textBaseline = 'alphabetic';
-            }
-          );
-        } else if (item.kind === 'shrine') {
-          const pc = persp(item.x + 0.5, item.y + 0.62, 0);
-          const localW = tileW0 * pc.s;
-          const pulse = cd.hadesDefeated ? 0.14 : (0.42 + Math.sin(t * 3.2) * 0.22);
-          if (!cd.hadesDefeated) {
-            const sg = ctx.createRadialGradient(pc.x, pc.y - localW * 0.35, 2, pc.x, pc.y - localW * 0.35, localW * 0.85);
-            sg.addColorStop(0, `rgba(192, 132, 252, ${pulse.toFixed(2)})`);
-            sg.addColorStop(1, 'rgba(88, 28, 135, 0)');
-            ctx.fillStyle = sg;
-            ctx.beginPath();
-            ctx.arc(pc.x, pc.y - localW * 0.35, localW * 0.85, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          // Ground shadow
-          ctx.fillStyle = 'rgba(0,0,0,0.52)';
-          ctx.beginPath();
-          ctx.ellipse(pc.x, pc.y + localW * 0.08, localW * 0.34, localW * 0.16, 0, 0, Math.PI * 2);
-          ctx.fill();
-          // Glowing purple pointed Stygian Arch/Stele (matches Option B purple shard)
-          const obH = localW * 0.92;
-          const obW = localW * 0.24;
-          ctx.fillStyle = '#130b24';
-          ctx.strokeStyle = cd.hadesDefeated ? '#64748b' : '#c084fc';
-          ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.moveTo(pc.x, pc.y - obH);
-          ctx.lineTo(pc.x + obW, pc.y - obH * 0.62);
-          ctx.lineTo(pc.x + obW * 1.15, pc.y + localW * 0.06);
-          ctx.lineTo(pc.x, pc.y + localW * 0.12);
-          ctx.lineTo(pc.x - obW * 1.15, pc.y + localW * 0.06);
-          ctx.lineTo(pc.x - obW, pc.y - obH * 0.62);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          if (!cd.hadesDefeated) {
-            ctx.strokeStyle = `rgba(232, 121, 249, ${(0.65 + Math.sin(t * 5) * 0.3).toFixed(2)})`;
-            ctx.lineWidth = 1.8;
-            ctx.beginPath();
-            ctx.moveTo(pc.x, pc.y - obH * 0.78);
-            ctx.lineTo(pc.x - obW * 0.26, pc.y - obH * 0.38);
-            ctx.lineTo(pc.x + obW * 0.22, pc.y - obH * 0.10);
-            ctx.stroke();
-            const wispY = pc.y - obH * 0.85 - ((t * 14) % 16);
-            ctx.fillStyle = 'rgba(233, 213, 255, 0.82)';
-            ctx.beginPath();
-            ctx.arc(pc.x + Math.sin(t * 4) * 3.5, wispY, 2.2, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        } else if (item.kind === 'boulder') {
+        if (item.kind === 'boulder') {
           const b = item.boulder;
-          const pc = persp(b.visX + 0.5, b.visY + 0.58, 0);
-          const localW = tileW0 * pc.s;
-          const onPlate = (d.plates || []).find((pl) => pl.x === b.x && pl.y === b.y);
-          const onHadesPlate = onPlate && (onPlate.kind === 'hades' || onPlate.kind === 'vault');
-          const rad = localW * 0.32;
-          ctx.fillStyle = 'rgba(0,0,0,0.48)';
+          if (!cd.explored.has(`${Math.round(b.x)},${Math.round(b.y)}`)) continue;
+          const cx = originX + (b.visX + 0.5) * tileSize;
+          const cy = originY + (b.visY + 0.55) * tileSize;
+          const onPlate = (d.plates || []).some((pl) => pl.x === b.x && pl.y === b.y);
+          const rad = tileSize * 0.30;
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
           ctx.beginPath();
-          ctx.ellipse(pc.x, pc.y + rad * 0.22, rad * 1.12, rad * 0.45, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx, cy + rad * 0.45, rad * 1.05, rad * 0.42, 0, 0, Math.PI * 2);
           ctx.fill();
-          const bg = ctx.createRadialGradient(pc.x - rad * 0.35, pc.y - rad * 0.72, rad * 0.14, pc.x, pc.y - rad * 0.32, rad * 1.15);
-          bg.addColorStop(0, onPlate ? (onHadesPlate ? '#f3e8ff' : '#cffafe') : '#e7e5e4');
-          bg.addColorStop(0.55, '#78716c');
+          const bg = ctx.createRadialGradient(cx - rad * 0.3, cy - rad * 0.35, rad * 0.12, cx, cy, rad * 1.1);
+          bg.addColorStop(0, onPlate ? '#cffafe' : '#a8a29e');
+          bg.addColorStop(0.6, '#57534e');
           bg.addColorStop(1, '#292524');
           ctx.fillStyle = bg;
           ctx.beginPath();
-          ctx.arc(pc.x, pc.y - rad * 0.36, rad, 0, Math.PI * 2);
+          ctx.arc(cx, cy - rad * 0.12, rad, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = onPlate ? (onHadesPlate ? '#c084fc' : '#22d3ee') : '#1c1917';
-          ctx.lineWidth = onPlate ? 2.4 : 1.5;
+          ctx.strokeStyle = onPlate ? '#22d3ee' : '#1c1917';
+          ctx.lineWidth = onPlate ? 2.2 : 1.4;
           ctx.stroke();
+          // Moss cap
+          ctx.fillStyle = 'rgba(74, 222, 128, 0.45)';
+          ctx.beginPath();
+          ctx.ellipse(cx - rad * 0.2, cy - rad * 0.65, rad * 0.45, rad * 0.22, -0.2, 0, Math.PI * 2);
+          ctx.fill();
         } else if (item.kind === 'blob') {
           const bl = item.blob;
-          const pc = persp(bl.visX + 0.5, bl.visY + 0.58, 0);
-          const localW = tileW0 * pc.s;
-          const airLift = bl.jumpZ * localW * 0.85;
-          const rad = localW * 0.27;
+          if (!cd.explored.has(`${Math.round(bl.visX)},${Math.round(bl.visY)}`)) continue;
+          const cx = originX + (bl.visX + 0.5) * tileSize;
+          const cy = originY + (bl.visY + 0.55) * tileSize;
+          const airLift = bl.jumpZ * tileSize * 0.78;
+          const rad = tileSize * 0.26;
           let sx = 1 + Math.sin(t * 7 + bl.homeX) * 0.07;
           let sy = 1 - Math.sin(t * 7 + bl.homeX) * 0.07;
-          if (bl.state === 'windup') { sx = 1.32; sy = 0.64; }
-          else if (bl.state === 'jump') { sx = 0.82 + (1 - bl.jumpZ) * 0.15; sy = 1.26 - (1 - bl.jumpZ) * 0.15; }
-          else if (bl.splash > 0) { sx = 1 + bl.splash * 0.32; sy = 1 - bl.splash * 0.25; }
+          if (bl.state === 'windup') { sx = 1.3; sy = 0.65; }
+          else if (bl.state === 'jump') { sx = 0.85; sy = 1.2; }
 
-          const shScale = Math.max(0.45, 1 - bl.jumpZ * 0.45);
-          ctx.fillStyle = 'rgba(0,0,0,0.48)';
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
           ctx.beginPath();
-          ctx.ellipse(pc.x, pc.y + rad * 0.18, rad * 1.15 * shScale, rad * 0.42 * shScale, 0, 0, Math.PI * 2);
-          ctx.fill();
-
-          const fg = ctx.createRadialGradient(pc.x, pc.y - airLift * 0.2, 2, pc.x, pc.y, localW * 0.45);
-          fg.addColorStop(0, 'rgba(249, 115, 22, 0.52)');
-          fg.addColorStop(1, 'rgba(239, 68, 68, 0)');
-          ctx.fillStyle = fg;
-          ctx.beginPath();
-          ctx.ellipse(pc.x, pc.y, localW * 0.45, localW * 0.28, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx, cy + rad * 0.25, rad * 1.1, rad * 0.42, 0, 0, Math.PI * 2);
           ctx.fill();
 
           ctx.save();
-          ctx.translate(pc.x, pc.y - airLift - rad * 0.35 * sy);
+          ctx.translate(cx, cy - airLift - rad * 0.2 * sy);
           ctx.scale(sx, sy);
           const mg = ctx.createRadialGradient(-rad * 0.25, -rad * 0.35, rad * 0.1, 0, 0, rad * 1.15);
-          mg.addColorStop(0, bl.state === 'windup' ? '#ffffff' : '#fef08a');
-          mg.addColorStop(0.45, '#f97316');
-          mg.addColorStop(0.85, '#dc2626');
-          mg.addColorStop(1, '#7f1d1d');
+          mg.addColorStop(0, '#fef08a');
+          mg.addColorStop(0.5, '#f97316');
+          mg.addColorStop(1, '#9a3412');
           ctx.fillStyle = mg;
           ctx.beginPath();
-          ctx.moveTo(-rad, rad * 0.35);
-          ctx.quadraticCurveTo(-rad * 1.05, -rad * 0.78, 0, -rad * 0.95);
-          ctx.quadraticCurveTo(rad * 1.05, -rad * 0.78, rad, rad * 0.35);
-          ctx.quadraticCurveTo(0, rad * 0.78, -rad, rad * 0.35);
-          ctx.closePath();
+          ctx.roundRect(-rad, -rad * 0.8, rad * 2, rad * 1.5, rad * 0.6);
           ctx.fill();
           ctx.strokeStyle = '#fde047';
           ctx.lineWidth = 1.4;
           ctx.stroke();
-
           ctx.fillStyle = '#fffbeb';
           ctx.beginPath();
-          ctx.arc(-rad * 0.3, -rad * 0.12, Math.max(1.6, rad * 0.16), 0, Math.PI * 2);
-          ctx.arc(rad * 0.3, -rad * 0.12, Math.max(1.6, rad * 0.16), 0, Math.PI * 2);
+          ctx.arc(-rad * 0.3, -rad * 0.1, 2.2, 0, Math.PI * 2);
+          ctx.arc(rad * 0.3, -rad * 0.1, 2.2, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         } else if (item.kind === 'bat') {
           const bat = item.bat;
-          const pc = persp(bat.x + 0.5, bat.y + 0.55, 0);
-          const localW = tileW0 * pc.s;
-          const flyH = localW * 0.46 + Math.sin(t * 9 + bat.min) * 4;
-          const flap = Math.sin(t * 18 + bat.min * 2) * (localW * 0.14);
-          ctx.fillStyle = 'rgba(0,0,0,0.42)';
-          ctx.beginPath();
-          ctx.ellipse(pc.x, pc.y + localW * 0.08, localW * 0.18, localW * 0.08, 0, 0, Math.PI * 2);
-          ctx.fill();
-          const bx = pc.x;
-          const by = pc.y - flyH;
-          const ws = Math.max(11, localW * 0.26);
+          if (!cd.explored.has(`${Math.round(bat.x)},${Math.round(bat.y)}`)) continue;
+          const bx = originX + (bat.x + 0.5) * tileSize;
+          const by = originY + (bat.y + 0.5) * tileSize - tileSize * 0.35 + Math.sin(t * 9 + bat.min) * 4;
+          const flap = Math.sin(t * 18 + bat.min * 2) * (tileSize * 0.13);
+          const ws = Math.max(10, tileSize * 0.24);
           ctx.fillStyle = '#1e1b2e';
           ctx.strokeStyle = '#a855f7';
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 1.4;
           ctx.beginPath();
           ctx.moveTo(bx, by);
-          ctx.quadraticCurveTo(bx - ws * 0.6, by - ws * 0.55 + flap, bx - ws, by + 2 + flap * 0.5);
+          ctx.quadraticCurveTo(bx - ws * 0.6, by - ws * 0.5 + flap, bx - ws, by + 2 + flap * 0.5);
           ctx.lineTo(bx - ws * 0.35, by + 5);
           ctx.lineTo(bx, by + 3);
           ctx.lineTo(bx + ws * 0.35, by + 5);
           ctx.lineTo(bx + ws, by + 2 + flap * 0.5);
-          ctx.quadraticCurveTo(bx + ws * 0.6, by - ws * 0.55 + flap, bx, by);
+          ctx.quadraticCurveTo(bx + ws * 0.6, by - ws * 0.5 + flap, bx, by);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = '#f43f5e';
-          ctx.beginPath();
-          ctx.arc(bx - 3, by - 1, 1.8, 0, Math.PI * 2);
-          ctx.arc(bx + 3, by - 1, 1.8, 0, Math.PI * 2);
-          ctx.fill();
         } else if (item.kind === 'player') {
-          const pc = persp(cd.visX + 0.5, cd.visY + 0.58, 0);
-          const localW = tileW0 * pc.s;
-          // Golden ground highlight ring under player
+          const ux = originX + (cd.visX + 0.5) * tileSize;
+          const uy = originY + (cd.visY + 0.58) * tileSize;
           ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
-          ctx.lineWidth = 2.4;
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
-          ctx.ellipse(pc.x, pc.y + localW * 0.04, localW * 0.34, localW * 0.21, 0, 0, Math.PI * 2);
+          ctx.ellipse(ux, uy + tileSize * 0.04, tileSize * 0.34, tileSize * 0.20, 0, 0, Math.PI * 2);
           ctx.stroke();
 
           const blinkHide = cd.invulnTimer > 0 && Math.floor(t * 16) % 2 === 0;
           if (!blinkHide) {
-            const spriteScale = Math.max(0.62, Math.min(1.22, localW / 46));
+            const spriteScale = Math.max(0.65, Math.min(1.18, tileSize / 48));
             unitRenderer.zoom = spriteScale;
-            const ux = pc.x;
-            const uy = pc.y + localW * 0.06;
             if (cd.classId === 'vanguard') unitRenderer.drawVanguard3D(ctx, ux, uy, spriteScale, cd.faction);
             else if (cd.classId === 'elite_vanguard') unitRenderer.drawEliteVanguard3D(ctx, ux, uy, spriteScale, cd.faction);
             else if (cd.classId === 'shieldwall') unitRenderer.drawShieldwall3D(ctx, ux, uy, spriteScale, cd.faction);
@@ -11578,42 +11645,65 @@
         }
       }
 
-      // ==================== PASS 3: WARM TORCHLIGHT BLOOM & FLOATING CALLOUTS ====================
-      const playerPt = persp(cd.visX + 0.5, cd.visY + 0.55, 0);
-      const torch = ctx.createRadialGradient(playerPt.x, playerPt.y - tileW0 * 0.2, tileW0 * 0.2, playerPt.x, playerPt.y - tileW0 * 0.2, tileW0 * 2.8 * flicker);
-      torch.addColorStop(0, 'rgba(251, 191, 36, 0.16)');
+      // Warm torchlight bloom around player
+      const pScreenX = originX + (cd.visX + 0.5) * tileSize;
+      const pScreenY = originY + (cd.visY + 0.5) * tileSize;
+      const torch = ctx.createRadialGradient(pScreenX, pScreenY, tileSize * 0.3, pScreenX, pScreenY, tileSize * 4.2 * flicker);
+      torch.addColorStop(0, 'rgba(251, 191, 36, 0.14)');
       torch.addColorStop(1, 'rgba(251, 191, 36, 0)');
       ctx.fillStyle = torch;
       ctx.fillRect(0, 0, cssW, cssH);
 
-      // Subtle violet hint glint if Obsidian Stele is nearby
-      if (d.shrine && !cd.hadesDefeated) {
-        const sDist = Math.hypot(d.shrine.x - cd.visX, d.shrine.y - cd.visY);
-        if (sDist <= 5.5) {
-          const sp = persp(d.shrine.x + 0.5, d.shrine.y + 0.5, 0.2);
-          const wisp = 0.28 + Math.sin(t * 3.5) * 0.14;
-          const sg = ctx.createRadialGradient(sp.x, sp.y, 2, sp.x, sp.y, tileW0 * 0.75);
-          sg.addColorStop(0, `rgba(192, 132, 252, ${wisp.toFixed(2)})`);
-          sg.addColorStop(1, 'rgba(147, 51, 234, 0)');
-          ctx.fillStyle = sg;
-          ctx.beginPath();
-          ctx.arc(sp.x, sp.y, tileW0 * 0.75, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // Floating puzzle/combat callouts
-      ctx.font = `800 ${Math.max(12, Math.round(tileW0 * 0.28))}px Inter, sans-serif`;
+      // Floating callouts
+      ctx.font = `800 ${Math.max(12, Math.round(tileSize * 0.26))}px Inter, sans-serif`;
       ctx.textAlign = 'center';
       for (const f of cd.floatingTexts) {
-        const fp = persp(f.x + 0.5, f.y + 0.35, 0.35);
+        const fx = originX + (f.x + 0.5) * tileSize;
+        const fy = originY + (f.y + 0.25) * tileSize;
         ctx.globalAlpha = Math.max(0, Math.min(1, f.life));
         ctx.fillStyle = '#000000';
-        ctx.fillText(f.text, fp.x + 1.5, fp.y - f.lift + 1.5);
+        ctx.fillText(f.text, fx + 1.5, fy - f.lift + 1.5);
         ctx.fillStyle = f.color;
-        ctx.fillText(f.text, fp.x, fp.y - f.lift);
+        ctx.fillText(f.text, fx, fy - f.lift);
       }
       ctx.globalAlpha = 1;
+
+      // Compact explored-maze minimap in bottom-left corner so navigating the 29x19 labyrinth is intuitive
+      const mmCell = 5;
+      const mmPad = 8;
+      const mmX = 14;
+      const mmY = cssH - (rows * mmCell + mmPad * 2 + 14);
+      ctx.fillStyle = 'rgba(5, 8, 17, 0.82)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(mmX, mmY, cols * mmCell + mmPad * 2, rows * mmCell + mmPad * 2, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      for (let my = 0; my < rows; my++) {
+        for (let mx = 0; mx < cols; mx++) {
+          if (!cd.explored.has(`${mx},${my}`)) continue;
+          const mc = d.grid[my][mx];
+          if (mc === 'wall') continue;
+          ctx.fillStyle = mc === 'water' ? '#0e7490' : isWalkableCell(mc) ? '#475569' : '#1e293b';
+          ctx.fillRect(mmX + mmPad + mx * mmCell, mmY + mmPad + my * mmCell, mmCell - 0.5, mmCell - 0.5);
+        }
+      }
+      if (cd.explored.has(`${d.portalA.x},${d.portalA.y}`)) {
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(mmX + mmPad + d.portalA.x * mmCell, mmY + mmPad + d.portalA.y * mmCell, mmCell, mmCell);
+      }
+      if (cd.explored.has(`${d.portalB.x},${d.portalB.y}`)) {
+        ctx.fillStyle = '#34d399';
+        ctx.fillRect(mmX + mmPad + d.portalB.x * mmCell, mmY + mmPad + d.portalB.y * mmCell, mmCell, mmCell);
+      }
+      if (d.shrine && cd.explored.has(`${d.shrine.x},${d.shrine.y}`)) {
+        ctx.fillStyle = '#a855f7';
+        ctx.fillRect(mmX + mmPad + d.shrine.x * mmCell, mmY + mmPad + d.shrine.y * mmCell, mmCell, mmCell);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(mmX + mmPad + cd.px * mmCell, mmY + mmPad + cd.py * mmCell, mmCell, mmCell);
 
       if (cd.damageFlash > 0) {
         ctx.fillStyle = `rgba(220, 38, 38, ${(cd.damageFlash * 0.85).toFixed(2)})`;
