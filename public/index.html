@@ -758,49 +758,51 @@
   <!-- MOUNTAIN GOLD CAVE OVERVIEW & D6 MINING MODAL -->
   <div id="cave-modal" class="modal-backdrop hidden">
     <div id="cave-card" class="modal-card encounter-card cave-card">
-      <div class="cave-stage">
-        <div id="cave-badge" class="encounter-badge">⛏️ MOUNTAIN GOLD CAVE</div>
-        <div class="cave-art popup-art-frame" aria-hidden="true">
-          <img class="popup-hero-img" src="assets/encounters/gold_cave.jpg" alt="Mountain Gold Cave" />
-          <div class="popup-art-vignette"></div>
-        </div>
-        <h2 id="cave-title">Gold Cave</h2>
-        <p id="cave-sub" class="encounter-flavor">Rich mountain gold veins gleam inside the cavern!</p>
-      </div>
-
-      <div class="encounter-body cave-body">
-        <!-- Overview box (always shown when inspecting or entering) -->
-        <div id="cave-overview-box" class="cave-overview-box">
-          <strong>How Gold Caves Work:</strong>
-          <ul>
-            <li>Choose how many turns (<strong>1–6</strong>) to mine inside.</li>
-            <li>Roll a <strong>D6 (1–6 Gold)</strong> on every turn you spend inside.</li>
-            <li><strong>Locked In:</strong> You cannot leave the mine early until all chosen turns finish.</li>
-            <li><strong>2+ Turns Bonus:</strong> <strong>15% chance</strong> upon leaving for <strong>+5 Bonus Gold ("Gold prices are up!")</strong>.</li>
-            <li><strong>Open Access:</strong> Any faction's standard platoons can enter even if others are already mining inside <em>(Kings &amp; Supreme Generals cannot work in the mines)</em>.</li>
-          </ul>
+      <div class="cave-main-split">
+        <div class="cave-stage">
+          <div id="cave-badge" class="encounter-badge">⛏️ MOUNTAIN GOLD CAVE</div>
+          <div class="cave-art popup-art-frame" aria-hidden="true">
+            <img class="popup-hero-img" src="assets/encounters/gold_cave.jpg" alt="Mountain Gold Cave" />
+            <div class="popup-art-vignette"></div>
+          </div>
+          <h2 id="cave-title">Gold Cave</h2>
+          <p id="cave-sub" class="encounter-flavor">Rich mountain gold veins gleam inside the cavern!</p>
         </div>
 
-        <div id="cave-miners-box" class="cave-miners-box hidden"></div>
+        <div class="encounter-body cave-body">
+          <!-- Overview box (always shown when inspecting or entering) -->
+          <div id="cave-overview-box" class="cave-overview-box">
+            <strong>How Gold Caves Work:</strong>
+            <ul>
+              <li>Choose how many turns (<strong>1–6</strong>) to mine inside.</li>
+              <li>Roll a <strong>D6 (1–6 Gold)</strong> on every turn you spend inside.</li>
+              <li><strong>Locked In:</strong> You cannot leave the mine early until all chosen turns finish.</li>
+              <li><strong>2+ Turns Bonus:</strong> <strong>15% chance</strong> upon leaving for <strong>+5 Bonus Gold ("Gold prices are up!")</strong>.</li>
+              <li><strong>Open Access:</strong> Any faction's standard platoons can enter even if others are already mining inside <em>(Kings &amp; Supreme Generals cannot work in the mines)</em>.</li>
+            </ul>
+          </div>
 
-        <!-- Entry Mode: Turn Picker -->
-        <div id="cave-entry-zone" class="hidden">
-          <div id="cave-unit-banner" class="encounter-matchup"></div>
-          <div class="cave-turns-label">Choose Mining Duration (Locked In)</div>
-          <div id="cave-turns-grid" class="cave-turns-grid"></div>
+          <div id="cave-miners-box" class="cave-miners-box hidden"></div>
+
+          <!-- Entry Mode: Turn Picker -->
+          <div id="cave-entry-zone" class="hidden">
+            <div id="cave-unit-banner" class="encounter-matchup"></div>
+            <div class="cave-turns-label">Choose Mining Duration (Locked In)</div>
+            <div id="cave-turns-grid" class="cave-turns-grid"></div>
+          </div>
+
+          <!-- Roll Mode: Interactive D6 Die -->
+          <div id="cave-roll-zone" class="d20-zone hidden">
+            <div id="cave-roll-unit" class="encounter-matchup" style="width:100%; margin-bottom:6px;"></div>
+            <button id="btn-roll-d6" class="d6-button" type="button" title="Roll D6 for Gold!">
+              <span id="d6-number" class="d6-number">D6</span>
+              <span class="d6-sub">ROLL GOLD</span>
+            </button>
+            <div id="cave-roll-prompt" class="encounter-prompt">Click the D6 die to mine Gold this turn!</div>
+          </div>
+
+          <div id="cave-result" class="encounter-result hidden"></div>
         </div>
-
-        <!-- Roll Mode: Interactive D6 Die -->
-        <div id="cave-roll-zone" class="d20-zone hidden">
-          <div id="cave-roll-unit" class="encounter-matchup" style="width:100%; margin-bottom:6px;"></div>
-          <button id="btn-roll-d6" class="d6-button" type="button" title="Roll D6 for Gold!">
-            <span id="d6-number" class="d6-number">D6</span>
-            <span class="d6-sub">ROLL GOLD</span>
-          </button>
-          <div id="cave-roll-prompt" class="encounter-prompt">Click the D6 die to mine Gold this turn!</div>
-        </div>
-
-        <div id="cave-result" class="encounter-result hidden"></div>
       </div>
 
       <div class="modal-foot" style="justify-content:center; gap:10px;">

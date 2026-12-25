@@ -3062,21 +3062,38 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
   100% { opacity: 0; transform: translate(-50%, -54%) scale(1.06); }
 }
 
-/* ===== Mountain Gold Cave Overview & D6 Mining Modal ===== */
+/* ===== Mountain Gold Cave Overview & D6 Mining Modal (Wide Landscape + Pinned Footer) ===== */
 .cave-card {
-  max-width: 520px;
+  width: min(94vw, 960px);
+  max-width: 960px !important;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border-color: rgba(218, 174, 84, 0.72);
 }
 
+.cave-main-split {
+  display: grid;
+  grid-template-columns: minmax(300px, 43%) 1fr;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .cave-stage {
-  padding: 18px 20px 14px;
+  padding: 18px 20px 16px;
   text-align: center;
-  background: radial-gradient(circle at 50% 35%, rgba(180, 118, 28, 0.36), #171311 76%);
-  border-bottom: 1px solid rgba(218, 174, 84, 0.28);
+  background: radial-gradient(circle at 50% 35%, rgba(180, 118, 28, 0.36), #171311 78%);
+  border-right: 1px solid rgba(218, 174, 84, 0.26);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .cave-stage h2 {
-  margin: 0;
+  margin: 4px 0 2px;
   font-family: Georgia, 'Palatino Linotype', serif;
   font-size: 22px;
   color: #fef3c7;
@@ -3085,12 +3102,33 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
 .cave-art {
   display: flex;
   justify-content: center;
-  margin: 2px 0 4px;
+  margin: 4px 0 8px;
   filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.55));
 }
 
 .cave-body {
   text-align: left;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.cave-card .modal-foot {
+  flex: 0 0 auto;
+  border-top: 1px solid rgba(218, 174, 84, 0.26);
+  background: rgba(16, 20, 29, 0.96);
+  padding: 12px 18px;
+}
+
+@media (max-width: 760px) {
+  .cave-main-split {
+    grid-template-columns: 1fr;
+  }
+  .cave-stage {
+    border-right: none;
+    border-bottom: 1px solid rgba(218, 174, 84, 0.26);
+  }
 }
 
 .cave-overview-box {
@@ -5232,8 +5270,8 @@ table.vl-ledger-table tbody tr.is-human-eliminated td:last-child { border-right-
 }
 
 .cave-art.popup-art-frame {
-  max-width: 560px;
-  margin: 6px auto 10px;
+  max-width: 390px;
+  margin: 6px auto 8px;
 }
 
 .sup-scene,
