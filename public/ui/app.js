@@ -955,6 +955,7 @@
 
     openSetupModal() {
       this._lastOutcomeCutsceneKey = null;
+      this._lastAutoGeneralKey = null;
       this.closeOutcomeCutscene(true);
       this.isOnlineMatch = false;
       this.onlineMyPlayerId = null;
@@ -3843,8 +3844,60 @@
       return true;
     },
 
+    maybeAutoOpenGeneralModal() {
+      if (!this.state || this.state.winnerId || this.state.setupPhase) return false;
+      if (this.ui.spectatorMode || this.recap.active || this.ui.passCurtainFor) return false;
+      if (!this.isMyTurnToControl()) return false;
+      const curr = ENGINE.getCurrentPlayer(this.state);
+      if (!curr || curr.isBot) return false;
+
+      // Wait until any pending cave unit replays / active caves / trials / cutscenes are done!
+      if (this.state.units.some((u) => u.hp > 0 && u.ownerId === curr.id && u.caveRetryPending)) return false;
+      if (this.caveDungeonState && this.caveDungeonState.active) return false;
+      if (this.boulderDodgeState && this.boulderDodgeState.active) return false;
+      if (this.bossTrialState && this.bossTrialState.active) return false;
+      if (
+        this.cutsceneActive ||
+        this.capitalCutsceneActive ||
+        this.kingCutsceneActive ||
+        this.supernaturalActive ||
+        this.hordeModalActive ||
+        this.generalDeathActive
+      ) return false;
+
+      // Never pop over another open modal (enlist, cave roll, encounter, diplomacy, setup, victory, etc.)
+      const blockingIds = [
+        'general-modal',
+        'enlist-modal',
+        'cave-modal',
+        'cave-dungeon-modal',
+        'boulder-dodge-modal',
+        'boss-trial-modal',
+        'encounter-modal',
+        'diplomacy-modal',
+        'horde-modal',
+        'setup-modal',
+        'victory-modal',
+        'outcome-cutscene-modal',
+        'win-conditions-modal',
+      ];
+      for (const mid of blockingIds) {
+        const el = document.getElementById(mid);
+        if (el && !el.classList.contains('hidden')) return false;
+      }
+
+      if (!ENGINE.canCraftGeneral || !ENGINE.canCraftGeneral(this.state, curr.id)) return false;
+
+      const autoKey = `${this.state.turn}_${curr.id}`;
+      if (this._lastAutoGeneralKey === autoKey) return false;
+      this._lastAutoGeneralKey = autoKey;
+      this.openGeneralModal();
+      return true;
+    },
+
     checkPendingEncounters() {
       if (this.checkPendingCaveRetries()) return true;
+      if (this.maybeAutoOpenGeneralModal()) return true;
       if (!this.supernaturalActive && !this.hordeModalActive && this.checkPendingGeneralDeaths(() => {
         if (this.state && !this.state.winnerId) this.checkPendingEncounters();
       })) return true;
@@ -6375,6 +6428,9 @@
         this.selectUnit(res.unit);
         await this.afterPlayerAction();
         this.showToast(`👑 Supreme General "${res.unit.name}" has taken command!`, 'success');
+        if (this.state && !this.state.winnerId) {
+          this.checkPendingEncounters();
+        }
       };
 
       modal.classList.remove('hidden');
@@ -6779,24 +6835,8 @@
         genBtn.classList.remove('glow-gold');
       }
 
-      const enlistModalHidden = document.getElementById('enlist-modal')?.classList.contains('hidden');
-      if (
-        canAct &&
-        !this.recap.active &&
-        !this.ui.passCurtainFor &&
-        !this.cutsceneActive &&
-        !this.supernaturalActive &&
-        !this.hordeModalActive &&
-        enlistModalHidden !== false &&
-        ENGINE.canCraftGeneral &&
-        ENGINE.canCraftGeneral(this.state, viewer.id)
-      ) {
-        const noticeKey = `${this.state.turn}_${viewer.id}`;
-        if (this._lastPromoteGeneralNoticeKey !== noticeKey) {
-          this._lastPromoteGeneralNoticeKey = noticeKey;
-          this.showPromoteGeneralNotice(viewer.id);
-        }
-      }
+      // Auto-open Craft Supreme General modal whenever eligible on your turn (after any cave retries & modals)
+      this.maybeAutoOpenGeneralModal();
 
       // Online room pill
       const roomPill = document.getElementById('hud-room-pill');
@@ -8821,8 +8861,12 @@
 
       document.querySelectorAll('.modal-close').forEach((btn) => {
         btn.onclick = () => {
-          btn.closest('.modal-backdrop').classList.add('hidden');
+          const backdrop = btn.closest('.modal-backdrop');
+          if (backdrop) backdrop.classList.add('hidden');
           if (this.state) this.updateAllHUD();
+          if (backdrop && backdrop.id === 'general-modal' && this.state && !this.state.winnerId) {
+            this.checkPendingEncounters();
+          }
         };
       });
 
