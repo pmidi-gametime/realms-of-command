@@ -208,6 +208,23 @@ const server = http.createServer(async (req, res) => {
         const body = await readJsonBody(req);
         if (!body.state) return sendJson(res, 400, { error: 'Missing game state' });
         const senderClientId = body.clientId ? String(body.clientId) : null;
+        const existing = readRoom(code);
+        if (existing && existing.state) {
+          // Never let a stale push revert a human seat takeover back into a Bot
+          const existingSeats = existing.seats || {};
+          const prevById = new Map((existing.state.players || []).map((p) => [p.id, p]));
+          if (Array.isArray(body.state.players)) {
+            for (const p of body.state.players) {
+              const prevP = prevById.get(p.id);
+              if (p.isBot && prevP && !prevP.isBot && existingSeats[p.id] && existingSeats[p.id].clientId) {
+                p.isBot = false;
+              }
+            }
+          }
+          if (existing.state.humanCaveMazeDone && !body.state.humanCaveMazeDone) {
+            body.state.humanCaveMazeDone = true;
+          }
+        }
         const record = writeRoom(code, body.state);
         broadcastRoom(code, record, senderClientId);
         return sendJson(res, 200, { ok: true, version: record.version, updatedAt: record.updatedAt, presence: getRoomPresence(code, record) });

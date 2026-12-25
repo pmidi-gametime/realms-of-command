@@ -891,6 +891,20 @@
     return { x: cx, y: cy };
   }
 
+  function getActiveHumanCount(state) {
+    if (!state || !Array.isArray(state.players)) return 0;
+    return state.players.filter((p) => p && !p.isBot && !p.eliminated).length;
+  }
+
+  function shouldUseCaveClimb(state) {
+    if (!state) return false;
+    // Multiple human players: ALWAYS use Cave Climb (Avalanche Pass) to keep turns brisk
+    if (getActiveHumanCount(state) >= 2) return true;
+    // Solo human player: 1st cave passage is the Cave Maze; 2nd+ passages are always Cave Climb
+    // (regardless of whether Hades was fought or defeated in the 1st passage)
+    return Boolean(state.humanCaveMazeDone);
+  }
+
   function enterUnderworld(state, unitId) {
     const unit = getUnit(state, unitId);
     if (!unit) return { ok: false, error: 'Unit not found' };
@@ -907,7 +921,7 @@
     const uw = state.underworlds && state.underworlds[tile.tunnelRangeId];
     if (!uw) return { ok: false, error: 'Mountain Cave cavern not found' };
 
-    const boulderDodge = Boolean(uw.dungeon && uw.dungeon.hadesDefeated && uw.dungeon.gatesSolved);
+    const boulderDodge = shouldUseCaveClimb(state);
     const entryPortal = tile.tunnelSide === 'B' ? uw.portalB : uw.portalA;
     const dest = findOpenTileNear(state, entryPortal.x, entryPortal.y, uw.id);
     unit.worldId = uw.id;
@@ -1085,6 +1099,10 @@
     }
 
     // EXITED PORTAL A OR B: End unit's turn now; pops out onto the Overworld at the start of next turn!
+    // Once a human completes their 1st cave passage (regardless of Hades), all subsequent passages use Cave Climb.
+    if (player && !player.isBot) {
+      state.humanCaveMazeDone = true;
+    }
     const exitSide = cfg.exitSide === 'B' ? 'B' : 'A';
     const exitEntrance = exitSide === 'B' ? uw.entranceB : uw.entranceA;
     const exitPortal = exitSide === 'B' ? uw.portalB : uw.portalA;
@@ -4753,6 +4771,7 @@
       supernaturalSeq: 0,
       hordeSeq: 0,
       caveRollSeq: 0,
+      humanCaveMazeDone: false,
       truceSeq: 0,
       truces: [],
       truceProposals: [],
@@ -5277,6 +5296,8 @@
     canEmbarkShip,
     embarkShip,
     getReachableTiles,
+    getActiveHumanCount,
+    shouldUseCaveClimb,
     enterUnderworld,
     abortCavePassage,
     canExitUnderworld,

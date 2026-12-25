@@ -1253,8 +1253,19 @@
         if (payload && typeof payload.version === 'number') {
           this.network.lastVersion = Math.max(this.network.lastVersion || 0, payload.version);
         }
+        const localHumanMask = (this.state && this.state.players ? this.state.players : []).map((p) => (p.isBot ? 'B' : 'H')).join('');
+        const remoteHumanMask = (newState.players || []).map((p) => (p.isBot ? 'B' : 'H')).join('');
+        // Always mirror any bot->human seat takeover immediately even if mid-turn or in a modal
+        if (this.state && Array.isArray(this.state.players) && Array.isArray(newState.players)) {
+          for (const rp of newState.players) {
+            const lp = this.state.players.find((p) => p.id === rp.id);
+            if (lp && lp.isBot && !rp.isBot) lp.isBot = false;
+          }
+          if (newState.humanCaveMazeDone) this.state.humanCaveMazeDone = true;
+        }
         const sameTurnAndSeq =
           this.state &&
+          localHumanMask === remoteHumanMask &&
           this.state.turn === newState.turn &&
           this.state.historySeq === newState.historySeq &&
           this.state.currentPlayerIndex === newState.currentPlayerIndex &&
@@ -3821,9 +3832,25 @@
       modal.classList.remove('hidden');
     },
 
+    shouldUseCaveClimbNow() {
+      if (!this.state) return false;
+      if (ENGINE.shouldUseCaveClimb && ENGINE.shouldUseCaveClimb(this.state)) return true;
+      // Online belt-and-suspenders: if 2+ distinct clients hold seats for active players, always use Cave Climb
+      if (this.isOnlineMatch && this.onlineRoomMeta && this.onlineRoomMeta.seats) {
+        const aliveIds = new Set((this.state.players || []).filter((p) => !p.eliminated).map((p) => p.id));
+        const distinctClients = new Set();
+        for (const [pid, info] of Object.entries(this.onlineRoomMeta.seats)) {
+          if (aliveIds.has(pid) && info && info.clientId) distinctClients.add(info.clientId);
+        }
+        if (distinctClients.size >= 2) return true;
+      }
+      return false;
+    },
+
     checkPendingCaveRetries() {
       if (!this.state || this.state.winnerId || this.recap.active || this.ui.passCurtainFor) return false;
       if (this.caveDungeonState && this.caveDungeonState.active) return false;
+      if (this.boulderDodgeState && this.boulderDodgeState.active) return false;
       const curr = ENGINE.getCurrentPlayer(this.state);
       if (!curr || curr.isBot) return false;
       if (this.isOnlineMatch && this.onlineMyPlayerId && curr.id !== this.onlineMyPlayerId) return false;
@@ -3832,18 +3859,35 @@
       if (!unit) return false;
       const retry = unit.caveRetryPending;
       unit.caveRetryPending = null;
+      const afterRetry = async () => {
+        if (this.isOnlineMatch) {
+          try { await this.network.pushState(this.state); } catch {}
+        }
+        if (this.state && !this.state.winnerId) {
+          this.checkPendingEncounters();
+        }
+      };
+      if (this.shouldUseCaveClimbNow()) {
+        const uw = this.state.underworlds && this.state.underworlds[retry.rangeId];
+        const ent = uw ? (retry.fromSide === 'B' ? uw.entranceB : uw.entranceA) : null;
+        this.showToast(`⛰️ ${unit.name} enters ${retry.caveName} — Avalanche Pass!`, 'info');
+        this.openBoulderDodge(
+          unit.id,
+          {
+            tunnelRangeId: retry.rangeId,
+            fromSide: retry.fromSide,
+            entryX: ent ? ent.x : unit.x,
+            entryY: ent ? ent.y : unit.y,
+          },
+          afterRetry
+        );
+        return true;
+      }
       this.showToast(`🕳️ ${unit.name} re-enters ${retry.caveName} for a fresh attempt!`, 'info');
       this.openCaveDungeon(
         unit.id,
         { tunnelRangeId: retry.rangeId, fromSide: retry.fromSide },
-        async () => {
-          if (this.isOnlineMatch) {
-            try { await this.network.pushState(this.state); } catch {}
-          }
-          if (this.state && !this.state.winnerId) {
-            this.checkPendingEncounters();
-          }
-        }
+        afterRetry
       );
       return true;
     },
@@ -5222,7 +5266,7 @@
               maybeRenameCapital();
             }
           };
-          if (res.enteredUnderworld && res.enteredUnderworld.boulderDodge) {
+          if (res.enteredUnderworld && (res.enteredUnderworld.boulderDodge || this.shouldUseCaveClimbNow())) {
             this.openBoulderDodge(selectedUnit.id, res.enteredUnderworld, afterMoveCap);
           } else if (res.enteredUnderworld) {
             this.openCaveDungeon(selectedUnit.id, res.enteredUnderworld, afterMoveCap);
