@@ -1370,7 +1370,7 @@
               <span class="stat-tag">HP 49</span><span class="stat-tag">ATK 9</span><span class="stat-tag">DEF 6</span>
               <span class="stat-tag">SPD 4</span><span class="stat-tag">SIGHT 4</span>
             </div>
-            <p>Your army's Chess Queen—unlocks after enlisting <strong>3 standard platoons</strong>. Projects an army-wide buff and active faction powers. If slain, a <strong>2-turn respawn cooldown</strong> applies.</p>
+            <p>Your army's Chess Queen—unlocks after enlisting <strong>3 standard platoons</strong> and automatically opens the Craft General screen on your turn as soon as you're eligible (after any cave retries). Projects an army-wide buff and active faction powers. If slain, a <strong>2-turn respawn cooldown</strong> applies.</p>
           </div>
         </div>
 
@@ -1602,9 +1602,9 @@
         </div>
 
         <div class="step-card">
-          <span class="step-badge">Alliances</span>
-          <h4>🛡️ No Friendly Fire &amp; Shared Vision</h4>
-          <p>Teammates cannot attack, sabotage, or hit each other with offensive powers or Guardian Giants, and cannot capture each other's Capitals or Villages. Medics can heal wounded teammates, allies share Fog of War and Stratego visibility (teammates are always revealed, never <code>?</code>), and a team wins together when only one team remains or holds all Capitals.</p>
+          <span class="step-badge">Alliances &amp; AI</span>
+          <h4>🛡️ Allied Synergy &amp; 🔥 SUPER BOT</h4>
+          <p>Teammates cannot attack, sabotage, or capture each other's Capitals or Villages—and allied bots <strong>never occupy teammate cities or villages</strong>, keeping your enlist rings clear while coordinating pincer flanks, protective screening, retreat-into-ambush traps, and Medic triage. For maximum challenge, choose <strong>🔥 SUPER BOT</strong> in the War Council for Grandmaster focus-fire, Siege/Ambush exploitation, frontline Giant redeployments, and realpolitik diplomacy.</p>
         </div>
 
         <div class="step-card">
@@ -1628,7 +1628,7 @@
         <div class="step-card">
           <span class="step-badge">Online Rooms</span>
           <h4>🌐 Instant Shareable Rooms &amp; Drop-In</h4>
-          <p>Every launched campaign automatically generates a shareable <strong>Room Code &amp; URL</strong> in the top HUD (and updates your browser URL so refreshing reconnects). Active human seats are <strong>locked</strong> so joining friends cannot hijack an active player—they can claim an open human seat, <strong>take over any Bot</strong> mid-game, or join as a Spectator.</p>
+          <p>Every launched campaign automatically generates a shareable <strong>Room Code &amp; URL</strong> in the top HUD (and clears back to the default URL automatically when you exit to the main menu). Active human seats are <strong>locked</strong> so joining friends cannot hijack an active player—they can claim an open human seat, <strong>take over any Bot</strong> mid-game, or join as a Spectator.</p>
         </div>
       </div>
 
@@ -1639,7 +1639,7 @@
           <div class="visual-panel-body">
             <h4>🕳️ Mountain Caves &amp; ⚡ Mount Olympus</h4>
             <ul>
-              <li><strong>Crystal Aquifer Mountain Caves:</strong> Mountain ranges link opposing entrances through a large scrolling <code>31×19</code> procedural painted-tile labyrinth with spacious vaulted halls, glowing turquoise aquifer bridges &amp; stepping stones, dead-end <strong>+5g treasure chests</strong>, safe non-isolating breakaway floors, pitch-black torchlight fog, and a hidden <strong>Hades Sanctum</strong> alcove behind cyan crystals. Defeat or Reset ends that unit's turn and jumps straight back into the cave first thing next turn (Kings barred); underground cave units are <strong>immune to negative and positive Overworld effects</strong> (like Drunk or relics) until they emerge.</li>
+              <li><strong>Crystal Aquifer Mountain Caves &amp; Avalanche Pass:</strong> Mountain ranges link opposing entrances through a large scrolling <code>31×19</code> procedural painted-tile labyrinth with spacious vaulted halls, glowing turquoise aquifer bridges &amp; stepping stones, dead-end <strong>+5g treasure chests</strong>, <strong>Spacebar sword attacks</strong> (1-hit kills 10 patrolling bats, 2-hit kills magma blobs), safe non-isolating breakaway floors, pitch-black torchlight fog, and a hidden <strong>Hades Sanctum</strong> alcove behind cyan crystals. Defeat or Reset ends that unit's turn and jumps straight back into the cave first thing next turn (Kings barred); underground cave units stay <strong>immune to negative and positive Overworld effects</strong> until they emerge. Once Hades &amp; the rune are cleared, future entries launch the near-fullscreen <strong>Avalanche Pass</strong> 5-lane climb with your real 3D soldier sprite.</li>
               <li><strong>Mount Olympus Spire:</strong> Central celestial peaks where commanders can challenge a <strong>Titan</strong> trial.</li>
             </ul>
           </div>
@@ -1686,7 +1686,7 @@
             <text x="232" y="69" text-anchor="middle" fill="#fdba74" font-size="9.5">🔥 Blobs · 🦇 Bats · 🌉 Bridges</text>
             <rect x="180" y="80" width="104" height="24" rx="5" fill="rgba(192,132,252,0.18)" stroke="rgba(192,132,252,0.4)"/>
             <text x="232" y="96" text-anchor="middle" fill="#f5d0fe" font-size="9.5" font-weight="700">💀 Hidden Hades Alcove</text>
-            <text x="232" y="122" text-anchor="middle" fill="#cbd5e1" font-size="9">WASD / Arrows · E / Space</text>
+            <text x="232" y="122" text-anchor="middle" fill="#cbd5e1" font-size="9">WASD Move · SPACE ⚔️ · E Exit</text>
 
             <!-- Arrow 2 -->
             <line x1="296" y1="78" x2="324" y2="78" stroke="#4ade80" stroke-width="2.2"/>
@@ -1701,8 +1701,8 @@
             <text x="391" y="108" text-anchor="middle" fill="#7dd3fc" font-size="9" font-weight="700">Fall/Reset = Retry</text>
           </svg>
           <div class="legend-pills">
-            <span class="legend-pill">🏛️ Vaulted Halls &amp; Dead-End Chests</span>
-            <span class="legend-pill">🔥 Blobs &amp; 🦇 Bats</span>
+            <span class="legend-pill">⚔️ SPACE Sword (1-hit 🦇 · 2-hit 🔥)</span>
+            <span class="legend-pill">🏛️ Vaulted Halls &amp; +5g Chests</span>
             <span class="legend-pill">🔄 Fall / Reset = Retry Next Turn</span>
             <span class="legend-pill">🛡️ Immune to Overworld Effects</span>
           </div>
@@ -1817,8 +1817,8 @@
               Mountain Cave Entrances open into a scrolling <code>31×19</code> painted-tile Crystal Aquifer labyrinth with vaulted chambers, aquifer bridges, dead-end treasure chests, and the hidden <strong>Hades Sanctum</strong>:
             </p>
             <ol>
-              <li><strong>Navigating the Cavern:</strong> Move with <strong>WASD / Arrow keys</strong> (or click/D-pad) and interact with <strong>E / SPACE / ENTER</strong> while tracking explored halls on the fixed bottom-left minimap and dodging magma blobs, bats, and safe non-isolating breakaway floors.</li>
-              <li><strong>Winning, Exiting &amp; Next-Turn Retry:</strong> Find the hidden Hades Sanctum behind cyan crystals and defeat <strong>Hades</strong> in the two-phase trial for a devastating <code>4×4</code> Stygian Drain power. Exiting ends your turn so you emerge onto the Overworld next turn. Falling to <code>0 HP</code> (including vs. Hades) or pressing <strong>Reset</strong> ends that unit's turn and launches you straight back into the cave first thing on your next turn with entry HP restored.</li>
+              <li><strong>Navigating &amp; Sword Combat:</strong> Move with <strong>WASD / Arrow keys</strong> (or click/D-pad), press <strong>SPACEBAR</strong> (or click <strong>⚔️ Attack [Space]</strong>) for a flashy crescent sword slash that kills patrolling bats in <strong>1 hit</strong> (10 bats per cave) and magma blobs in <strong>2 hits</strong>, and press <strong>E / ENTER</strong> to interact or exit while navigating via the fixed bottom-left minimap.</li>
+              <li><strong>Winning, Avalanche Pass &amp; Next-Turn Retry:</strong> Find the hidden Hades Sanctum behind cyan crystals and defeat <strong>Hades</strong> for a devastating <code>4×4</code> Stygian Drain power. Exiting ends your turn so you emerge onto the Overworld next turn; once cleared, future entries launch the near-fullscreen <strong>Avalanche Pass</strong> 5-lane climb with your real 3D soldier sprite. Falling to <code>0 HP</code> (including vs. Hades) or pressing <strong>Reset</strong> ends that unit's turn and launches you straight back into the cave first thing next turn with entry HP restored.</li>
             </ol>
           </div>
         </div>
