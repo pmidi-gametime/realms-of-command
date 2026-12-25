@@ -10514,7 +10514,7 @@
         invulnTimer: 0.45,
         shakeTimer: 0,
         damageFlash: 0,
-        standingCrackedKey: null,
+        crackingTimers: new Map(),
         collapsed: new Set(),
         explored: new Set(),
         boulders: cloneBoulders(),
@@ -10929,20 +10929,16 @@
         }
       }
 
-      // If stepping OFF a cracked floor tile, it collapses into an abyss!
-      if (cd.standingCrackedKey) {
-        cd.collapsed.add(cd.standingCrackedKey);
-        cd.standingCrackedKey = null;
-      }
-
       cd.px = nx;
       cd.py = ny;
       this.revealCaveTorchlight(nx, ny);
       if (!boulder) this.playSfx('tile');
 
-      // Stepping into a collapsed chasm -> fall, take -3 HP, respawn at entry ledge!
-      if (cd.collapsed.has(`${nx},${ny}`)) {
-        this.damageCaveDungeonPlayer(3, 'fell into a crumbling chasm', true);
+      const destKey = `${nx},${ny}`;
+
+      // Stepping into an already collapsed chasm -> falls in, ends unit's turn & retries cave next turn!
+      if (cd.collapsed.has(destKey)) {
+        this.triggerCaveDungeonDeath('fell into a crumbling chasm');
         return;
       }
 
@@ -10964,10 +10960,16 @@
         }
       }
 
-      // Stepping onto an intact cracked floor -> starts shaking!
-      if (d.cracked.some((c) => c.x === nx && c.y === ny)) {
-        cd.standingCrackedKey = `${nx},${ny}`;
-        this.addCaveFloatText(nx, ny, '⚠️ Cracking...', '#fbbf24');
+      // Stepping onto an undisguised false floor -> starts cracking & collapses after 1.5 seconds!
+      if (
+        d.cracked.some((c) => c.x === nx && c.y === ny) &&
+        !cd.crackingTimers.has(destKey) &&
+        !cd.collapsed.has(destKey)
+      ) {
+        cd.crackingTimers.set(destKey, { x: nx, y: ny, elapsed: 0, dur: 1.5 });
+        cd.shakeTimer = Math.max(cd.shakeTimer, 0.12);
+        this.spawnCaveParticles(nx, ny, 6, ['#94a3b8', '#64748b', '#fde68a'], 1.4);
+        this.addCaveFloatText(nx, ny, '⚠️ CRACKING!', '#fbbf24');
       }
 
       this.syncCaveDungeonDOM();
@@ -10976,7 +10978,11 @@
     damageCaveDungeonPlayer(amount, cause, fellInChasm) {
       const cd = this.caveDungeonState;
       if (!cd || cd.dead) return;
-      if (!fellInChasm && cd.invulnTimer > 0) return;
+      if (fellInChasm) {
+        this.triggerCaveDungeonDeath(cause || 'fell into a crumbling chasm');
+        return;
+      }
+      if (cd.invulnTimer > 0) return;
 
       cd.hp = Math.max(0, cd.hp - amount);
       cd.invulnTimer = 0.95;
@@ -10991,15 +10997,6 @@
       if (cd.hp <= 0) {
         this.triggerCaveDungeonDeath(cause);
         return;
-      }
-
-      if (fellInChasm) {
-        cd.standingCrackedKey = null;
-        cd.px = cd.spawnX;
-        cd.py = cd.spawnY;
-        cd.visX = cd.spawnX;
-        cd.visY = cd.spawnY;
-        this.addCaveFloatText(cd.px, cd.py, '🕳️ Fell! -3 HP', '#fca5a5');
       }
       this.syncCaveDungeonDOM();
     },
@@ -11280,6 +11277,30 @@
       }
       cd.floatingTexts = cd.floatingTexts.filter((f) => f.life > 0);
 
+      // Tick 1.5s false-floor cracking timers -> collapse into chasm pit; if player still on tile, ends turn!
+      if (cd.crackingTimers && cd.crackingTimers.size > 0) {
+        const toCollapse = [];
+        for (const [ck, entry] of cd.crackingTimers.entries()) {
+          entry.elapsed += dt;
+          if (Math.random() < dt * 7) {
+            this.spawnCaveParticles(entry.x + (Math.random() - 0.5) * 0.4, entry.y + (Math.random() - 0.5) * 0.4, 1, ['#94a3b8', '#475569', '#fbbf24'], 0.9);
+          }
+          if (entry.elapsed >= entry.dur) {
+            toCollapse.push([ck, entry]);
+          }
+        }
+        for (const [ck, entry] of toCollapse) {
+          cd.crackingTimers.delete(ck);
+          cd.collapsed.add(ck);
+          cd.shakeTimer = Math.max(cd.shakeTimer, 0.22);
+          this.spawnCaveParticles(entry.x, entry.y, 16, ['#64748b', '#334155', '#fbbf24', '#0f172a'], 2.5);
+          if (cd.px === entry.x && cd.py === entry.y) {
+            this.triggerCaveDungeonDeath('fell through a collapsing false floor');
+            return;
+          }
+        }
+      }
+
       // Update Jumping Magma Blobs (randomly hop every ~2.0 seconds!)
       const WINDUP_DUR = 0.42;
       const JUMP_DUR = 0.40;
@@ -11522,9 +11543,16 @@
           } else {
             // Walkable tile: floor | step | bridge_h | bridge_v
             if (cd.collapsed.has(k)) {
-              ctx.fillStyle = '#03050a';
+              // Deep jagged chasm pit where false floor collapsed
+              ctx.fillStyle = '#020409';
               ctx.fillRect(px, py, tileSize, tileSize);
-              ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
+              const pitGrad = ctx.createRadialGradient(px + tileSize * 0.5, py + tileSize * 0.5, tileSize * 0.08, px + tileSize * 0.5, py + tileSize * 0.5, tileSize * 0.56);
+              pitGrad.addColorStop(0, '#000000');
+              pitGrad.addColorStop(0.75, '#070b14');
+              pitGrad.addColorStop(1, '#1e293b');
+              ctx.fillStyle = pitGrad;
+              ctx.fillRect(px + 2, py + 2, tileSize - 4, tileSize - 4);
+              ctx.strokeStyle = 'rgba(248, 113, 113, 0.48)';
               ctx.lineWidth = 1.6;
               ctx.strokeRect(px + 2, py + 2, tileSize - 4, tileSize - 4);
               continue;
@@ -11535,11 +11563,17 @@
             else if (cell === 'bridge_h' && spBridgeH) tileImg = spBridgeH;
             else if (cell === 'bridge_v' && spBridgeV) tileImg = spBridgeV;
 
+            // Untouched false floor looks 100% identical to normal floor; once stepped on, trembles & cracks over 1.5s!
+            const crackEntry = cd.crackingTimers ? cd.crackingTimers.get(k) : null;
+            const crackProg = crackEntry ? Math.min(1, crackEntry.elapsed / crackEntry.dur) : 0;
+            const cJx = crackEntry ? (Math.random() - 0.5) * (1.2 + crackProg * 5.2) : 0;
+            const cJy = crackEntry ? (Math.random() - 0.5) * (1.2 + crackProg * 5.2) : 0;
+
             if (tileImg) {
-              ctx.drawImage(tileImg, px - 0.5, py - 0.5, tileSize + 1, tileSize + 1);
+              ctx.drawImage(tileImg, px - 0.5 + cJx, py - 0.5 + cJy, tileSize + 1, tileSize + 1);
             } else {
               ctx.fillStyle = cell === 'step' ? '#334155' : '#2b303b';
-              ctx.fillRect(px - 0.5, py - 0.5, tileSize + 1, tileSize + 1);
+              ctx.fillRect(px - 0.5 + cJx, py - 0.5 + cJy, tileSize + 1, tileSize + 1);
             }
 
             // Ambient occlusion shadow cast onto floor by wall directly above
@@ -11576,19 +11610,44 @@
               ctx.stroke();
             }
 
-            // Cracked fragile floor marker
-            if (crackedSet.has(k)) {
-              ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
-              ctx.lineWidth = 1.5;
+            // Progressive animated cracking ONLY AFTER player steps on a disguised false floor (1.5s countdown!)
+            if (crackEntry) {
+              const cx0 = px + cJx;
+              const cy0 = py + cJy;
+              // Darkening hairline void beneath the cracking slab
+              ctx.fillStyle = `rgba(3, 5, 12, ${(crackProg * 0.42).toFixed(2)})`;
+              ctx.fillRect(cx0, cy0, tileSize, tileSize);
+
+              // Deep black fracture lines spreading outward as crackProg approaches 1.0
+              ctx.strokeStyle = '#050811';
+              ctx.lineWidth = 2.2 + crackProg * 2.2;
               ctx.beginPath();
-              ctx.moveTo(px + tileSize * 0.18, py + tileSize * 0.24);
-              ctx.lineTo(px + tileSize * 0.48, py + tileSize * 0.52);
-              ctx.lineTo(px + tileSize * 0.82, py + tileSize * 0.34);
-              ctx.moveTo(px + tileSize * 0.48, py + tileSize * 0.52);
-              ctx.lineTo(px + tileSize * 0.35, py + tileSize * 0.84);
-              ctx.moveTo(px + tileSize * 0.56, py + tileSize * 0.48);
-              ctx.lineTo(px + tileSize * 0.78, py + tileSize * 0.78);
+              ctx.moveTo(cx0 + tileSize * 0.50, cy0 + tileSize * 0.50);
+              ctx.lineTo(cx0 + tileSize * (0.50 - 0.36 * crackProg), cy0 + tileSize * (0.50 - 0.30 * crackProg));
+              ctx.moveTo(cx0 + tileSize * 0.50, cy0 + tileSize * 0.50);
+              ctx.lineTo(cx0 + tileSize * (0.50 + 0.38 * crackProg), cy0 + tileSize * (0.50 - 0.22 * crackProg));
+              if (crackProg > 0.25) {
+                const p2 = Math.min(1, (crackProg - 0.25) / 0.75);
+                ctx.moveTo(cx0 + tileSize * 0.50, cy0 + tileSize * 0.50);
+                ctx.lineTo(cx0 + tileSize * (0.50 - 0.24 * p2), cy0 + tileSize * (0.50 + 0.40 * p2));
+                ctx.moveTo(cx0 + tileSize * 0.50, cy0 + tileSize * 0.50);
+                ctx.lineTo(cx0 + tileSize * (0.50 + 0.32 * p2), cy0 + tileSize * (0.50 + 0.34 * p2));
+              }
               ctx.stroke();
+
+              // Glowing amber-to-crimson warning fissures
+              ctx.strokeStyle = crackProg > 0.65
+                ? `rgba(248, 113, 113, ${(0.55 + crackProg * 0.45).toFixed(2)})`
+                : `rgba(251, 191, 36, ${(0.45 + crackProg * 0.45).toFixed(2)})`;
+              ctx.lineWidth = 1.4 + crackProg * 1.2;
+              ctx.stroke();
+
+              // Pulsing edge border as collapse approaches
+              if (crackProg > 0.5) {
+                ctx.strokeStyle = `rgba(248, 113, 113, ${((crackProg - 0.5) * 1.6).toFixed(2)})`;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(cx0 + 2, cy0 + 2, tileSize - 4, tileSize - 4);
+              }
             }
 
             // Cyan Rune Pressure Plate
