@@ -4802,7 +4802,7 @@
     if (isBattleSetup) {
       playerConfigs.forEach((pc, idx) => {
         const faction = DATA.FACTIONS[pc.factionId] || DATA.FACTIONS.denmark;
-        const diff = pc.botDifficulty === 'easy' ? 'easy' : pc.botDifficulty === 'hard' ? 'hard' : 'medium';
+        const diff = ['easy', 'medium', 'hard', 'super'].includes(pc.botDifficulty) ? pc.botDifficulty : 'medium';
         const player = {
           id: `p${idx + 1}`,
           name: (pc.name || `${faction.name} ${idx + 1}`).trim(),
@@ -4853,7 +4853,7 @@
 
     playerConfigs.forEach((pc, idx) => {
       const faction = DATA.FACTIONS[pc.factionId] || DATA.FACTIONS.denmark;
-      const diff = pc.botDifficulty === 'easy' ? 'easy' : pc.botDifficulty === 'hard' ? 'hard' : 'medium';
+      const diff = ['easy', 'medium', 'hard', 'super'].includes(pc.botDifficulty) ? pc.botDifficulty : 'medium';
       const player = {
         id: `p${idx + 1}`,
         name: (pc.name || `${faction.name} ${idx + 1}`).trim(),
@@ -4994,11 +4994,28 @@
   function evaluateBotTruceDecision(state, botPlayer, otherPlayer) {
     if (!state || !botPlayer || !otherPlayer) return false;
     const alive = state.players.filter((p) => !p.eliminated);
-    const botUnits = state.units.filter((u) => u.hp > 0 && u.ownerId === botPlayer.id).length;
-    const otherUnits = state.units.filter((u) => u.hp > 0 && u.ownerId === otherPlayer.id).length;
+    const botUnits = state.units.filter((u) => u.hp > 0 && u.ownerId === botPlayer.id);
+    const otherUnits = state.units.filter((u) => u.hp > 0 && u.ownerId === otherPlayer.id);
+
+    // SUPER BOT uses ruthless realpolitik diplomacy:
+    // Accepts when fighting multiple fronts or outnumbered (to farm +15% Trade Gold & isolate one foe);
+    // Declines when winning a 1v1 or when the proposer's King/Capital is in striking distance!
+    if (botPlayer.botDifficulty === 'super') {
+      const enemyFactions = alive.filter(
+        (p) => p.id !== botPlayer.id && !areAllies(state, p.id, botPlayer.id)
+      );
+      if (enemyFactions.length <= 1) {
+        return botUnits.length + 2 < otherUnits.length;
+      }
+      const otherKing = otherUnits.find((u) => u.isKing);
+      const nearKill = otherKing && botUnits.some((u) => chebyshev(u.x, u.y, otherKing.x, otherKing.y) <= 4);
+      if (nearKill) return false;
+      return enemyFactions.length >= 2 && botUnits.length <= otherUnits.length + 1;
+    }
+
     let chance = alive.length >= 3 ? 0.6 : 0.3;
-    if (botUnits < otherUnits) chance += 0.15;
-    if (botUnits > otherUnits + 2 && alive.length <= 2) chance -= 0.25;
+    if (botUnits.length < otherUnits.length) chance += 0.15;
+    if (botUnits.length > otherUnits.length + 2 && alive.length <= 2) chance -= 0.25;
     return nextRng(state) < Math.max(0.1, Math.min(0.85, chance));
   }
 

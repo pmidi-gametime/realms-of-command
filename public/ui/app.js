@@ -1035,6 +1035,8 @@
           ? 'bot_easy'
           : p.botDifficulty === 'hard'
           ? 'bot_hard'
+          : p.botDifficulty === 'super'
+          ? 'bot_super'
           : 'bot_medium';
 
         const teamInfo = p.teamId && DATA.TEAMS ? DATA.TEAMS[String(p.teamId)] : null;
@@ -1054,6 +1056,7 @@
               <option value="bot_easy" ${roleVal === 'bot_easy' ? 'selected' : ''}>🤖 Bot Easy</option>
               <option value="bot_medium" ${roleVal === 'bot_medium' ? 'selected' : ''}>⚔️ Bot Med</option>
               <option value="bot_hard" ${roleVal === 'bot_hard' ? 'selected' : ''}>🧠 Bot Hard</option>
+              <option value="bot_super" ${roleVal === 'bot_super' ? 'selected' : ''}>🔥 SUPER BOT</option>
             </select>
             <select class="sp-team" data-idx="${idx}" title="Assign Team">
               <option value="" ${!p.teamId ? 'selected' : ''}>⚔️ Solo (FFA)</option>
@@ -1110,7 +1113,8 @@
           const i = +e.target.dataset.idx;
           const v = e.target.value;
           this.setupPlayers[i].isBot = v !== 'human';
-          this.setupPlayers[i].botDifficulty = v === 'bot_easy' ? 'easy' : v === 'bot_hard' ? 'hard' : 'medium';
+          this.setupPlayers[i].botDifficulty =
+            v === 'bot_easy' ? 'easy' : v === 'bot_hard' ? 'hard' : v === 'bot_super' ? 'super' : 'medium';
         };
       });
       list.querySelectorAll('.sp-team').forEach((el) => {
