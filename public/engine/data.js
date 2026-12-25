@@ -376,7 +376,7 @@
       name: 'Medics & Supply',
       icon: '➕',
       cost: 11,
-      maxHp: 15,
+      maxHp: 8,
       attack: 2,
       defense: 4,
       speed: 3,

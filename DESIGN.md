@@ -60,7 +60,7 @@ Playable in **Expanding Frontier Mode** (`8×8` chunks), **Bounded Mode** (Skirm
 | **Outriders** | 11g | 15 | 3 | 3 | 4 | 4 | 1 | 2 | High-speed cavalry scouts ideal for expanding the frontier and capturing objectives. |
 | **Shadow Corps** | 12g | 14 | 5 | 3 | 3 | 3 | 1 | 4 | Masters of **Spy**, **Ambush**, and **Sabotage**. |
 | **Siege / Catapult** | 15g | 14 | 10 | 2 | 2 | 2 | 3 | 0 | Slow, heavy artillery (+40% dmg vs Shieldwalls, Capitals, and Outposts). |
-| **Medics / Supply** | 11g | 15 | 2 | 4 | 3 | 3 | 1 | 1 | Heals adjacent friendly platoons (+6 HP) and clears Sabotage. |
+| **Medics / Supply** | 11g | 8 | 2 | 4 | 3 | 3 | 1 | 1 | Heals adjacent friendly platoons (+6 HP) and clears Sabotage. |
 | **Verdant Wayfarers** *(Druids Only)* | 14g | 14 | 4 | 1 | 4 | 4 | 3 | 2 | Long-range expedition unit that self-heals +2 HP every turn. |
 | **Supreme General** | 10g | 49 | 9 | 6 | 4 | 4 | 1 | 2 | Unlocked after 3 enlisted platoons; 2-turn respawn cooldown if slain. |
 | **Royal King** | — | 22 | 4 | 6 | 2 | 3 | 1 | 1 | Chess King present from Turn 1; captured into enemy Capital Jail (`+20g`). |
