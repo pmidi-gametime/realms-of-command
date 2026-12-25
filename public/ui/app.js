@@ -6708,10 +6708,13 @@
         wcBtn.title = wcCfg ? `Win Conditions: ${wcCfg.name}` : 'View active win conditions & victory progress';
       }
 
-      const chunksCount = Object.keys(this.state.chunks).length;
-      const noFogTag = !isSetup && this.state.noFog ? ' · 👁️ No Fog' : '';
-      document.getElementById('hud-chunks').textContent =
-        this.state.mapMode === 'expanding' ? `🗺️ ${chunksCount} Chunks` : `${this.state.mapMode.toUpperCase()} Map${noFogTag}`;
+      const chunksEl = document.getElementById('hud-chunks');
+      if (chunksEl) {
+        const chunksCount = Object.keys(this.state.chunks).length;
+        const noFogTag = !isSetup && this.state.noFog ? ' · 👁️ No Fog' : '';
+        chunksEl.textContent =
+          this.state.mapMode === 'expanding' ? `🗺️ ${chunksCount} Chunks` : `${this.state.mapMode.toUpperCase()} Map${noFogTag}`;
+      }
 
       const activeBadge = document.getElementById('hud-active-player');
       const currTeam = curr && curr.teamId && DATA.TEAMS ? DATA.TEAMS[String(curr.teamId)] : null;
@@ -6842,12 +6845,13 @@
       // Auto-open Craft Supreme General modal whenever eligible on your turn (after any cave retries & modals)
       this.maybeAutoOpenGeneralModal();
 
-      // Online room pill
+      // Online room pill (compact content-fit label; full invite info in tooltip)
       const roomPill = document.getElementById('hud-room-pill');
       if (this.isOnlineMatch && this.network.roomCode) {
         roomPill.classList.remove('hidden');
         const onlineCount = (this.onlineRoomMeta && this.onlineRoomMeta.presence && this.onlineRoomMeta.presence.onlineCount) || 1;
-        roomPill.textContent = `🟢 Room: ${this.network.roomCode} · ${onlineCount} Online (Copy Link)`;
+        roomPill.textContent = `🟢 ${this.network.roomCode} · ${onlineCount}`;
+        roomPill.title = `Room ${this.network.roomCode} (${onlineCount} online) — Click to copy invite link`;
       } else {
         roomPill.classList.add('hidden');
       }
