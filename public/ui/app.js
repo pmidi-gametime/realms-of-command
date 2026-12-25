@@ -11388,7 +11388,7 @@
       let img = this._caveTileCache[name];
       if (!img) {
         img = new Image();
-        img.src = `assets/caves/tiles/${name}.png`;
+        img.src = `assets/caves/tiles/${name}.png?v=2`;
         this._caveTileCache[name] = img;
       }
       return img.complete && img.naturalWidth > 0 ? img : null;
@@ -11473,13 +11473,15 @@
       const spBridgeV = this.getCaveTileSprite('bridge_v');
       const spWallTop = this.getCaveTileSprite('wall_top');
       const spWallSouth = this.getCaveTileSprite('wall_south');
+      const spWallCornerSW = this.getCaveTileSprite('wall_corner_sw');
+      const spWallCornerSE = this.getCaveTileSprite('wall_corner_se');
+      const spCracked = this.getCaveTileSprite('cracked_floor');
       const spExitA = this.getCaveTileSprite('exit_a');
       const spExitB = this.getCaveTileSprite('exit_b');
       const spHades = this.getCaveTileSprite('hades_arch');
       const spCrystalCyan = this.getCaveTileSprite('crystal_cyan');
       const spCrystalAmber = this.getCaveTileSprite('crystal_amber');
 
-      const crackedSet = new Set((d.cracked || []).map((c) => `${c.x},${c.y}`));
       const plateMap = new Map((d.plates || []).map((pl) => [`${pl.x},${pl.y}`, pl]));
 
       // ==================== PASS 1: MODULAR PAINTED TILE TERRAIN (100% GRID-LOCKED) ====================
@@ -11495,29 +11497,41 @@
 
           if (cell === 'wall') {
             const belowOpen = y + 1 < rows && d.grid[y + 1][x] !== 'wall';
-            const wallImg = belowOpen ? spWallSouth : spWallTop;
+            const leftOpen = x > 0 && d.grid[y][x - 1] !== 'wall';
+            const rightOpen = x + 1 < cols && d.grid[y][x + 1] !== 'wall';
+
+            let wallImg = spWallTop;
+            let usedCorner = false;
+            if (belowOpen) {
+              if (leftOpen && !rightOpen && spWallCornerSW) {
+                wallImg = spWallCornerSW;
+                usedCorner = true;
+              } else if (rightOpen && !leftOpen && spWallCornerSE) {
+                wallImg = spWallCornerSE;
+                usedCorner = true;
+              } else {
+                wallImg = spWallSouth;
+              }
+            }
+
             if (wallImg) {
               ctx.drawImage(wallImg, px - 0.5, py - 0.5, tileSize + 1, tileSize + 1);
             } else {
-              ctx.fillStyle = belowOpen ? '#1e2533' : '#0f141e';
+              ctx.fillStyle = belowOpen ? '#1e2533' : '#1b2029';
               ctx.fillRect(px - 0.5, py - 0.5, tileSize + 1, tileSize + 1);
             }
-            // Darken interior rock roof slightly so solid walls blend organically without blocky seams
-            if (!belowOpen) {
-              ctx.fillStyle = 'rgba(5, 8, 16, 0.42)';
-              ctx.fillRect(px - 0.5, py - 0.5, tileSize + 1, tileSize + 1);
-            } else {
+            if (belowOpen) {
               // Subtle bottom cliff edge rim shadow separating wall face from corridor floor
-              ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+              ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
               ctx.fillRect(px, py + tileSize - 3, tileSize, 3);
             }
             // Subtle side bevel where wall borders an open passage left or right
-            if (x > 0 && d.grid[y][x - 1] !== 'wall') {
-              ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
+            if (leftOpen && !usedCorner) {
+              ctx.fillStyle = 'rgba(148, 163, 184, 0.12)';
               ctx.fillRect(px, py, 2.5, tileSize);
             }
-            if (x + 1 < cols && d.grid[y][x + 1] !== 'wall') {
-              ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+            if (rightOpen && !usedCorner) {
+              ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
               ctx.fillRect(px + tileSize - 3, py, 3, tileSize);
             }
           } else if (cell === 'water') {
@@ -11529,16 +11543,34 @@
               ctx.fillRect(px - 0.5, py - 0.5, tileSize + 1, tileSize + 1);
             }
             // Animated crystal aquifer shimmer
-            const wave = 0.08 + Math.sin(t * 2.5 + x * 0.9 + y * 0.7) * 0.06;
+            const wave = 0.06 + Math.sin(t * 2.5 + x * 0.9 + y * 0.7) * 0.05;
             ctx.fillStyle = `rgba(103, 232, 249, ${wave.toFixed(3)})`;
             ctx.fillRect(px, py, tileSize, tileSize);
             // Soft shoreline ambient shadow under north wall
             if (y > 0 && d.grid[y - 1][x] === 'wall') {
-              const g = ctx.createLinearGradient(px, py, px, py + tileSize * 0.36);
+              const g = ctx.createLinearGradient(px, py, px, py + tileSize * 0.34);
               g.addColorStop(0, 'rgba(2, 6, 15, 0.55)');
               g.addColorStop(1, 'rgba(2, 6, 15, 0)');
               ctx.fillStyle = g;
-              ctx.fillRect(px, py, tileSize, tileSize * 0.36);
+              ctx.fillRect(px, py, tileSize, tileSize * 0.34);
+            }
+            // Subtle recessed stone shoreline lips where water meets walkable flagstones
+            const lip = Math.max(3, tileSize * 0.055);
+            if (y > 0 && isWalkableCell(d.grid[y - 1][x])) {
+              ctx.fillStyle = 'rgba(6, 12, 22, 0.52)';
+              ctx.fillRect(px, py, tileSize, lip);
+            }
+            if (y + 1 < rows && isWalkableCell(d.grid[y + 1][x])) {
+              ctx.fillStyle = 'rgba(103, 232, 249, 0.22)';
+              ctx.fillRect(px, py + tileSize - lip * 0.75, tileSize, lip * 0.75);
+            }
+            if (x > 0 && isWalkableCell(d.grid[y][x - 1])) {
+              ctx.fillStyle = 'rgba(6, 12, 22, 0.44)';
+              ctx.fillRect(px, py, lip, tileSize);
+            }
+            if (x + 1 < cols && isWalkableCell(d.grid[y][x + 1])) {
+              ctx.fillStyle = 'rgba(6, 12, 22, 0.44)';
+              ctx.fillRect(px + tileSize - lip, py, lip, tileSize);
             }
           } else {
             // Walkable tile: floor | step | bridge_h | bridge_v
@@ -11614,13 +11646,22 @@
             if (crackEntry) {
               const cx0 = px + cJx;
               const cy0 = py + cJy;
-              // Darkening hairline void beneath the cracking slab
-              ctx.fillStyle = `rgba(3, 5, 12, ${(crackProg * 0.42).toFixed(2)})`;
-              ctx.fillRect(cx0, cy0, tileSize, tileSize);
+              // Cross-fade painted cracked_floor sprite as the slab fractures
+              if (spCracked) {
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, 0.28 + crackProg * 0.82);
+                ctx.drawImage(spCracked, cx0 - 0.5, cy0 - 0.5, tileSize + 1, tileSize + 1);
+                ctx.restore();
+              } else {
+                ctx.fillStyle = `rgba(3, 5, 12, ${(crackProg * 0.42).toFixed(2)})`;
+                ctx.fillRect(cx0, cy0, tileSize, tileSize);
+              }
 
-              // Deep black fracture lines spreading outward as crackProg approaches 1.0
-              ctx.strokeStyle = '#050811';
-              ctx.lineWidth = 2.2 + crackProg * 2.2;
+              // Deep fracture lines & ember warning glow spreading outward as collapse nears
+              ctx.strokeStyle = crackProg > 0.65
+                ? `rgba(248, 113, 113, ${(0.55 + crackProg * 0.45).toFixed(2)})`
+                : `rgba(251, 191, 36, ${(0.38 + crackProg * 0.48).toFixed(2)})`;
+              ctx.lineWidth = 1.6 + crackProg * 1.4;
               ctx.beginPath();
               ctx.moveTo(cx0 + tileSize * 0.50, cy0 + tileSize * 0.50);
               ctx.lineTo(cx0 + tileSize * (0.50 - 0.36 * crackProg), cy0 + tileSize * (0.50 - 0.30 * crackProg));
@@ -11635,14 +11676,7 @@
               }
               ctx.stroke();
 
-              // Glowing amber-to-crimson warning fissures
-              ctx.strokeStyle = crackProg > 0.65
-                ? `rgba(248, 113, 113, ${(0.55 + crackProg * 0.45).toFixed(2)})`
-                : `rgba(251, 191, 36, ${(0.45 + crackProg * 0.45).toFixed(2)})`;
-              ctx.lineWidth = 1.4 + crackProg * 1.2;
-              ctx.stroke();
-
-              // Pulsing edge border as collapse approaches
+              // Pulsing crimson warning border as collapse approaches
               if (crackProg > 0.5) {
                 ctx.strokeStyle = `rgba(248, 113, 113, ${((crackProg - 0.5) * 1.6).toFixed(2)})`;
                 ctx.lineWidth = 2;
@@ -11681,30 +11715,16 @@
         const px = originX + cr.x * tileSize;
         const py = originY + cr.y * tileSize;
         const sp = cr.color === 'amber' ? spCrystalAmber : spCrystalCyan;
-        const glowColor = cr.color === 'amber' ? 'rgba(251, 191, 36, 0.24)' : 'rgba(34, 211, 238, 0.28)';
-        if (sp) {
-          ctx.save();
-          const cx = px + tileSize * 0.5;
-          const cy = py + tileSize * 0.54;
-          const crRad = tileSize * 0.34;
-          ctx.beginPath();
-          ctx.arc(cx, cy, crRad, 0, Math.PI * 2);
-          ctx.clip();
-          ctx.globalAlpha = 0.92;
-          ctx.drawImage(sp, px + tileSize * 0.14, py + tileSize * 0.18, tileSize * 0.72, tileSize * 0.72);
-          // Soft dark vignette around crystal edge so it blends organically into the basalt rock
-          const vig = ctx.createRadialGradient(cx, cy, crRad * 0.45, cx, cy, crRad);
-          vig.addColorStop(0, 'rgba(10, 14, 24, 0)');
-          vig.addColorStop(1, 'rgba(10, 14, 24, 0.75)');
-          ctx.fillStyle = vig;
-          ctx.fillRect(cx - crRad, cy - crRad, crRad * 2, crRad * 2);
-          ctx.restore();
-        }
-        const cg = ctx.createRadialGradient(px + tileSize * 0.5, py + tileSize * 0.55, 2, px + tileSize * 0.5, py + tileSize * 0.55, tileSize * 0.75);
+        const glowColor = cr.color === 'amber' ? 'rgba(251, 191, 36, 0.26)' : 'rgba(34, 211, 238, 0.30)';
+        const cg = ctx.createRadialGradient(px + tileSize * 0.5, py + tileSize * 0.54, 2, px + tileSize * 0.5, py + tileSize * 0.54, tileSize * 0.78);
         cg.addColorStop(0, glowColor);
         cg.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = cg;
-        ctx.fillRect(px - tileSize * 0.25, py - tileSize * 0.25, tileSize * 1.5, tileSize * 1.5);
+        ctx.fillRect(px - tileSize * 0.28, py - tileSize * 0.28, tileSize * 1.56, tileSize * 1.56);
+        if (sp) {
+          const sz = tileSize * 0.78;
+          ctx.drawImage(sp, px + (tileSize - sz) * 0.5, py + (tileSize - sz) * 0.52, sz, sz);
+        }
       }
 
       for (const tr of (d.torches || [])) {
@@ -13122,27 +13142,38 @@
 
       // ==================== LAYER 2: RUSHING TURQUOISE AQUIFER STREAMS & BASALT CLIFF WALLS ====================
       const waterScrollY = ((worldDistPx * 1.18) % tilePx + tilePx) % tilePx;
+      const waterBaseRow = Math.floor((worldDistPx * 1.18) / tilePx);
+      const cliffBaseRow = Math.floor(worldDistPx / tilePx);
       for (let r = -1; r < numRows; r++) {
         const wy = r * tilePx + waterScrollY - tilePx;
-        const wImgL = spWater[(r & 1)] || spWater[0];
-        const wImgR = spWater[((r + 1) & 1)] || spWater[0];
+        const wRow = r - waterBaseRow;
+        const wImgL = spWater[(wRow & 1)] || spWater[0];
+        const wImgR = spWater[((wRow + 1) & 1)] || spWater[0];
         // Left & Right glowing turquoise aquifer channels flanking the stone pass
         if (wImgL) ctx.drawImage(wImgL, CLIFF_W - 1, wy - 0.5, WATER_W + 2, tilePx + 1);
         else { ctx.fillStyle = '#0e7490'; ctx.fillRect(CLIFF_W, wy, WATER_W, tilePx); }
         if (wImgR) ctx.drawImage(wImgR, TRACK_X + TRACK_W - 1, wy - 0.5, WATER_W + 2, tilePx + 1);
         else { ctx.fillStyle = '#0e7490'; ctx.fillRect(TRACK_X + TRACK_W, wy, WATER_W, tilePx); }
 
-        // Outer jagged basalt cliff rims
+        // Outer basalt cliff walls (world-locked so tiles scroll smoothly without strobing)
         const cy = r * tilePx + subOffY - tilePx;
-        const wallImg = r % 2 === 0 ? spWallSouth : spWallTop;
+        const cRow = r - cliffBaseRow;
+        const wallImg = spWallTop || spWallSouth;
         if (wallImg) {
           ctx.drawImage(wallImg, 0, cy - 0.5, CLIFF_W + 2, tilePx + 1);
           ctx.drawImage(wallImg, W - CLIFF_W - 2, cy - 0.5, CLIFF_W + 2, tilePx + 1);
         } else {
-          ctx.fillStyle = '#0f141e';
+          ctx.fillStyle = '#1b2029';
           ctx.fillRect(0, cy, CLIFF_W, tilePx);
           ctx.fillRect(W - CLIFF_W, cy, CLIFF_W, tilePx);
         }
+        // Subtle recessed cliff rim edge where basalt rock overhangs the rushing aquifer water
+        ctx.fillStyle = (cRow & 1) ? 'rgba(148, 163, 184, 0.14)' : 'rgba(148, 163, 184, 0.08)';
+        ctx.fillRect(CLIFF_W - 4, cy, 4, tilePx + 1);
+        ctx.fillRect(W - CLIFF_W, cy, 4, tilePx + 1);
+        ctx.fillStyle = 'rgba(2, 6, 15, 0.45)';
+        ctx.fillRect(CLIFF_W, cy, 7, tilePx + 1);
+        ctx.fillRect(W - CLIFF_W - 7, cy, 7, tilePx + 1);
       }
 
       // Animated turquoise aquifer shimmer + rushing rapids foam lines
@@ -13202,28 +13233,18 @@
             ctx.fillStyle = '#fef08a';
             ctx.beginPath(); ctx.arc(cx, py - 7, 3.8 * tf, 0, Math.PI * 2); ctx.fill();
           } else {
-            // Glowing cyan or amber crystal cluster embedded in cliff rock
+            // Glowing cyan or amber crystal cluster embedded in cliff rock (clean alpha transparency!)
             const isAmber = h % 3 === 1;
             const sp = isAmber ? spCrystalAmber : spCrystalCyan;
-            const crRad = 32;
-            if (sp) {
-              ctx.save();
-              ctx.beginPath();
-              ctx.arc(cx, py, crRad, 0, Math.PI * 2);
-              ctx.clip();
-              ctx.drawImage(sp, cx - crRad, py - crRad, crRad * 2, crRad * 2);
-              const vig = ctx.createRadialGradient(cx, py, crRad * 0.45, cx, py, crRad);
-              vig.addColorStop(0, 'rgba(8, 12, 22, 0)');
-              vig.addColorStop(1, 'rgba(8, 12, 22, 0.78)');
-              ctx.fillStyle = vig;
-              ctx.fillRect(cx - crRad, py - crRad, crRad * 2, crRad * 2);
-              ctx.restore();
-            }
             const cg = ctx.createRadialGradient(cx, py, 4, cx, py, 95);
-            cg.addColorStop(0, isAmber ? 'rgba(251, 191, 36, 0.28)' : 'rgba(34, 211, 238, 0.34)');
+            cg.addColorStop(0, isAmber ? 'rgba(251, 191, 36, 0.30)' : 'rgba(34, 211, 238, 0.36)');
             cg.addColorStop(1, 'rgba(0,0,0,0)');
             ctx.fillStyle = cg;
             ctx.beginPath(); ctx.arc(cx, py, 95, 0, Math.PI * 2); ctx.fill();
+            if (sp) {
+              const crSz = 68;
+              ctx.drawImage(sp, cx - crSz * 0.5, py - crSz * 0.5, crSz, crSz);
+            }
           }
         }
       }
